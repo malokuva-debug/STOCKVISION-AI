@@ -1,0 +1,21 @@
+{
+  "modelId": "coffee-shop-sku-detector-ios",
+  "version": "0.1.0",
+  "format": "coreml",
+  "artifactFile": "sku-detector.mlmodel",
+  "sha256": "REPLACE_WITH_64_HEX_SHA256_AFTER_EXPORT",
+  "inputWidth": 640,
+  "inputHeight": 640,
+  "labels": {
+    "cola_330_can": "REPLACE_WITH_EXISTING_VARIANT_ID",
+    "water_500_pet": "REPLACE_WITH_EXISTING_VARIANT_ID"
+  },
+  "minimumObjectConfidence": 0.55,
+  "minimumMatchConfidence": 0.8,
+  "minimumTopTwoMargin": 0.0,
+  "outputContract": "vision_object_detector_v1",
+  "classOrder": [
+    "cola_330_can",
+    "water_500_pet"
+  ]
+}
