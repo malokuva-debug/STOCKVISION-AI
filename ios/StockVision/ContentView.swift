@@ -9,13 +9,13 @@ import PhotosUI
     @Published var error:String?
     let db:LocalDatabase
     init(db:LocalDatabase) { self.db=db; do { try db.seedCategories(); reload() } catch { self.error=error.localizedDescription } }
-    func reload() { do { categories=try db.categories(); products=try db.products(); if let p=selectedProduct { variants=try db.variants(productId:p.id) } } catch { error=error.localizedDescription } }
-    func add(_ name:String,_ brand:String?,_ category:String) { do { try db.addProduct(name:name,brand:brand,categoryId:category); reload() } catch { error=error.localizedDescription } }
-    func select(_ product:Product) { selectedProduct=product; do { variants=try db.variants(productId:product.id) } catch { error=error.localizedDescription } }
-    func update(_ product:Product,_ name:String,_ brand:String) { do { try db.updateProduct(id:product.id,name:name,brand:brand.isEmpty ? nil:brand); reload(); if let updated=products.first(where:{$0.id==product.id}) { selectedProduct=updated } } catch { error=error.localizedDescription } }
-    func archive(_ product:Product) { do { try db.archiveProduct(id:product.id); selectedProduct=nil; reload() } catch { error=error.localizedDescription } }
-    func addVariant(_ name:String,_ volume:Int?) { guard let p=selectedProduct else { return }; do { try db.addVariant(productId:p.id,name:name,volumeMl:volume); reload() } catch { error=error.localizedDescription } }
-    func savePhoto(_ data:Data,_ variantId:String) { do { let saved=try ReferenceImageStore.save(data,variantId:variantId); try db.addReferenceImage(variantId:variantId,path:saved.path,sha256:saved.sha256); reload() } catch { error=error.localizedDescription } }
+    func reload() { do { categories=try db.categories(); products=try db.products(); if let p=selectedProduct { variants=try db.variants(productId:p.id) } } catch { self.error=error.localizedDescription } }
+    func add(_ name:String,_ brand:String?,_ category:String) { do { try db.addProduct(name:name,brand:brand,categoryId:category); reload() } catch { self.error=error.localizedDescription } }
+    func select(_ product:Product) { selectedProduct=product; do { variants=try db.variants(productId:product.id) } catch { self.error=error.localizedDescription } }
+    func update(_ product:Product,_ name:String,_ brand:String) { do { try db.updateProduct(id:product.id,name:name,brand:brand.isEmpty ? nil:brand); reload(); if let updated=products.first(where:{$0.id==product.id}) { selectedProduct=updated } } catch { self.error=error.localizedDescription } }
+    func archive(_ product:Product) { do { try db.archiveProduct(id:product.id); selectedProduct=nil; reload() } catch { self.error=error.localizedDescription } }
+    func addVariant(_ name:String,_ volume:Int?) { guard let p=selectedProduct else { return }; do { try db.addVariant(productId:p.id,name:name,volumeMl:volume); reload() } catch { self.error=error.localizedDescription } }
+    func savePhoto(_ data:Data,_ variantId:String) { do { let saved=try ReferenceImageStore.save(data,variantId:variantId); try db.addReferenceImage(variantId:variantId,path:saved.path,sha256:saved.sha256); reload() } catch { self.error=error.localizedDescription } }
     func photoCount(_ variantId:String)->Int { (try? db.imageCount(variantId:variantId)) ?? 0 }
     func photos(_ variantId:String)->[ProductReferenceImage] { (try? db.referenceImages(variantId:variantId)) ?? [] }
     func deletePhoto(_ photo:ProductReferenceImage) {
@@ -30,11 +30,17 @@ import PhotosUI
 
 struct ContentView:View {
     @StateObject private var model:CatalogueModel
-    @State private var name="", brand="", categoryId=""
-    @State private var editName="", editBrand="", variantName="", volume="", photoItem:PhotosPickerItem?
+    @State private var name=""
+    @State private var brand=""
+    @State private var categoryId=""
+    @State private var editName=""
+    @State private var editBrand=""
+    @State private var variantName=""
+    @State private var volume=""
+    @State private var photoItem:PhotosPickerItem?
     @State private var cameraVariantId:String?
     init() {
-        do { let url=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true); _model=StateObject(wrappedValue:CatalogueModel(db:try LocalDatabase(appSupport:url))) }
+        do { let url=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true); let database=try LocalDatabase(appSupport:url); _model=StateObject(wrappedValue:CatalogueModel(db:database)) }
         catch { fatalError("Secure local database initialization failed: \(error)") }
     }
     var body:some View {
