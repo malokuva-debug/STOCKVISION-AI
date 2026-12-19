@@ -1,62 +1,163 @@
-
-name: Build STOCKVISION AI iOS IPA
+name: Build iOS (unsigned IPA)
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main, master]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run XCTest on an iOS Simulator before building the IPA"
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Generate project, build, package IPA
     runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+
     steps:
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Show toolchain
         run: |
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          pod --version || true
 
-      # CHANGE these two values to match your project.
-      - name: Build unsigned iOS app
-        env:
-          PROJECT_PATH: STOCKVISION-AI.xcodeproj
-          SCHEME: STOCKVISION-AI
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
         run: |
-          set -e
+          xcodegen generate --spec project.yml
+          ls -la
 
-          xcodebuild \
-            -project "$PROJECT_PATH" \
-            -scheme "$SCHEME" \
+      # GRDB must be linked against SQLCipher, not the system SQLite.
+      # The CocoaPods subspec GRDB.swift/SQLCipher is the supported way to do that.
+      - name: Write Podfile
+        run: |
+          cat > Podfile <<'PODFILE'
+          platform :ios, '17.0'
+          use_frameworks!
+          project 'StockVision.xcodeproj'
+
+          target 'StockVision' do
+            pod 'GRDB.swift/SQLCipher', '~> 6.29'
+            pod 'SQLCipher', '~> 4.0'
+
+            target 'StockVisionTests' do
+              inherit! :search_paths
+            end
+          end
+
+          post_install do |installer|
+            installer.pods_project.targets.each do |t|
+              t.build_configurations.each do |c|
+                c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
+              end
+            end
+          end
+          PODFILE
+          cat Podfile
+
+      - name: Install pods
+        run: pod install --repo-update
+
+      - name: Run unit tests (simulator)
+        if: ${{ github.event.inputs.run_tests == 'true' }}
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          for rt in sorted(d, reverse=True):
+              for dev in d[rt]:
+                  if dev['isAvailable'] and dev['name'].startswith('iPhone'):
+                      print(dev['udid']); sys.exit(0)
+          ")
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -workspace StockVision.xcworkspace \
+            -scheme StockVision \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedDataTest \
+            CODE_SIGNING_ALLOWED=NO | tee test.log
+
+      - name: Build app for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace StockVision.xcworkspace \
+            -scheme StockVision \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            ONLY_ACTIVE_ARCH=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" | tee build.log
 
-      - name: Package unsigned IPA
+      - name: Locate .app
+        id: app
         run: |
-          set -e
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP" ]; then echo "No .app produced"; exit 1; fi
+          echo "path=$APP" >> "$GITHUB_OUTPUT"
+          echo "Built: $APP"
+          plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|NSCameraUsageDescription|CFBundleShortVersionString|CFBundleVersion"
 
-          APP_PATH=$(find build/Build/Products/Release-iphoneos \
-            -maxdepth 1 -name "*.app" -print -quit)
-
-          if [ -z "$APP_PATH" ]; then
-            echo "No iOS app was produced."
+      # Fail the build if SQLCipher is not actually linked (plain SQLite would silently ignore PRAGMA key).
+      # This is a link-level check only; the wrong-key integration test is still required before release.
+      - name: Verify SQLCipher is linked
+        run: |
+          if grep -rl "cipher_version" "${{ steps.app.outputs.path }}" > /dev/null; then
+            echo "SQLCipher symbols found in the app bundle."
+          else
+            echo "::error::SQLCipher not found in the app bundle. GRDB is linked against plain SQLite."
             exit 1
           fi
 
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-
-          zip -r STOCKVISION-AI-unsigned.ipa Payload
+      - name: Package unsigned IPA
+        run: |
+          rm -rf Payload StockVision-unsigned.ipa
+          mkdir Payload
+          cp -R "${{ steps.app.outputs.path }}" Payload/
+          zip -qry StockVision-unsigned.ipa Payload
+          ls -lh StockVision-unsigned.ipa
+          unzip -l StockVision-unsigned.ipa | head -20
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: STOCKVISION-AI-unsigned-IPA
-          path: STOCKVISION-AI-unsigned.ipa
+          name: StockVision-unsigned-ipa
+          path: ios/StockVision-unsigned.ipa
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ios/build.log
+            ios/test.log
+          if-no-files-found: ignore
