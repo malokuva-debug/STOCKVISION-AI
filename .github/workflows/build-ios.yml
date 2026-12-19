@@ -1,0 +1,62 @@
+
+name: Build STOCKVISION AI iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+
+      # CHANGE these two values to match your project.
+      - name: Build unsigned iOS app
+        env:
+          PROJECT_PATH: STOCKVISION-AI.xcodeproj
+          SCHEME: STOCKVISION-AI
+        run: |
+          set -e
+
+          xcodebuild \
+            -project "$PROJECT_PATH" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+
+          APP_PATH=$(find build/Build/Products/Release-iphoneos \
+            -maxdepth 1 -name "*.app" -print -quit)
+
+          if [ -z "$APP_PATH" ]; then
+            echo "No iOS app was produced."
+            exit 1
+          fi
+
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+
+          zip -r STOCKVISION-AI-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: STOCKVISION-AI-unsigned-IPA
+          path: STOCKVISION-AI-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
