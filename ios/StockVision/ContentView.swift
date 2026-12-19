@@ -39,10 +39,7 @@ struct ContentView:View {
     @State private var volume=""
     @State private var photoItem:PhotosPickerItem?
     @State private var cameraVariantId:String?
-    init() {
-        do { let url=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true); let database=try LocalDatabase(appSupport:url); _model=StateObject(wrappedValue:CatalogueModel(db:database)) }
-        catch { fatalError("Secure local database initialization failed: \(error)") }
-    }
+    init(db:LocalDatabase) { _model=StateObject(wrappedValue:CatalogueModel(db:db)) }
     var body:some View {
         NavigationStack {
             Group {
@@ -97,17 +94,10 @@ struct ContentView:View {
                         Section("Products (\(model.products.count))") {
                             ForEach(model.products) { p in Button { model.select(p); editName=p.name; editBrand=p.brand ?? "" } label: { VStack(alignment:.leading) { Text(p.name).font(.headline); Text(p.brand ?? "No brand specified").foregroundStyle(.secondary) } } }
                         }
-                    }.navigationTitle("STOCKVISION AI").task { if categoryId.isEmpty { categoryId=model.categories.first?.id ?? "" } }
+                    }.navigationTitle("Products").task { if categoryId.isEmpty { categoryId=model.categories.first?.id ?? "" } }
                 }
             }
             .alert("STOCKVISION AI",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) { Button("OK",role:.cancel) { model.error=nil } } message: { Text(model.error ?? "") }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(destination: CameraCountView(db: model.db)) {
-                    Label("Count Stock", systemImage: "camera")
-                }
-            }
         }
         .sheet(isPresented: Binding(get:{cameraVariantId != nil},set:{if !$0 {cameraVariantId=nil}})) {
             if let variantId=cameraVariantId {
@@ -117,7 +107,6 @@ struct ContentView:View {
                 .ignoresSafeArea()
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
