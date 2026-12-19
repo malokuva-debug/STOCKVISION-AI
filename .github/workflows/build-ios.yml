@@ -58,7 +58,7 @@ jobs:
         env:
           YOLO_MODEL: yolo11s
         run: |
-          python -m pip install --quiet ultralytics coremltools
+          python -m pip install --quiet "numpy<2" "torch==2.7.1" "torchvision==0.22.1" "coremltools==9.0" ultralytics
           cd "$RUNNER_TEMP" && yolo export model=$YOLO_MODEL.pt format=coreml nms=True imgsz=640
           rm -rf "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
           mkdir -p "$GITHUB_WORKSPACE/ios/StockVision/Resources"
