@@ -43,19 +43,26 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      # Optional: bundle a generic on-device object detector (COCO YOLO -> Core ML, with NMS).
+      # Optional: bundle a generic on-device object detector (COCO YOLO11 -> Core ML, NMS included).
+      # Python is pinned to 3.12 because coremltools has no native support for the runner's default (3.15).
       # If this step fails the app still builds and falls back to Apple Vision rectangle proposals.
       # NOTE: Ultralytics YOLO weights are AGPL-3.0 / commercial-licence; review before distributing.
+      # Model size: yolo11n (fastest, 5 MB) | yolo11s (recommended, ~19 MB) | yolo11m (most accurate).
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Export generic object detector (optional)
         continue-on-error: true
+        env:
+          YOLO_MODEL: yolo11s
         run: |
-          python3 -m venv /tmp/yolo-venv
-          source /tmp/yolo-venv/bin/activate
-          pip install --quiet ultralytics coremltools
-          cd /tmp && yolo export model=yolov8n.pt format=coreml nms=True imgsz=640
+          python -m pip install --quiet ultralytics coremltools
+          cd "$RUNNER_TEMP" && yolo export model=$YOLO_MODEL.pt format=coreml nms=True imgsz=640
           rm -rf "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
           mkdir -p "$GITHUB_WORKSPACE/ios/StockVision/Resources"
-          mv /tmp/yolov8n.mlpackage "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
+          mv "$RUNNER_TEMP/$YOLO_MODEL.mlpackage" "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
           ls -la "$GITHUB_WORKSPACE/ios/StockVision/Resources"
 
       - name: Generate Xcode project
