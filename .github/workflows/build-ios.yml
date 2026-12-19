@@ -142,6 +142,26 @@ jobs:
           rm -rf Payload StockVision-unsigned.ipa
           mkdir Payload
           cp -R "${{ steps.app.outputs.path }}" Payload/
+          # Clean anything that can confuse on-device signers (Ksign, zsign, Sideloadly)
+          find Payload -name "_CodeSignature" -prune -exec rm -rf {} +
+          find Payload -name "*.dSYM" -prune -exec rm -rf {} +
+          find Payload -name ".DS_Store" -delete
+          # Every nested bundle must have an Info.plist, and frameworks must have a real arm64 executable
+          APPDIR=Payload/StockVision.app
+          BAD=0
+          while IFS= read -r b; do
+            if [ ! -f "$b/Info.plist" ]; then echo "WARN no Info.plist: $b"; continue; fi
+            exe=$(plutil -extract CFBundleExecutable raw "$b/Info.plist" 2>/dev/null || true)
+            case "$b" in
+              *.framework|*.app)
+                if [ -z "$exe" ] || [ ! -f "$b/$exe" ]; then echo "ERROR no executable in $b"; BAD=1
+                else echo "OK $b -> $(lipo -archs "$b/$exe" 2>&1)"; fi ;;
+              *) echo "bundle $b (executable: ${exe:-none})" ;;
+            esac
+          done < <(find "$APPDIR" \( -name "*.framework" -o -name "*.bundle" -o -name "*.app" \))
+          # A static aggregate framework must not be embedded
+          find "$APPDIR/Frameworks" -maxdepth 1 -name "Pods_*" -exec echo "WARN embedded: {}" \; 2>/dev/null || true
+          [ "$BAD" = 0 ] || exit 1
           zip -qry StockVision-unsigned.ipa Payload
           ls -lh StockVision-unsigned.ipa
           unzip -l StockVision-unsigned.ipa | head -20
