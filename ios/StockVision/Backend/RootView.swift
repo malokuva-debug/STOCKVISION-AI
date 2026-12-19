@@ -1,0 +1,78 @@
+import SwiftUI
+
+struct RootView: View {
+    @StateObject private var auth: AuthStore
+    private let api: BackendAPI
+    @AppStorage("offlineMode") private var offlineMode = false
+    @AppStorage("activeVenueId") private var activeVenueId = ""
+    @AppStorage("activeVenueName") private var activeVenueName = ""
+    @State private var workspace: Workspace?
+    @State private var openError: String?
+
+    init() {
+        let store = AuthStore()
+        _auth = StateObject(wrappedValue: store)
+        api = BackendAPI(auth: store)
+    }
+
+    var body: some View {
+        Group {
+            if let workspace = workspace {
+                MainTabView(workspace: workspace,
+                            userEmail: auth.session?.email,
+                            onSwitchVenue: switchVenue,
+                            onSignOut: signOut)
+                    .id(workspace.venueId ?? "offline")
+            } else if offlineMode {
+                ProgressView("Opening…")
+            } else if auth.session == nil {
+                LoginView(auth: auth, useOffline: { offlineMode = true; openOffline() })
+            } else {
+                VenuePickerView(auth: auth, api: api, onOpen: { id, name in open(venueId: id, name: name) }, onSignOut: signOut)
+            }
+        }
+        .task { restore() }
+        .onChange(of: auth.session) { _, newValue in
+            if newValue == nil, !offlineMode { closeWorkspace() }
+        }
+        .alert("STOCKVISION AI", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
+            Button("OK", role: .cancel) { openError = nil }
+        } message: { Text(openError ?? "") }
+    }
+
+    private func restore() {
+        guard workspace == nil else { return }
+        if offlineMode { openOffline() }
+        else if auth.session != nil, !activeVenueId.isEmpty { open(venueId: activeVenueId, name: activeVenueName) }
+    }
+
+    private func openOffline() {
+        do { workspace = try Workspace.openOffline() }
+        catch { openError = error.localizedDescription; offlineMode = false }
+    }
+
+    private func open(venueId: String, name: String) {
+        guard let userId = auth.session?.userId else { return }
+        do {
+            workspace = try Workspace.openVenue(id: venueId, name: name, api: api, userId: userId)
+            activeVenueId = venueId; activeVenueName = name
+        } catch { openError = error.localizedDescription }
+    }
+
+    private func closeWorkspace() {
+        workspace?.close(); workspace = nil
+    }
+
+    private func switchVenue() {
+        closeWorkspace()
+        activeVenueId = ""; activeVenueName = ""
+        if offlineMode { offlineMode = false }
+    }
+
+    private func signOut() {
+        closeWorkspace()
+        activeVenueId = ""; activeVenueName = ""
+        offlineMode = false
+        auth.signOut()
+    }
+}

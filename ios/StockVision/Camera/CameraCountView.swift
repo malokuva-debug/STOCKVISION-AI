@@ -21,6 +21,7 @@ final class CameraCountModel: ObservableObject {
         guard let image = capturedImage, let data = image.jpegData(compressionQuality: 0.92) else { return }
         analyzing = true
         defer { analyzing = false }
+        var usedObjectDetector = false
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("stockvision-region-\(UUID().uuidString).jpg")
         do {
             try data.write(to: url, options: .atomic)
@@ -36,9 +37,16 @@ final class CameraCountModel: ObservableObject {
                 message = nil
             } catch {
                 // No model artifact is bundled yet: show generic regions, never fake SKU matches.
-                detections = try await VisionShelfRegionDetector().detect(imageURL: url)
+                usedObjectDetector = GenericObjectDetector.isAvailable
+                if usedObjectDetector {
+                    detections = try await GenericObjectDetector().detect(imageURL: url)
+                } else {
+                    detections = try await VisionShelfRegionDetector().detect(imageURL: url)
+                }
                 skuModelActive = false
-                message = "No compatible SKU model is installed. Showing generic regions with experimental learned-photo suggestions."
+                message = usedObjectDetector
+                    ? "On-device detector found \(detections.count) bottle/glass object(s). Assign each to a product, then confirm the count. Brand recognition is not available."
+                    : "No compatible SKU model is installed. Showing generic regions with experimental learned-photo suggestions."
                 learnedSuggestions = [:]
                 if let cgImage = image.cgImage {
                     let documents = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)

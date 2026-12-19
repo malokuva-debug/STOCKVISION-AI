@@ -3,24 +3,38 @@ import SwiftUI
 enum AppTab: Hashable { case scan, inventory, products, activity, settings }
 
 struct MainTabView: View {
-    let db: LocalDatabase
+    let workspace: Workspace
+    let userEmail: String?
+    let onSwitchVenue: () -> Void
+    let onSignOut: () -> Void
+    @ObservedObject private var sync: SyncEngine
     @State private var selection: AppTab = .scan
 
+    init(workspace: Workspace, userEmail: String?, onSwitchVenue: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+        self.workspace = workspace
+        self.userEmail = userEmail
+        self.onSwitchVenue = onSwitchVenue
+        self.onSignOut = onSignOut
+        _sync = ObservedObject(wrappedValue: workspace.sync)
+    }
+
     var body: some View {
+        let db = workspace.db
         TabView(selection: $selection) {
-            ScanHomeView(db: db, openInventory: { selection = .inventory })
+            ScanHomeView(db: db, refreshToken: sync.dataVersion, openInventory: { selection = .inventory })
                 .tabItem { Label("Scan", systemImage: "viewfinder") }
                 .tag(AppTab.scan)
-            InventoryView(db: db)
+            InventoryView(db: db, refreshToken: sync.dataVersion)
                 .tabItem { Label("Inventory", systemImage: "shippingbox") }
                 .tag(AppTab.inventory)
-            ContentView(db: db)
+            ContentView(db: db, refreshToken: sync.dataVersion)
                 .tabItem { Label("Products", systemImage: "square.grid.2x2") }
                 .tag(AppTab.products)
-            ActivityView(db: db)
+            ActivityView(db: db, refreshToken: sync.dataVersion)
                 .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.activity)
-            SettingsView()
+            SettingsView(workspace: workspace, sync: sync, userEmail: userEmail,
+                         onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
@@ -44,6 +58,7 @@ private func formatQuantity(_ value: Double) -> String {
 
 struct ScanHomeView: View {
     let db: LocalDatabase
+    let refreshToken: Int
     let openInventory: () -> Void
     @State private var items: [InventoryItem] = []
     @State private var movements: [StockMovementItem] = []
@@ -72,6 +87,7 @@ struct ScanHomeView: View {
             .navigationTitle("STOCKVISION AI")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear(perform: load)
+            .onChange(of: refreshToken) { _, _ in load() }
         }
     }
 
@@ -159,6 +175,7 @@ private struct StatTile: View {
 
 struct InventoryView: View {
     let db: LocalDatabase
+    let refreshToken: Int
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", low = "Low", notSet = "Not set"
@@ -211,6 +228,7 @@ struct InventoryView: View {
             .navigationTitle("Inventory")
             .searchable(text: $search)
             .onAppear(perform: load)
+            .onChange(of: refreshToken) { _, _ in load() }
             .sheet(item: $editing) { item in
                 StockEditor(item: item) { quantity, minimum in
                     do {
@@ -318,6 +336,7 @@ private struct StockEditor: View {
 
 struct ActivityView: View {
     let db: LocalDatabase
+    let refreshToken: Int
     @State private var movements: [StockMovementItem] = []
 
     var body: some View {
@@ -346,14 +365,24 @@ struct ActivityView: View {
                 }
             }
             .navigationTitle("Activity")
-            .onAppear { movements = (try? db.recentMovements(limit: 200)) ?? [] }
+            .onAppear(perform: load)
+            .onChange(of: refreshToken) { _, _ in load() }
         }
     }
+
+    private func load() { movements = (try? db.recentMovements(limit: 200)) ?? [] }
 }
 
 // MARK: - Settings
 
 struct SettingsView: View {
+    let workspace: Workspace
+    @ObservedObject var sync: SyncEngine
+    let userEmail: String?
+    let onSwitchVenue: () -> Void
+    let onSignOut: () -> Void
+    @State private var joinCode: String?
+
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
@@ -366,22 +395,46 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Venue") {
+                    LabeledContent("Name", value: workspace.venueName)
+                    LabeledContent("Sync", value: sync.status)
+                    if workspace.isOffline {
+                        Text("Data stays on this device only. Sign in to share stock live with your team.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if let code = joinCode {
+                        LabeledContent("Join code") { Text(code).font(.body.monospaced()).textSelection(.enabled) }
+                        Text("Give this code to colleagues: they choose “Join with a code” after signing in.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Account") {
+                    if let email = userEmail { LabeledContent("Signed in as", value: email) }
+                    Button(workspace.isOffline ? "Sign in / create account" : "Switch venue", action: onSwitchVenue)
+                    if !workspace.isOffline || userEmail != nil {
+                        Button("Sign out", role: .destructive, action: onSignOut)
+                    }
+                }
                 Section("Recognition") {
                     LabeledContent("SKU model", value: modelInstalled ? "Installed" : "Not installed")
+                    LabeledContent("Object detector", value: GenericObjectDetector.isAvailable ? "Bundled" : "Not bundled")
                     Text(modelInstalled
                          ? "Detections are matched against your catalogue."
-                         : "Without a trained SKU model the scanner shows generic regions and photo-similarity suggestions. You confirm every count yourself.")
+                         : "Without a trained SKU model the scanner finds generic objects or regions and photo-similarity suggestions. You confirm every count yourself.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Privacy") {
                     Label("Photos are analysed on this device", systemImage: "iphone")
                     Label("Stock only changes after you confirm", systemImage: "hand.tap")
+                    if !workspace.isOffline {
+                        Label("Product, variant, stock and activity data are shared with your venue team; photos are not uploaded", systemImage: "person.2")
+                    }
                 }
                 Section("About") {
                     LabeledContent("Version", value: version)
                 }
             }
             .navigationTitle("Settings")
+            .task { joinCode = await workspace.fetchJoinCode() }
         }
     }
 }

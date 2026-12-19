@@ -20,6 +20,10 @@ settings:
     MARKETING_VERSION: "4.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    # Supabase connection. Empty by default; the CI workflow (or `xcodebuild ... SUPABASE_URL=...`)
+    # overrides them. When empty the app falls back to "this device only" mode.
+    SUPABASE_URL: ""
+    SUPABASE_ANON_KEY: ""
 
 targets:
   StockVision:
@@ -45,12 +49,19 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        SupabaseURL: "$(SUPABASE_URL)"
+        SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
+        CFBundleURLTypes:
+          - CFBundleURLName: ai.stockvision.auth
+            CFBundleURLSchemes:
+              - stockvision
         NSCameraUsageDescription: "STOCKVISION AI uses the camera only when you capture a shelf count or add a product reference photo on this device."
     settings:
       base:
         PRODUCT_NAME: StockVision
         PRODUCT_BUNDLE_IDENTIFIER: ai.stockvision.app
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "NO"
+        COREML_CODEGEN_LANGUAGE: "None"
 
   StockVisionTests:
     type: bundle.unit-test
