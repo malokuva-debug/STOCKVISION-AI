@@ -61,3 +61,7 @@ Use **Take product photo** on a catalogue variant to collect real product exampl
 
 ## Experimental live learned-photo review (Phase 4.0)
 The camera review now ranks generic object-region crops against locally enrolled product photos on Android and iOS. Suggestions are advisory and require operator selection and count confirmation. Similarity scores are not calibrated confidence, and this is not online neural-network training. See `documentation/phase3/PHASE_4_0_LIVE_CAMERA_LEARNED_REVIEW.md`.
+
+
+## Phase 5 — accounts, venues and live team sync (Supabase)
+iOS now has Google / email sign-in, venues with join codes, an encrypted per-venue local database and live sync (outbox + Supabase Realtime) via the `ios/StockVision/Backend/` files. A bundled generic COCO object detector (`GenericObjectDetector`) is used when present. Setup: `documentation/SUPABASE_SETUP.md`, schema: `supabase/schema.sql`. Offline "this device only" mode still works. Android is unchanged. Reference photos are not synced.

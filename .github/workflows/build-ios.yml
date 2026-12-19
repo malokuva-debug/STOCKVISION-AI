@@ -43,6 +43,21 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # Optional: bundle a generic on-device object detector (COCO YOLO -> Core ML, with NMS).
+      # If this step fails the app still builds and falls back to Apple Vision rectangle proposals.
+      # NOTE: Ultralytics YOLO weights are AGPL-3.0 / commercial-licence; review before distributing.
+      - name: Export generic object detector (optional)
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/yolo-venv
+          source /tmp/yolo-venv/bin/activate
+          pip install --quiet ultralytics coremltools
+          cd /tmp && yolo export model=yolov8n.pt format=coreml nms=True imgsz=640
+          rm -rf "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
+          mkdir -p "$GITHUB_WORKSPACE/ios/StockVision/Resources"
+          mv /tmp/yolov8n.mlpackage "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
+          ls -la "$GITHUB_WORKSPACE/ios/StockVision/Resources"
+
       - name: Generate Xcode project
         run: |
           xcodegen generate --spec project.yml
@@ -115,7 +130,9 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" | tee build.log
+            CODE_SIGN_IDENTITY="" \
+            SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" | tee build.log
 
       - name: Locate .app
         id: app
@@ -125,6 +142,16 @@ jobs:
           echo "path=$APP" >> "$GITHUB_OUTPUT"
           echo "Built: $APP"
           plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|NSCameraUsageDescription|CFBundleShortVersionString|CFBundleVersion"
+
+      - name: Report Supabase / detector configuration
+        run: |
+          URL=$(plutil -extract SupabaseURL raw "${{ steps.app.outputs.path }}/Info.plist" 2>/dev/null || true)
+          if [ -z "$URL" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set: the IPA will run in this-device-only mode."
+          else
+            echo "Supabase URL baked into the app: $URL"
+          fi
+          if [ -d "${{ steps.app.outputs.path }}/StockCounter.mlmodelc" ]; then echo "Object detector bundled."; else echo "::warning::Object detector not bundled (generic Vision regions will be used)."; fi
 
       # Fail the build if SQLCipher is not actually linked (plain SQLite would silently ignore PRAGMA key).
       # This is a link-level check only; the wrong-key integration test is still required before release.

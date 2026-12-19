@@ -39,7 +39,8 @@ struct ContentView:View {
     @State private var volume=""
     @State private var photoItem:PhotosPickerItem?
     @State private var cameraVariantId:String?
-    init(db:LocalDatabase) { _model=StateObject(wrappedValue:CatalogueModel(db:db)) }
+    let refreshToken:Int
+    init(db:LocalDatabase,refreshToken:Int = 0) { self.refreshToken=refreshToken; _model=StateObject(wrappedValue:CatalogueModel(db:db)) }
     var body:some View {
         NavigationStack {
             Group {
@@ -97,6 +98,7 @@ struct ContentView:View {
                     }.navigationTitle("Products").task { if categoryId.isEmpty { categoryId=model.categories.first?.id ?? "" } }
                 }
             }
+            .onChange(of:refreshToken) { _, _ in model.reload() }
             .alert("STOCKVISION AI",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) { Button("OK",role:.cancel) { model.error=nil } } message: { Text(model.error ?? "") }
         }
         .sheet(isPresented: Binding(get:{cameraVariantId != nil},set:{if !$0 {cameraVariantId=nil}})) {

@@ -4,7 +4,7 @@ import GRDB
 
 final class LocalDatabase {
     let writer: DatabaseQueue
-    init(appSupport: URL) throws {
+    init(appSupport: URL, fileName: String = "stockvision.sqlite") throws {
         try FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
         let key = try DatabaseKeyStore.getOrCreate()
         var config = Configuration()
@@ -13,7 +13,7 @@ final class LocalDatabase {
             try db.execute(sql: "PRAGMA key = \"x'\(hex)'\"")
             try db.execute(sql: "PRAGMA cipher_memory_security = ON")
         }
-        writer = try DatabaseQueue(path: appSupport.appendingPathComponent("stockvision.sqlite").path, configuration: config)
+        writer = try DatabaseQueue(path: appSupport.appendingPathComponent(fileName).path, configuration: config)
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
             try db.create(table: "categories") { t in t.column("id", .text).primaryKey(); t.column("name", .text).notNull().unique(); t.column("isActive", .boolean).notNull().defaults(to: true) }
@@ -25,6 +25,16 @@ final class LocalDatabase {
         }
         migrator.registerMigration("v2_product_barcode_unique") { db in
             try db.create(index: "products_barcode_unique", on: "products", columns: ["barcode"], unique: true)
+        }
+        migrator.registerMigration("v3_sync_outbox") { db in
+            try db.execute(sql: "CREATE TABLE sync_outbox(tbl TEXT NOT NULL, rowId TEXT NOT NULL, PRIMARY KEY(tbl, rowId))")
+            try db.execute(sql: "CREATE TABLE sync_state(id INTEGER PRIMARY KEY CHECK(id = 1), applying INTEGER NOT NULL DEFAULT 0)")
+            try db.execute(sql: "INSERT INTO sync_state(id, applying) VALUES(1, 0)")
+            for table in ["products", "product_variants", "inventory"] {
+                try db.execute(sql: "CREATE TRIGGER sync_\(table)_ins AFTER INSERT ON \(table) WHEN (SELECT applying FROM sync_state) = 0 BEGIN INSERT OR REPLACE INTO sync_outbox(tbl, rowId) VALUES('\(table)', NEW.id); END")
+                try db.execute(sql: "CREATE TRIGGER sync_\(table)_upd AFTER UPDATE ON \(table) WHEN (SELECT applying FROM sync_state) = 0 BEGIN INSERT OR REPLACE INTO sync_outbox(tbl, rowId) VALUES('\(table)', NEW.id); END")
+            }
+            try db.execute(sql: "CREATE TRIGGER sync_stock_movements_ins AFTER INSERT ON stock_movements WHEN (SELECT applying FROM sync_state) = 0 BEGIN INSERT OR REPLACE INTO sync_outbox(tbl, rowId) VALUES('stock_movements', NEW.id); END")
         }
         try migrator.migrate(writer)
     }
