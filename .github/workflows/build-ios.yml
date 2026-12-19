@@ -58,8 +58,7 @@ jobs:
           project 'StockVision.xcodeproj'
 
           target 'StockVision' do
-            pod 'GRDB.swift/SQLCipher', '~> 6.29'
-            pod 'SQLCipher', '~> 4.0'
+            pod 'GRDB.swift/SQLCipher'
 
             target 'StockVisionTests' do
               inherit! :search_paths
@@ -75,6 +74,9 @@ jobs:
           end
           PODFILE
           cat Podfile
+
+      - name: Show published GRDB pod versions
+        run: pod trunk info GRDB.swift 2>&1 | tail -25 || true
 
       - name: Install pods
         run: pod install --repo-update
