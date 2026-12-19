@@ -22,31 +22,25 @@ struct MainTabView: View {
         let db = workspace.db
         TabView(selection: $selection) {
             ScanHomeView(db: db, refreshToken: sync.dataVersion, openInventory: { selection = .inventory })
-                .tabItem { Label("Scan", systemImage: "viewfinder") }
+                .tabItem { Label(tr("Scan"), systemImage: "viewfinder") }
                 .tag(AppTab.scan)
             InventoryView(db: db, refreshToken: sync.dataVersion)
-                .tabItem { Label("Inventory", systemImage: "shippingbox") }
+                .tabItem { Label(tr("Inventory"), systemImage: "shippingbox") }
                 .tag(AppTab.inventory)
             ContentView(db: db, refreshToken: sync.dataVersion)
-                .tabItem { Label("Products", systemImage: "square.grid.2x2") }
+                .tabItem { Label(tr("Products"), systemImage: "square.grid.2x2") }
                 .tag(AppTab.products)
             ActivityView(db: db, refreshToken: sync.dataVersion)
-                .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label(tr("Activity"), systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.activity)
             SettingsView(workspace: workspace, sync: sync, userEmail: userEmail,
                          onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tabItem { Label(tr("Settings"), systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
-        .tint(.mint)
-    }
-}
-
-private extension View {
-    func cardStyle() -> some View {
-        self.padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+        .tint(SV.accent)
+        .toolbarBackground(SV.surface, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
     }
 }
 
@@ -74,16 +68,17 @@ struct ScanHomeView: View {
                 VStack(spacing: 18) {
                     hero
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        StatTile(title: "Products", value: "\(productCount)", icon: "square.grid.2x2", color: .mint)
-                        StatTile(title: "Tracked items", value: "\(trackedCount)", icon: "checkmark.circle", color: .green)
-                        StatTile(title: "Low stock", value: "\(lowCount)", icon: "exclamationmark.triangle", color: lowCount > 0 ? .red : .gray)
-                        StatTile(title: "Need setup", value: "\(needsSetup.count)", icon: "square.and.pencil", color: needsSetup.isEmpty ? .gray : .orange)
+                        SVStatTile(title: tr("Products"), value: "\(productCount)", icon: "square.grid.2x2", color: SV.accent)
+                        SVStatTile(title: tr("Tracked items"), value: "\(trackedCount)", icon: "checkmark.circle", color: SV.ok)
+                        SVStatTile(title: tr("Low stock"), value: "\(lowCount)", icon: "exclamationmark.triangle", color: lowCount > 0 ? SV.danger : Color.gray)
+                        SVStatTile(title: tr("Need setup"), value: "\(needsSetup.count)", icon: "square.and.pencil", color: needsSetup.isEmpty ? Color.gray : SV.warn)
                     }
                     if !needsSetup.isEmpty { setupCard }
                     if !movements.isEmpty { recentCard }
                 }
                 .padding()
             }
+            .svBackdrop()
             .navigationTitle("STOCKVISION AI")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear(perform: load)
@@ -93,47 +88,46 @@ struct ScanHomeView: View {
 
     private var hero: some View {
         VStack(spacing: 14) {
-            Image(systemName: "viewfinder")
-                .font(.system(size: 56, weight: .light))
-                .foregroundStyle(.mint)
-            Text("Inventory Scanner").font(.title2.bold())
-            Text("Photograph a shelf, review what was found, then confirm the counts. Everything is processed on this device.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            SVLogo(size: 64)
+            Text(tr("Inventory Scanner")).font(SV.display(26)).foregroundStyle(.white)
+            Text(tr("Photograph a shelf, review what was found, then confirm the counts. Everything is processed on this device."))
+                .font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
             NavigationLink {
                 CameraCountView(db: db)
             } label: {
-                Label("Start scanning", systemImage: "camera.fill")
+                Label(tr("Start scanning"), systemImage: "camera.fill")
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Color.mint, in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(.black)
+                    .background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(Color.black.opacity(0.88))
             }
         }
-        .padding(20)
+        .padding(22)
         .frame(maxWidth: .infinity)
         .background(
-            LinearGradient(colors: [Color.mint.opacity(0.25), Color.teal.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22))
+            LinearGradient(colors: [SV.accent.opacity(0.20), SV.surface], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(SV.stroke, lineWidth: 1))
     }
 
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Set opening stock", systemImage: "info.circle").font(.headline).foregroundStyle(.orange)
-            Text("A scan can only be confirmed for items that already have a starting quantity.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Label(tr("Set opening stock"), systemImage: "info.circle").font(.headline).foregroundStyle(SV.warn)
+            Text(tr("A scan can only be confirmed for items that already have a starting quantity."))
+                .font(.footnote).foregroundStyle(SV.textSecondary)
             ForEach(needsSetup.prefix(3)) { item in
                 Text("• \(item.productName) – \(item.variantName)").font(.subheadline)
             }
             if needsSetup.count > 3 {
                 Text("+ \(needsSetup.count - 3) more").font(.caption).foregroundStyle(.secondary)
             }
-            Button("Open Inventory", action: openInventory).buttonStyle(.bordered).tint(.orange)
+            Button(tr("Open Inventory"), action: openInventory).buttonStyle(.bordered).tint(SV.warn)
         }
-        .cardStyle()
+        .svCard()
     }
 
     private var recentCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Recent activity").font(.headline)
+            Text(tr("Recent activity")).font(.headline)
             ForEach(movements) { movement in
                 HStack {
                     VStack(alignment: .leading) {
@@ -145,29 +139,13 @@ struct ScanHomeView: View {
                 }
             }
         }
-        .cardStyle()
+        .svCard()
     }
 
     private func load() {
         items = (try? db.inventoryOverview()) ?? []
         movements = (try? db.recentMovements(limit: 3)) ?? []
         productCount = (try? db.products().count) ?? 0
-    }
-}
-
-private struct StatTile: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).foregroundStyle(color)
-            Text(value).font(.title.bold().monospacedDigit())
-            Text(title).font(.caption).foregroundStyle(.secondary)
-        }
-        .cardStyle()
     }
 }
 
@@ -225,7 +203,8 @@ struct InventoryView: View {
                     }
                 }
             }
-            .navigationTitle("Inventory")
+            .svScreen()
+            .navigationTitle(tr("Inventory"))
             .searchable(text: $search)
             .onAppear(perform: load)
             .onChange(of: refreshToken) { _, _ in load() }
@@ -265,14 +244,14 @@ private struct InventoryRow: View {
                 Text(formatQuantity(quantity))
                     .font(.headline.monospacedDigit())
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background((item.isLow ? Color.red : Color.mint).opacity(0.2), in: Capsule())
-                    .foregroundStyle(item.isLow ? Color.red : Color.mint)
+                    .background((item.isLow ? SV.danger : SV.accent).opacity(0.18), in: Capsule())
+                    .foregroundStyle(item.isLow ? SV.danger : SV.accent)
             } else {
                 Text("Set stock")
                     .font(.caption.bold())
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.2), in: Capsule())
-                    .foregroundStyle(.orange)
+                    .background(SV.warn.opacity(0.18), in: Capsule())
+                    .foregroundStyle(SV.warn)
             }
         }
         .contentShape(Rectangle())
@@ -364,7 +343,8 @@ struct ActivityView: View {
                     }
                 }
             }
-            .navigationTitle("Activity")
+            .svScreen()
+            .navigationTitle(tr("Activity"))
             .onAppear(perform: load)
             .onChange(of: refreshToken) { _, _ in load() }
         }
@@ -382,6 +362,7 @@ struct SettingsView: View {
     let onSwitchVenue: () -> Void
     let onSignOut: () -> Void
     @State private var joinCode: String?
+    @EnvironmentObject private var language: LanguageStore
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -414,12 +395,20 @@ struct SettingsView: View {
                         Button("Sign out", role: .destructive, action: onSignOut)
                     }
                 }
+                Section(tr("Language")) {
+                    NavigationLink {
+                        LanguagePickerView(store: language, isFirstLaunch: false, onDone: nil)
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        LabeledContent(tr("Language"), value: AppLanguage.all.first(where: { $0.code == language.effective })?.nativeName ?? language.effective)
+                    }
+                }
                 Section("Recognition") {
-                    LabeledContent("SKU model", value: modelInstalled ? "Installed" : "Not installed")
-                    LabeledContent("Object detector", value: GenericObjectDetector.isAvailable ? "Bundled" : "Not bundled")
+                    LabeledContent("Smart product recognition", value: modelInstalled ? "Installed" : "Not installed yet")
+                    LabeledContent("Object detector", value: GenericObjectDetector.isAvailable ? "Ready" : "Not bundled")
                     Text(modelInstalled
                          ? "Detections are matched against your catalogue."
-                         : "Without a trained SKU model the scanner finds generic objects or regions and photo-similarity suggestions. You confirm every count yourself.")
+                         : "Product recognition needs a model trained on your own products, which this build doesn't include yet. Until then the scanner outlines items and suggests matches from your reference photos, and you confirm every count yourself.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Privacy") {
@@ -433,7 +422,8 @@ struct SettingsView: View {
                     LabeledContent("Version", value: version)
                 }
             }
-            .navigationTitle("Settings")
+            .svScreen()
+            .navigationTitle(tr("Settings"))
             .task { joinCode = await workspace.fetchJoinCode() }
         }
     }

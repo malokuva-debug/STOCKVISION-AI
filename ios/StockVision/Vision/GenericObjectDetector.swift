@@ -7,6 +7,9 @@ import Vision
 /// the operator assigns each detection to a catalogue variant and confirms the count.
 final class GenericObjectDetector {
     static let modelResource = "StockCounter"
+    static let shared = GenericObjectDetector()
+    private var cachedModel: VNCoreMLModel?
+    private let lock = NSLock()
 
     /// COCO classes that make sense on a bar or restaurant shelf.
     static let countableLabels: Set<String> = ["bottle", "wine glass", "cup", "bowl", "vase"]
@@ -16,15 +19,23 @@ final class GenericObjectDetector {
         Bundle.main.url(forResource: modelResource, withExtension: "mlmodelc") != nil
     }
 
-    func detect(imageURL: URL) async throws -> [ProductDetection] {
+    /// The model is loaded once and reused: reloading it for every photo was slow and memory hungry.
+    private func loadModel() throws -> VNCoreMLModel {
+        lock.lock(); defer { lock.unlock() }
+        if let cachedModel { return cachedModel }
         guard let modelURL = Bundle.main.url(forResource: Self.modelResource, withExtension: "mlmodelc") else {
             throw NSError(domain: "StockVision.Detector", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Object detector is not bundled in this build."])
         }
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .all
-        let mlModel = try MLModel(contentsOf: modelURL, configuration: configuration)
-        let visionModel = try VNCoreMLModel(for: mlModel)
+        let loaded = try VNCoreMLModel(for: try MLModel(contentsOf: modelURL, configuration: configuration))
+        cachedModel = loaded
+        return loaded
+    }
+
+    func detect(imageURL: URL) async throws -> [ProductDetection] {
+        let visionModel = try loadModel()
         let request = VNCoreMLRequest(model: visionModel)
         request.imageCropAndScaleOption = .scaleFill
         let handler = VNImageRequestHandler(url: imageURL, options: [:])

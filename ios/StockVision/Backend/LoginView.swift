@@ -2,63 +2,105 @@ import SwiftUI
 
 struct LoginView: View {
     @ObservedObject var auth: AuthStore
+    @EnvironmentObject private var language: LanguageStore
     let useOffline: () -> Void
     @State private var email = ""
     @State private var password = ""
+    @State private var showLanguages = false
 
     private var canSubmit: Bool { email.contains("@") && password.count >= 6 && !auth.isWorking }
 
+    private var languageName: String {
+        AppLanguage.all.first(where: { $0.code == language.effective })?.nativeName ?? language.effective
+    }
+
+    private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(14)
+            .background(SV.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
-                Spacer(minLength: 30)
-                Image(systemName: "viewfinder").font(.system(size: 70, weight: .light)).foregroundStyle(.mint)
-                Text("STOCKVISION AI").font(.largeTitle.bold())
-                Text("Count stock for your bars and restaurants – shared live with your team.")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 24) {
+                HStack {
+                    Spacer()
+                    Button { showLanguages = true } label: {
+                        Label(languageName, systemImage: "globe")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(SV.surface, in: Capsule())
+                            .overlay(Capsule().stroke(SV.stroke, lineWidth: 1))
+                    }
+                    .tint(SV.accent)
+                }
+
+                VStack(spacing: 14) {
+                    SVLogo(size: 84)
+                    Text("STOCKVISION AI")
+                        .font(SV.display(32)).tracking(1.5).foregroundStyle(.white)
+                    Text(tr("Count stock for your bars and restaurants – shared live with your team."))
+                        .font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
 
                 if SupabaseConfig.isConfigured {
                     Button { Task { await auth.signInWithGoogle() } } label: {
-                        Label("Continue with Google", systemImage: "globe")
+                        Label(tr("Continue with Google"), systemImage: "globe")
                             .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.black)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .foregroundStyle(.black)
                     }
                     .disabled(auth.isWorking)
 
-                    HStack { Rectangle().frame(height: 1); Text("or").font(.caption); Rectangle().frame(height: 1) }
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Rectangle().fill(SV.stroke).frame(height: 1)
+                        Text(tr("or")).font(.caption).foregroundStyle(SV.textSecondary)
+                        Rectangle().fill(SV.stroke).frame(height: 1)
+                    }
 
                     VStack(spacing: 12) {
-                        TextField("Email", text: $email)
-                            .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .padding(12).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        SecureField("Password (min. 6 characters)", text: $password)
-                            .padding(12).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        HStack(spacing: 12) {
-                            Button("Sign in") { Task { await auth.signIn(email: email, password: password) } }
-                                .buttonStyle(.borderedProminent).tint(.mint).disabled(!canSubmit)
-                            Button("Create account") { Task { await auth.signUp(email: email, password: password) } }
-                                .buttonStyle(.bordered).tint(.mint).disabled(!canSubmit)
+                        field {
+                            TextField(tr("Email"), text: $email)
+                                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .textContentType(.emailAddress)
                         }
+                        field {
+                            SecureField(tr("Password (min. 6 characters)"), text: $password)
+                                .textContentType(.password)
+                        }
+                        Button(tr("Sign in")) { Task { await auth.signIn(email: email, password: password) } }
+                            .buttonStyle(SVPrimaryButtonStyle()).disabled(!canSubmit).padding(.top, 4)
+                        Button(tr("Create account")) { Task { await auth.signUp(email: email, password: password) } }
+                            .buttonStyle(SVSecondaryButtonStyle()).disabled(!canSubmit)
                     }
 
-                    if auth.isWorking { ProgressView() }
-                    if let message = auth.errorMessage { Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
-                    if let info = auth.infoMessage { Text(info).font(.footnote).foregroundStyle(.mint).multilineTextAlignment(.center) }
+                    if auth.isWorking { ProgressView().tint(SV.accent) }
+                    if let message = auth.errorMessage { Text(message).font(.footnote).foregroundStyle(SV.danger).multilineTextAlignment(.center) }
+                    if let info = auth.infoMessage { Text(info).font(.footnote).foregroundStyle(SV.ok).multilineTextAlignment(.center) }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("Online sign-in is not set up in this build", systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(.orange)
+                        Label("Online sign-in is not set up in this build", systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(SV.warn)
                         Text("Add the SUPABASE_URL and SUPABASE_ANON_KEY secrets to the GitHub repository and rebuild. You can still use the app on this device only.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(SV.textSecondary)
                     }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                    .svCard()
                 }
 
-                Button("Continue without an account (this device only)", action: useOffline)
-                    .font(.footnote).padding(.top, 8)
+                Button(tr("Continue without an account (this device only)"), action: useOffline)
+                    .font(.footnote).foregroundStyle(SV.textSecondary).padding(.top, 4)
             }
             .padding(24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .svBackdrop()
+        .sheet(isPresented: $showLanguages) {
+            NavigationStack {
+                LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false })
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .preferredColorScheme(.dark)
         }
     }
 }
@@ -90,7 +132,7 @@ struct VenuePickerView: View {
                         ForEach(memberships) { membership in
                             Button { onOpen(membership.venues.id, membership.venues.name) } label: {
                                 HStack {
-                                    Image(systemName: "building.2").foregroundStyle(.mint)
+                                    Image(systemName: "building.2").foregroundStyle(SV.accent)
                                     VStack(alignment: .leading) {
                                         Text(membership.venues.name).font(.headline)
                                         Text(membership.role.capitalized).font(.caption).foregroundStyle(.secondary)
@@ -113,6 +155,7 @@ struct VenuePickerView: View {
                     Section { Button("Sign out", role: .destructive, action: onSignOut) }
                 }
             }
+            .svScreen()
             .navigationTitle("Choose venue")
             .task { await load() }
             .refreshable { await load() }

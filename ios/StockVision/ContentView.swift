@@ -84,7 +84,7 @@ struct ContentView:View {
                             }
                         }
                         Button("← Product Library") { model.selectedProduct=nil }
-                    }.navigationTitle(product.name)
+                    }.svScreen().navigationTitle(product.name)
                 } else {
                     Form {
                         Section("New product") {
@@ -95,7 +95,7 @@ struct ContentView:View {
                         Section("Products (\(model.products.count))") {
                             ForEach(model.products) { p in Button { model.select(p); editName=p.name; editBrand=p.brand ?? "" } label: { VStack(alignment:.leading) { Text(p.name).font(.headline); Text(p.brand ?? "No brand specified").foregroundStyle(.secondary) } } }
                         }
-                    }.navigationTitle("Products").task { if categoryId.isEmpty { categoryId=model.categories.first?.id ?? "" } }
+                    }.svScreen().navigationTitle(tr("Products")).task { if categoryId.isEmpty { categoryId=model.categories.first?.id ?? "" } }
                 }
             }
             .onChange(of:refreshToken) { _, _ in model.reload() }

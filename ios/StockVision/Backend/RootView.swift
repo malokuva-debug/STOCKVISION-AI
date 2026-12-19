@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @StateObject private var auth: AuthStore
+    @StateObject private var language = LanguageStore()
     private let api: BackendAPI
     @AppStorage("offlineMode") private var offlineMode = false
     @AppStorage("activeVenueId") private var activeVenueId = ""
@@ -16,6 +17,22 @@ struct RootView: View {
     }
 
     var body: some View {
+        Group {
+            if language.hasChosen {
+                appContent.id(language.code ?? "")
+            } else {
+                // First launch: choose a language before anything else, including the login form.
+                NavigationStack { LanguagePickerView(store: language).navigationBarTitleDisplayMode(.inline) }
+            }
+        }
+        .environmentObject(language)
+        .environment(\.layoutDirection, language.layoutDirection)
+        .environment(\.locale, language.locale)
+        .tint(SV.accent)
+        .svBackdrop()
+    }
+
+    private var appContent: some View {
         Group {
             if let workspace = workspace {
                 MainTabView(workspace: workspace,

@@ -32,3 +32,14 @@ Add GRDB.swift as a Swift Package and configure it to link SQLCipher. The `PRAGM
 - A per-variant photo count and collection hint encourage 3–5 examples from different angles. Existing imported photos remain supported.
 - These photos are enrollment/training examples only. They do not fine-tune Core ML weights or create a live SKU classifier. Until a compatible, validated SKU model is installed, Count Stock continues to show generic regions as unknown. Do not label a variant as AI-recognized merely because reference photos exist.
 - Add `NSCameraUsageDescription` as described above. Verify camera capture, permission denial, file protection, and database/file cleanup on a physical device.
+
+## Languages
+
+The first launch shows a language picker (every language the OS knows a name for) before the login form.
+UI strings go through `tr("English text")` (`StockVision/Localization/`). A language without a translation
+falls back to English. To add a language, add a `[String: String]` to `Translations.swift` (English text -> translation)
+and list it in `Translations.table`. Right-to-left languages are handled automatically.
+
+## Design
+
+Colours, type and components live in `StockVision/Design/Theme.swift` (`SV.*`, `svCard()`, `SVPrimaryButtonStyle`).

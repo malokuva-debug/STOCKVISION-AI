@@ -40,6 +40,12 @@ final class CoreMLSkuDetector: OnDeviceProductDetector {
         self.activeVariantIds = activeVariantIds
     }
 
+    /// True only when a manifest is shipped in the app. Callers check this first so a missing model
+    /// is a normal, quiet state instead of an error path.
+    static var isBundled: Bool {
+        Bundle.main.url(forResource: "sku-model-manifest-coreml", withExtension: "json") != nil
+    }
+
     static func fromBundle(manifestResource: String = "sku-model-manifest-coreml", bundle: Bundle = .main, activeVariantIds: Set<String>) throws -> CoreMLSkuDetector {
         guard let manifestURL = bundle.url(forResource: manifestResource, withExtension: "json") else {
             throw NSError(domain: "StockVision.CoreML", code: 4, userInfo: [NSLocalizedDescriptionKey: "SKU model manifest is not bundled"])
