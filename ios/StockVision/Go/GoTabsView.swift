@@ -9,7 +9,7 @@ struct GoTabsView: View {
     let onSignOut: () -> Void
     @ObservedObject private var sync: SyncEngine
     @StateObject private var store: GoStore
-    @State private var tab: AppTab = .dashboard
+    @State private var tab: AppTab
     @State private var filter = ActivityFilter()
     @State private var venuePath: [String] = []
     @State private var showSchedule = false
@@ -17,10 +17,11 @@ struct GoTabsView: View {
     @Environment(\.scenePhase) private var phase
     private struct BannerTarget: Identifiable { let id: String }
 
-    init(workspace: Workspace, api: BackendAPI, venueId: String, email: String?, onOpenVenue: @escaping (String, String) -> Void,
+    init(workspace: Workspace, api: BackendAPI, venueId: String, email: String?, initialTab: AppTab = .dashboard, onOpenVenue: @escaping (String, String) -> Void,
          onSwitchVenue: @escaping () -> Void, onSignOut: @escaping () -> Void) {
         self.workspace = workspace; self.email = email; self.onOpenVenue = onOpenVenue; self.onSwitchVenue = onSwitchVenue; self.onSignOut = onSignOut
         _sync = ObservedObject(wrappedValue: workspace.sync)
+        _tab = State(initialValue: initialTab)
         _store = StateObject(wrappedValue: GoStore(api: api, venueId: venueId))
     }
 
