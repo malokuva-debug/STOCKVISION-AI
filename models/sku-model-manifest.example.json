@@ -1,0 +1,21 @@
+{
+  "modelId": "coffee-shop-sku-detector",
+  "version": "0.1.0",
+  "format": "tflite",
+  "artifactFile": "sku-detector.tflite",
+  "sha256": "REPLACE_WITH_64_HEX_SHA256_AFTER_EXPORT",
+  "inputWidth": 640,
+  "inputHeight": 640,
+  "labels": {
+    "cola_330_can": "REPLACE_WITH_EXISTING_VARIANT_ID",
+    "water_500_pet": "REPLACE_WITH_EXISTING_VARIANT_ID"
+  },
+  "minimumObjectConfidence": 0.55,
+  "minimumMatchConfidence": 0.8,
+  "minimumTopTwoMargin": 0.0,
+  "outputContract": "yolo_nms_xyxy_v1",
+  "classOrder": [
+    "cola_330_can",
+    "water_500_pet"
+  ]
+}

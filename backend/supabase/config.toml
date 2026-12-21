@@ -1,0 +1,36 @@
+# Minimal Supabase CLI config for local development and CI.
+project_id = "stockvision-go"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 15
+
+[storage]
+enabled = true
+
+[auth]
+enabled = true
+
+[functions.join-code-create]
+verify_jwt = true
+
+[functions.join-code-revoke]
+verify_jwt = true
+
+[functions.join-code-redeem]
+verify_jwt = false
+
+[functions.camera-gateway-heartbeat]
+verify_jwt = false
+
+[functions.camera-recording-ingest]
+verify_jwt = false
+
+[functions.camera-event-poll]
+verify_jwt = false
+
+[functions.camera-activity-ingest]
+verify_jwt = false

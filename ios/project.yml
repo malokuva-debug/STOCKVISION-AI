@@ -1,0 +1,92 @@
+# XcodeGen spec for STOCKVISION AI (iOS).
+# Generate with:  cd ios && xcodegen generate
+# SQLCipher-enabled GRDB is added by CocoaPods (see .github/workflows/build-ios.yml),
+# so build the generated StockVision.xcworkspace, not the .xcodeproj.
+name: StockVision
+
+options:
+  bundleIdPrefix: ai.stockvision
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "17.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "4.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    # Supabase connection. Empty by default; the CI workflow (or `xcodebuild ... SUPABASE_URL=...`)
+    # overrides them. When empty the app falls back to "this device only" mode.
+    SUPABASE_URL: ""
+    SUPABASE_ANON_KEY: ""
+
+targets:
+  StockVision:
+    type: application
+    platform: iOS
+    sources:
+      - path: StockVision
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: STOCKVISION GO
+        CFBundleName: StockVision
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        SupabaseURL: "$(SUPABASE_URL)"
+        SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
+        CFBundleURLTypes:
+          - CFBundleURLName: ai.stockvision.auth
+            CFBundleURLSchemes:
+              - stockvision
+        NSCameraUsageDescription: "STOCKVISION AI uses the camera only when you capture a shelf count or add a product reference photo on this device."
+    settings:
+      base:
+        PRODUCT_NAME: StockVision
+        PRODUCT_BUNDLE_IDENTIFIER: ai.stockvision.app
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "NO"
+        COREML_CODEGEN_LANGUAGE: "None"
+
+  StockVisionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: StockVisionTests
+    dependencies:
+      - target: StockVision
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.stockvision.app.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  StockVision:
+    build:
+      targets:
+        StockVision: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - StockVisionTests
+    profile:
+      config: Release
+    archive:
+      config: Release
