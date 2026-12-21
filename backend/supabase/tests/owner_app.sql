@@ -18,7 +18,7 @@ create function public.t_as(claims text) returns void language plpgsql as $$ beg
 \set W '\'{"sub":"eeeeeeee-0000-0000-0000-000000000001","role":"authenticated","app_role":"employee","session_id":"5e550000-0000-4000-8000-000000000001","owner_id":"aaaaaaaa-0000-0000-0000-000000000001","location_id":"a1a1a1a1-0000-0000-0000-000000000001","employee_id":"eeeeeeee-0000-0000-0000-000000000001","permissions":["activities.view","activities.acknowledge"]}\''
 
 insert into auth.users (id) values ('aaaaaaaa-0000-0000-0000-000000000001'), ('bbbbbbbb-0000-0000-0000-000000000001');
-insert into public.owners (id, display_name) values ('aaaaaaaa-0000-0000-0000-000000000001', 'A'), ('bbbbbbbb-0000-0000-0000-000000000001', 'B');
+select public.t_ok((select count(*) from public.owners) = 2, 'signing up creates the business row');
 insert into public.locations (id, owner_id, code, name) values
   ('a1a1a1a1-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '1', 'Cafe One'),
   ('a2a2a2a2-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '2', 'Cafe Two'),

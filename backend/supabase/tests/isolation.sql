@@ -25,7 +25,7 @@ insert into auth.users (id, aud, role, email) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'a@example.test'),
   ('bbbbbbbb-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'b@example.test');
 insert into public.owners (id, display_name) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'Owner A'), ('bbbbbbbb-0000-0000-0000-000000000001', 'Owner B');
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Owner A'), ('bbbbbbbb-0000-0000-0000-000000000001', 'Owner B') on conflict (id) do update set display_name = excluded.display_name;
 insert into public.locations (id, owner_id, code, name) values
   ('a1a1a1a1-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '01', 'A Prishtina'),
   ('a2a2a2a2-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '02', 'A Prizren'),

@@ -34,3 +34,13 @@ verify_jwt = false
 
 [functions.camera-activity-ingest]
 verify_jwt = false
+
+# These three check their caller themselves (PIN and lockout, row level security, scheduler key).
+[functions.employee-pin-login]
+verify_jwt = false
+
+[functions.recording-url]
+verify_jwt = false
+
+[functions.retention-sweeper]
+verify_jwt = false

@@ -1,0 +1,24 @@
+name: Deploy to Supabase
+
+# Started by hand: Actions > Deploy to Supabase > Run workflow.
+# Needs the repository secret SUPABASE_ACCESS_TOKEN (supabase.com > Account > Access Tokens).
+# Optional, for worker PIN sign-in: EMPLOYEE_JWT_SECRET (Supabase > Project Settings > JWT Keys > Legacy JWT secret).
+on:
+  workflow_dispatch:
+
+concurrency: deploy-supabase
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      EMPLOYEE_JWT_SECRET: ${{ secrets.EMPLOYEE_JWT_SECRET }}
+      PROJECT_REF: aafxwbtkhfisxgjtbdpy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Check the access token
+        run: test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN first."; exit 1; }
+      - run: backend/deploy/deploy.sh

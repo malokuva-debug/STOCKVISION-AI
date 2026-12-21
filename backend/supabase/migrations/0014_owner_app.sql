@@ -537,3 +537,19 @@ end $$;
 revoke all on function public.recognition_active(uuid,uuid,timestamptz) from authenticated;   -- would reveal other venues' opening hours
 grant execute on function public.prune_expired_activity_records() to service_role;
 revoke all on function private.guard_camera_insert(), private.guard_activity_link(), private.audit_location_change() from public, anon, authenticated;
+
+revoke all on function public.employee_effective_permissions(uuid,uuid) from authenticated;   -- could read any venue's grants
+
+-- Every new account gets its business (owners) row. Existing accounts without one are filled in.
+create or replace function private.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.owners (id, display_name)
+  values (new.id, left(coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1), ''), 80)) on conflict (id) do nothing;
+  return new;
+end $$;
+revoke all on function private.handle_new_user() from public, anon, authenticated;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function private.handle_new_user();
+insert into public.owners (id, display_name)
+  select id, left(coalesce(raw_user_meta_data ->> 'name', split_part(email, '@', 1), ''), 80) from auth.users on conflict (id) do nothing;

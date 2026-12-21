@@ -7,6 +7,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { SignJWT } from 'https://esm.sh/jose@5.9.6';
 import { verifyPin, pinLookup, lockoutState, clientPolicy, locationPolicy, validatePinFormat } from '../_shared/pin.ts';
 
+// Custom secrets may not start with SUPABASE_, so the project's legacy HS256 JWT secret is stored as EMPLOYEE_JWT_SECRET.
+const jwtSecret = Deno.env.get('EMPLOYEE_JWT_SECRET') ?? '';
 const SESSION_SECONDS = 8 * 3600;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -14,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (jwtSecret.length < 32 || !Deno.env.get('PIN_PEPPER')) return json({ error: 'worker sign-in is not configured' }, 503);
   let body: { locationId?: string; pin?: string; deviceId?: string };
   try { body = await req.json(); } catch { return json({ error: 'invalid json' }, 400); }
   const { locationId, pin } = body;
@@ -84,7 +87,7 @@ Deno.serve(async (req) => {
   }).setProtectedHeader({ alg: 'HS256' })
     .setSubject(employee?.id ?? `location:${loc.id}`)
     .setIssuedAt().setExpirationTime(`${SESSION_SECONDS}s`)
-    .sign(new TextEncoder().encode(Deno.env.get('SUPABASE_JWT_SECRET')!));
+    .sign(new TextEncoder().encode(jwtSecret));
 
   await db.from('audit_log').insert({
     owner_id: loc.owner_id, location_id: loc.id, actor_type: 'employee', actor_id: employee?.id ?? null,

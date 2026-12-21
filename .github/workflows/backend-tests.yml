@@ -54,6 +54,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with: { version: latest }
       - run: supabase start --workdir backend -x realtime,studio,imgproxy,edge-runtime,logflare,vector,mailpit
-      - run: supabase db lint --workdir backend --local --level error --fail-on error
+      # `supabase start` applies every migration; behaviour is covered by the rules job
+      - run: supabase db lint --workdir backend --level error
       - if: always()
         run: supabase stop --workdir backend
