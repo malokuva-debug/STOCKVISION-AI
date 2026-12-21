@@ -1,1 +1,0 @@
-# STOCKVISION-AI
