@@ -1,21 +1,21 @@
 import SwiftUI
 
 /// StockVision design tokens. One place to change the look of the whole app.
-/// Direction: premium, minimal, high-tech: graphite surfaces, silver text, electric lime accent,
-/// serif display type, rounded tabular numerals for counts.
+/// Direction: premium, calm operations tool: navy surfaces, one blue accent, colour reserved for status.
 enum SV {
-    // STOCKVISION GO palette: dark graphite, silver text, electric lime accent
-    static let bg = Color(red: 0x11 / 255, green: 0x13 / 255, blue: 0x18 / 255)            // #111318
-    static let surface = Color(red: 0x1A / 255, green: 0x1E / 255, blue: 0x25 / 255)       // #1A1E25
-    static let raised = Color(red: 0x22 / 255, green: 0x28 / 255, blue: 0x33 / 255)        // #222833
+    // STOCKVISION GO palette (approved mockup): deep navy surfaces, blue accent, silver text
+    static let bg = Color(red: 0x0B / 255, green: 0x12 / 255, blue: 0x1E / 255)
+    static let surface = Color(red: 0x13 / 255, green: 0x1D / 255, blue: 0x2C / 255)
+    static let raised = Color(red: 0x1B / 255, green: 0x28 / 255, blue: 0x3B / 255)
     static let stroke = Color.white.opacity(0.08)
-    static let accent = Color(red: 0xC6 / 255, green: 0xF3 / 255, blue: 0x6A / 255)        // #C6F36A
-    static let ok = Color(red: 0.45, green: 0.83, blue: 0.60)
-    static let warn = Color(red: 0.95, green: 0.68, blue: 0.25)                              // restrained amber
-    static let danger = Color(red: 0.89, green: 0.36, blue: 0.34)                            // restrained red
-    static let textSecondary = Color(red: 0x92 / 255, green: 0x9A / 255, blue: 0xA6 / 255)  // #929AA6
+    static let accent = Color(red: 0x3B / 255, green: 0x86 / 255, blue: 0xFF / 255)
+    static let onAccent = Color.white
+    static let ok = Color(red: 0.24, green: 0.78, blue: 0.50)                                // confirmed sale, online
+    static let warn = Color(red: 0.96, green: 0.70, blue: 0.22)                              // suspicious
+    static let danger = Color(red: 0.95, green: 0.38, blue: 0.38)                            // action required
+    static let textSecondary = Color(red: 0x93 / 255, green: 0xA1 / 255, blue: 0xB5 / 255)
 
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
     static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }
 }
 
@@ -87,7 +87,7 @@ private struct SVPrimaryBody: View {
     var body: some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Color.black.opacity(0.88))
+            .foregroundStyle(SV.onAccent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(SV.accent.opacity(isEnabled ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

@@ -10,6 +10,8 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var status: String
     @Published private(set) var lastSync: Date?
     @Published private(set) var dataVersion = 0
+    /// Counts realtime messages, so screens that read from the server know when to refresh.
+    @Published private(set) var remoteTick = 0
 
     private let db: LocalDatabase
     private let api: BackendAPI?
@@ -34,7 +36,7 @@ final class SyncEngine: ObservableObject {
                 Task { @MainActor in self?.scheduleSync() }
             })
         realtime.onChange = { [weak self] in
-            Task { @MainActor in self?.scheduleSync() }
+            Task { @MainActor in self?.remoteTick += 1; self?.scheduleSync() }
         }
         realtime.connect(tokenProvider: { [auth = api.auth] in try? await auth.validAccessToken() }, locationId: locationId)
         loop = Task { [weak self] in

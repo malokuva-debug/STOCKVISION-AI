@@ -28,8 +28,11 @@ Deno.serve(async (req) => {
       action: 'recording.expired_deleted', entity: 'recording', entity_id: r.id });
     deleted++;
   }
+  // activities disappear from every screen at 48 h (RLS); this removes the rows themselves
+  const { data: activitiesDeleted, error: pruneError } = await db.rpc('prune_expired_activity_records');
+  if (pruneError) console.error('activity pruning failed', pruneError.message);
   // diagnostics: detections 7 days, PIN attempts 30 days
   await db.from('ai_detections').delete().lt('detected_at', new Date(Date.now() - 7 * 86400_000).toISOString());
   await db.from('pin_attempts').delete().lt('attempted_at', new Date(Date.now() - 30 * 86400_000).toISOString());
-  return new Response(JSON.stringify({ deleted, failed }), { headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify({ deleted, failed, activitiesDeleted }), { headers: { 'content-type': 'application/json' } });
 });

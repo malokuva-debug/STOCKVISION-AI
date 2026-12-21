@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
   const venueAllowed = new Set<string>(loc.employee_permissions ?? []);
   const permissions = employee
     ? [...new Set(employee.extra_permissions ?? [])].filter(p => venueAllowed.has(p))
-    : [...venueAllowed];
+    : [...venueAllowed].filter(p => !p.startsWith('activities.'));   // reviews need a person behind them, not a shared PIN
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
   const { error: sessionError } = await db.from('employee_sessions').insert({ id: sessionId, employee_id: employee?.id ?? null, owner_id: loc.owner_id, location_id: loc.id, expires_at: expiresAt });

@@ -1,0 +1,59 @@
+name: Backend Tests
+
+on:
+  push:
+    branches: [main, master, "go-**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rules:
+    name: Database rules, roles and retention
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { PGHOST: 127.0.0.1, PGUSER: postgres, PGPASSWORD: postgres }
+    steps:
+      - uses: actions/checkout@v4
+      - run: backend/supabase/tests/run.sh
+
+  engine:
+    name: Movement engine and camera gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm test
+        working-directory: engine
+      - run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests
+        working-directory: gateway
+
+  functions:
+    name: Edge Functions type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - run: deno check backend/supabase/functions/*/index.ts
+
+  supabase:
+    name: Migrations on a real Supabase stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - run: supabase start --workdir backend -x realtime,studio,imgproxy,edge-runtime,logflare,vector,mailpit
+      - run: supabase db lint --workdir backend --local --level error --fail-on error
+      - if: always()
+        run: supabase stop --workdir backend

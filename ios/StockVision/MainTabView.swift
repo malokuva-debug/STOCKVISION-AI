@@ -39,46 +39,8 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { GoTabBar(tab: $selection) }
         .preferredColorScheme(.dark)
-    }
-
-    private var bottomBar: some View {
-        HStack(spacing: 0) {
-            tabButton(.dashboard, title: "Dashboard", icon: "square.grid.2x2")
-            tabButton(.activities, title: "Activities", icon: "list.bullet.rectangle")
-            Button { selection = .camera } label: {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 52, height: 42)
-                    .background(LinearGradient(colors: [Color(red: 0.22, green: 0.56, blue: 0.98), Color(red: 0.12, green: 0.39, blue: 0.82)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .blue.opacity(0.28), radius: 9, y: 3)
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("Camera")
-            tabButton(.venues, title: "Venues", icon: "building.2")
-            tabButton(.settings, title: "Settings", icon: "gearshape")
-        }
-        .padding(.horizontal, 8)
-        .padding(.top, 9)
-        .padding(.bottom, 5)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Rectangle().fill(SV.stroke).frame(height: 1) }
-    }
-
-    private func tabButton(_ tab: AppTab, title: String, icon: String) -> some View {
-        Button { selection = tab } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17, weight: .medium))
-                Text(title).font(.system(size: 9, weight: .medium))
-            }
-            .foregroundStyle(selection == tab ? SV.accent : SV.textSecondary)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

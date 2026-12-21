@@ -38,6 +38,8 @@ insert into public.location_products (location_id, product_id, owner_id) values
   ('b1b1b1b1-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000b', 'bbbbbbbb-0000-0000-0000-000000000001');
 insert into public.employees (id, owner_id, location_id, display_name, pin_hash, pin_lookup) values
   ('eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', 'Emp A1', 'secret-hash', 'lookup-1');
+insert into public.employee_sessions (id, employee_id, owner_id, location_id, expires_at) values
+  ('5e550000-0000-4000-8000-000000000001', 'eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', now() + interval '1 hour');
 insert into public.location_pins (location_id, pin_hash) values ('a1a1a1a1-0000-0000-0000-000000000001', 'secret-hash');
 insert into public.cameras (id, owner_id, location_id, name, kind) values
   ('cccccccc-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', 'Counter', 'phone');
@@ -112,7 +114,7 @@ reset role;
 -- ----- 6. EMPLOYEE session (location A1) -----
 set local role authenticated;
 select set_config('request.jwt.claims',
-  '{"sub":"eeeeeeee-0000-0000-0000-000000000001","role":"authenticated","app_role":"employee","owner_id":"aaaaaaaa-0000-0000-0000-000000000001","location_id":"a1a1a1a1-0000-0000-0000-000000000001","employee_id":"eeeeeeee-0000-0000-0000-000000000001","permissions":["inventory.view","camera.view","camera.use"]}', true);
+  '{"sub":"eeeeeeee-0000-0000-0000-000000000001","role":"authenticated","app_role":"employee","session_id":"5e550000-0000-4000-8000-000000000001","owner_id":"aaaaaaaa-0000-0000-0000-000000000001","location_id":"a1a1a1a1-0000-0000-0000-000000000001","employee_id":"eeeeeeee-0000-0000-0000-000000000001","permissions":["inventory.view","camera.view","camera.use"]}', true);
 select public.t_assert(public.t_count('select 1 from public.locations') = 1, 'employee sees only their own location');
 select public.t_assert(public.t_count($q$select 1 from public.locations where id = 'a2a2a2a2-0000-0000-0000-000000000001'$q$) = 0, 'employee cannot see another location of the same owner');
 select public.t_assert(public.t_count('select 1 from public.recordings') = 0, 'employees can never list recordings');

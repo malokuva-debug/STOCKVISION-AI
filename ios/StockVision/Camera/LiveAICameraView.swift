@@ -205,7 +205,7 @@ struct LiveAICameraView: View {
             RoundedRectangle(cornerRadius: 6).stroke(known ? SV.accent : SV.warn, lineWidth: 2)
                 .frame(width: max(b.x - a.x, 1), height: max(b.y - a.y, 1))
             Text(known ? "\(name) ~\(Int((o.confidence * 100).rounded()))%" : name)
-                .font(.caption2.weight(.semibold)).foregroundStyle(.black)
+                .font(.caption2.weight(.semibold)).foregroundStyle(known ? SV.onAccent : Color.black)
                 .padding(.horizontal, 5).padding(.vertical, 2)
                 .background(known ? SV.accent : SV.warn, in: RoundedRectangle(cornerRadius: 4))
                 .offset(y: -18)

@@ -94,7 +94,7 @@ struct WorkerActivityView: View {
                                 }.font(.caption2).foregroundStyle(SV.textSecondary)
                             }
                         }
-                    }.listRowBackground(SV.card)
+                    }.listRowBackground(SV.surface)
                 }.scrollContentBackground(.hidden).refreshable { await model.load() }
             }
         }.task { await model.load() }.background(SV.bg)

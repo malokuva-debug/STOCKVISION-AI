@@ -8,7 +8,7 @@ Deno.serve(async req => {
  const db=createClient(url,service,{auth:{persistSession:false}}); const {data:owner}=await db.from('owners').select('id').eq('id',user.id).maybeSingle(); if(!owner) return json({error:'owner account required'},403);
  let b:any; try{b=await req.json()}catch{return json({error:'invalid json'},400)}
  const ids=[...new Set(Array.isArray(b.locationIds)?b.locationIds.filter((x:unknown)=>typeof x==='string'):[])];
- const allowed=new Set(['activities.view','activities.acknowledge','activities.resolve','camera.view','camera.use','inventory.view','products.register']);
+ const allowed=new Set(['activities.view','activities.acknowledge','activities.resolve','activities.note','camera.view','camera.use','inventory.view','products.register']);
  const permissions=[...new Set(Array.isArray(b.permissions)?b.permissions.filter((p:unknown)=>typeof p==='string'&&allowed.has(p as string)):['activities.view','camera.view'])];
  const expiry=new Date(b.expiresAt);
  if(!ids.length||ids.length>14||!permissions.length||!Number.isFinite(expiry.getTime())||expiry<=new Date()||expiry.getTime()>Date.now()+90*86400000||!Number.isInteger(b.maxUses)||b.maxUses<1||b.maxUses>100) return json({error:'invalid invitation settings'},400);

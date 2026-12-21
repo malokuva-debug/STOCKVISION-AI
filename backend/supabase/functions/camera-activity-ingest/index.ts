@@ -22,16 +22,15 @@ Deno.serve(async (req) => {
   const admin = createClient(url, service, { auth: { persistSession: false } });
   const { data: camera, error: cameraError } = await admin.from('cameras').select('id,owner_id,location_id,name,kind,is_active').eq('id', cameraId).eq('location_id', locationId).eq('owner_id', userData.user.id).maybeSingle();
   if (cameraError || !camera || !camera.is_active || camera.kind !== 'phone') return json({ error: 'camera is not available to this owner and venue' }, 403);
-  // A visual pickup is an alert, never an automatic sale. Sales require POS confirmation.
-  const classification = ['picked_up', 'removed_unverified', 'unknown_product'].includes(eventType) ? 'action_required' : 'suspicious';
-  const productName = typeof body.variantId === 'string' && body.variantId.length <= 120 ? body.variantId : null;
-  const title = eventType.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
-  const description = `On-device visual movement event. Verification: ${String(body.verification ?? 'unverified').slice(0, 32)}.`;
-  const { error: insertError } = await admin.from('activity_records').upsert({
-    id: sourceEventId, source_event_id: sourceEventId, owner_id: camera.owner_id, location_id: camera.location_id,
-    camera_id: camera.id, camera_name: camera.name, product_name: productName, classification,
-    title, description, occurred_at: new Date(occurred).toISOString(), confidence
-  }, { onConflict: 'source_event_id', ignoreDuplicates: true });
-  if (insertError) return json({ error: 'activity could not be stored' }, 503);
-  return json({ accepted: true, activityId: sourceEventId, classification });
+  // All classification rules live in the database (ingest_camera_event, migration 0014) and are tested there.
+  // The phone cannot tell whether an order is complete, so without a fill state nothing can become a sale.
+  const fill = ['full', 'partial', 'empty'].includes(String(body.fillState)) ? String(body.fillState) : 'unknown';
+  const item = typeof body.variantId === 'string' && UUID.test(body.variantId) ? body.variantId : null;
+  const track = typeof body.trackKey === 'string' && body.trackKey.length > 0 && body.trackKey.length <= 80 ? body.trackKey : null;
+  const { data, error } = await admin.rpc('ingest_camera_event', {
+    p_event: sourceEventId, p_camera: camera.id, p_type: eventType, p_occurred: new Date(Math.min(occurred, now)).toISOString(),
+    p_confidence: confidence, p_item: item, p_track: track, p_fill: fill, p_stable_ms: Math.min(3_600_000, Math.max(0, Math.trunc(Number(body.stableMs) || 0))),
+  });
+  if (error) { console.error(error.message); return json({ error: 'activity could not be stored' }, 503); }
+  return json({ accepted: true, activityId: data?.activity_id ?? null, outcome: data?.outcome });
 });

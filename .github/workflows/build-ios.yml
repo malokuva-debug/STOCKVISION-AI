@@ -1,0 +1,225 @@
+name: Build iOS (unsigned IPA)
+
+on:
+  push:
+    branches: [main, master, "go-**"]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run XCTest on an iOS Simulator before building the IPA"
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Generate project, build, package IPA
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          pod --version || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # Optional: bundle a generic on-device object detector (COCO YOLO -> Core ML, with NMS).
+      # If this step fails the app still builds and falls back to Apple Vision rectangle proposals.
+      # NOTE: Ultralytics YOLO weights are AGPL-3.0 / commercial-licence; review before distributing.
+      # coremltools needs a Python it ships native libraries for; the runner's default (3.13) makes the
+      # export fail silently, which is why the detector used to be missing from the app.
+      - name: Set up Python 3.11 for the detector export
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Export generic object detector (optional)
+        id: detector
+        continue-on-error: true
+        run: |
+          set -eux
+          python -m venv /tmp/yolo-venv
+          source /tmp/yolo-venv/bin/activate
+          pip install --quiet "numpy<2" "torch==2.4.1" "torchvision==0.19.1" "ultralytics==8.3.40" "coremltools==8.1"
+          cd /tmp && yolo export model=yolov8n.pt format=coreml nms=True imgsz=640
+          rm -rf "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
+          mkdir -p "$GITHUB_WORKSPACE/ios/StockVision/Resources"
+          mv /tmp/yolov8n.mlpackage "$GITHUB_WORKSPACE/ios/StockVision/Resources/StockCounter.mlpackage"
+          ls -la "$GITHUB_WORKSPACE/ios/StockVision/Resources"
+
+      - name: Report detector export result
+        if: steps.detector.outcome == 'failure'
+        run: echo "::warning::Object detector export FAILED. Open the 'Export generic object detector' step log for the error."
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate --spec project.yml
+          ls -la
+
+      # GRDB must be linked against SQLCipher, not the system SQLite.
+      # The CocoaPods subspec GRDB.swift/SQLCipher is the supported way to do that.
+      - name: Write Podfile
+        run: |
+          cat > Podfile <<'PODFILE'
+          platform :ios, '17.0'
+          use_frameworks!
+          project 'StockVision.xcodeproj'
+
+          target 'StockVision' do
+            pod 'GRDB.swift/SQLCipher'
+
+            target 'StockVisionTests' do
+              inherit! :search_paths
+            end
+          end
+
+          post_install do |installer|
+            installer.pods_project.targets.each do |t|
+              t.build_configurations.each do |c|
+                c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
+              end
+            end
+          end
+          PODFILE
+          cat Podfile
+
+      - name: Show published GRDB pod versions
+        run: pod trunk info GRDB.swift 2>&1 | tail -25 || true
+
+      - name: Install pods
+        run: pod install --repo-update
+
+      - name: Run unit tests (simulator)
+        if: ${{ github.event.inputs.run_tests == 'true' }}
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          for rt in sorted(d, reverse=True):
+              for dev in d[rt]:
+                  if dev['isAvailable'] and dev['name'].startswith('iPhone'):
+                      print(dev['udid']); sys.exit(0)
+          ")
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -workspace StockVision.xcworkspace \
+            -scheme StockVision \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedDataTest \
+            CODE_SIGNING_ALLOWED=NO | tee test.log
+
+      - name: Build app for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace StockVision.xcworkspace \
+            -scheme StockVision \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            ONLY_ACTIVE_ARCH=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" | tee build.log
+
+      - name: Locate .app
+        id: app
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP" ]; then echo "No .app produced"; exit 1; fi
+          echo "path=$APP" >> "$GITHUB_OUTPUT"
+          echo "Built: $APP"
+          plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|NSCameraUsageDescription|CFBundleShortVersionString|CFBundleVersion"
+
+      - name: Report Supabase / detector configuration
+        run: |
+          URL=$(plutil -extract SupabaseURL raw "${{ steps.app.outputs.path }}/Info.plist" 2>/dev/null || true)
+          if [ -z "$URL" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set: the IPA will run in this-device-only mode."
+          else
+            echo "Supabase URL baked into the app: $URL"
+          fi
+          if [ -d "${{ steps.app.outputs.path }}/StockCounter.mlmodelc" ]; then echo "Object detector bundled."; else echo "::warning::Object detector not bundled (generic Vision regions will be used)."; fi
+
+      # Fail the build if SQLCipher is not actually linked (plain SQLite would silently ignore PRAGMA key).
+      # This is a link-level check only; the wrong-key integration test is still required before release.
+      - name: Verify SQLCipher is linked
+        run: |
+          if grep -rl "cipher_version" "${{ steps.app.outputs.path }}" > /dev/null; then
+            echo "SQLCipher symbols found in the app bundle."
+          else
+            echo "::error::SQLCipher not found in the app bundle. GRDB is linked against plain SQLite."
+            exit 1
+          fi
+
+      - name: Package unsigned IPA
+        run: |
+          rm -rf Payload StockVision-unsigned.ipa
+          mkdir Payload
+          cp -R "${{ steps.app.outputs.path }}" Payload/
+          # Clean anything that can confuse on-device signers (Ksign, zsign, Sideloadly)
+          find Payload -name "_CodeSignature" -prune -exec rm -rf {} +
+          find Payload -name "*.dSYM" -prune -exec rm -rf {} +
+          find Payload -name ".DS_Store" -delete
+          # Every nested bundle must have an Info.plist, and frameworks must have a real arm64 executable
+          APPDIR=Payload/StockVision.app
+          BAD=0
+          while IFS= read -r b; do
+            if [ ! -f "$b/Info.plist" ]; then echo "WARN no Info.plist: $b"; continue; fi
+            exe=$(plutil -extract CFBundleExecutable raw "$b/Info.plist" 2>/dev/null || true)
+            case "$b" in
+              *.framework|*.app)
+                if [ -z "$exe" ] || [ ! -f "$b/$exe" ]; then echo "ERROR no executable in $b"; BAD=1
+                else echo "OK $b -> $(lipo -archs "$b/$exe" 2>&1)"; fi ;;
+              *) echo "bundle $b (executable: ${exe:-none})" ;;
+            esac
+          done < <(find "$APPDIR" \( -name "*.framework" -o -name "*.bundle" -o -name "*.app" \))
+          # A static aggregate framework must not be embedded
+          find "$APPDIR/Frameworks" -maxdepth 1 -name "Pods_*" -exec echo "WARN embedded: {}" \; 2>/dev/null || true
+          [ "$BAD" = 0 ] || exit 1
+          zip -qry StockVision-unsigned.ipa Payload
+          ls -lh StockVision-unsigned.ipa
+          unzip -l StockVision-unsigned.ipa | head -20
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: StockVision-unsigned-ipa
+          path: ios/StockVision-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ios/build.log
+            ios/test.log
+          if-no-files-found: ignore
