@@ -1,4 +1,4 @@
-// The one call a venue's camera box makes: camera states, events and interruptions go in (live or hours later), its cameras and the time come back.
+// The one call the recorder makes: camera states, events and interruptions go in (live or hours later), its cameras and the time come back.
 // All rules live in the database (gateway_sync, migration 0017).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { gatewayAllowed } from '../_shared/gateway.ts';
@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   if (!await gatewayAllowed(admin, id, req.headers.get('x-camera-gateway-token') ?? '', req.headers.get('x-gateway-version'))) return json({ error: 'unauthorized' }, 401);
   const body = await req.json().catch(() => null) as { events?: unknown; outages?: unknown; cameras?: unknown } | null;
   const events = body?.events ?? [], outages = body?.outages ?? [], cameras = body?.cameras ?? [];
-  if (!Array.isArray(events) || !Array.isArray(outages) || !Array.isArray(cameras) || cameras.length > 50 || events.length > 100 || outages.length > 100) return json({ error: 'invalid payload' }, 400);
+  if (!Array.isArray(events) || !Array.isArray(outages) || !Array.isArray(cameras) || cameras.length > 500 || events.length > 100 || outages.length > 100) return json({ error: 'invalid payload' }, 400);
   const { data, error } = await admin.rpc('gateway_sync', { p_gateway: id, p_events: events, p_outages: outages, p_cameras: cameras });
   if (error) { console.error('gateway_sync failed', error.message); return json({ error: 'not stored' }, 503); }      // the box keeps everything and tries again
   return json(data);

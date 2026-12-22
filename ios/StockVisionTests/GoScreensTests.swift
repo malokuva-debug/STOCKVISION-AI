@@ -46,8 +46,9 @@ final class GoScreensTests: XCTestCase {
             case "admin_billing": return (200, #"{"settings":{"base":150,"camera":50,"included":1,"grace_days":7,"trial_days":0,"currency":"EUR","contact":""},"monthly_total":350,"received_this_month":150,"venues":[\#(sub(a, "Central Café", "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
             case "gateway_outages": return (200, #"[{"id":"o1","kind":"network","started_at":"\#(iso(400))","ended_at":"\#(iso(320))"},{"id":"o2","kind":"power","started_at":"\#(iso(900))","ended_at":"\#(iso(870))"}]"#)
             case "admin_products": return (200, #"[{"id":"p1","name":"Espresso","price":1.2},{"id":"p2","name":"Cola","price":null}]"#)
+            case "admin_recorder": return (200, #"{"set_up":true,"online":true,"last_seen_at":"\#(iso(0.1))","version":"0.7.0"}"#)
             case "account-link": return (200, #"{"type":"invite","token_hash":"abc"}"#)
-            case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":465,"username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
+            case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":2525,"security":"starttls","username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
             case "admin_announcement_audience": return (200, #"{"sq":12,"en":3,"de":1}"#)
             case "admin_announcements": return (200, #"[{"id":"n1","title":"Monthly reports are here","created_at":"\#(iso(90))","sent":14,"waiting":0,"failed":[{"name":"New Bar","error":"recipient"}]},{"id":"n2","title":"Maintenance on Sunday","created_at":"\#(iso(4000))","sent":9,"waiting":6,"failed":[]}]"#)
             case "platform-admin": return (200, #"{"to":"team@example.com","left":0,"html":"<p>x</p>","reason":"not_set_up","id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
@@ -186,8 +187,14 @@ final class GoScreensTests: XCTestCase {
         d.texts["sq"] = AnnouncementText(); XCTAssertNil(d.problem); XCTAssertEqual((d.json["texts"] as? [String: Any])?.keys.sorted(), ["en"])
         d.texts["en"]?.button = "Open"; XCTAssertNotNil(d.problem); d.url = "http://x.com"; XCTAssertNotNil(d.problem); d.url = "https://x.com"; XCTAssertNil(d.problem)
         try await api.adminCreateAnnouncement(d); var left = -1; try await api.adminSendAnnouncement(d.id) { left = $0 }; XCTAssertEqual(left, 0)
-        let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.fromName, "Gastro Smart")
+        let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.port, 2525); XCTAssertEqual(mail.fromName, "Gastro Smart")
         XCTAssertEqual(Set(CustomerLanguage.all), Set(Translations.table.keys).union(["en"]), "every language of the app has email templates")
+    }
+
+    func testCameraLinks() async throws {
+        for ok in ["rtsps://cam.example.com/1", " https://x.example.com/live.m3u8\n", "rtsp://user:p@ss@88.1.2.3:554/ch1", "RTSP://a.example.com/1"] { XCTAssertNil(AdminCameraSheet.problem(ok), ok) }
+        for bad in ["", "http://x.com/1", "cam.example.com", "rtsp://192.168.1.5/1", "rtsp://u:p@10.0.0.2:554/1", "rtsp://dvr.local/1", "rtsp://172.20.0.1/", "rtsp://x.com/a b"] { XCTAssertNotNil(AdminCameraSheet.problem(bad), bad) }
+        let r = try await api.adminRecorder(); XCTAssertTrue(r.online)
     }
 
     func testPriceTyping() {
@@ -235,6 +242,7 @@ final class GoScreensTests: XCTestCase {
         try await shoot("50-login", LoginView(auth: store, worker: WorkerSessionStore()))
         for s in AdminSetupView.Step.allCases { try await shoot("51-setup-\(s.rawValue)", AdminSetupView(api: api, tenantId: s == .tenant ? nil : venue, step: s, onClose: {})) }
         try await shoot("60-invite", InviteCard(api: api, ownerId: venue, email: "new@example.com", result: try await api.adminInviteAgain(venue, byHand: true)).padding().svBackdrop())
+        try await shoot("64-camera", AdminCameraSheet(api: api, venueId: venue, camera: nil, onChange: {}))
         try await shoot("61-mail", NavigationStack { AdminMailView(api: api) })
         try await shoot("62-announcements", NavigationStack { AdminAnnouncementsView(api: api) })
         var draft = AnnouncementDraft(); draft.texts["en"] = AnnouncementText(title: "Monthly reports are here", body: "From today you find a monthly report in Settings.")

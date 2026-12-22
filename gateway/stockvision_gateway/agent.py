@@ -1,16 +1,17 @@
-"""STOCKVISION GO camera box: records at the venue first, talks to the internet second.
+"""STOCKVISION GO recorder: reads the stream links of all cameras, records first and reports second.
 
 Recording and analysis never wait for the network. What they produce goes into a small database on disk that survives a power cut, and is sent
 when there is a connection: events first, then the video clips that belong to them. Sending twice is harmless, forgetting is not allowed:
 a row is only deleted after the server has answered for it. Nothing is kept longer than 48 hours.
 """
 from __future__ import annotations
-import fcntl, json, os, shutil, socket, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import fcntl, ipaddress, json, os, shutil, socket, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
+LINKS = ("rtsp://", "rtsps://", "https://")
 KEEP_SECONDS = 48 * 3600
 OUTAGE_SECONDS = 60                                                  # shorter interruptions are not worth a message
 SPACE = uuid.UUID("5f0c1f56-3a0b-4c0e-9a53-6a7f5f0b7a11")          # event ids are computed, so analysing a file again gives the same ids
@@ -107,12 +108,22 @@ class Clock:
 
 def record_command(url: str, pattern: str, seconds: int) -> list[str]:
     # No sound. Copies the camera's own picture data: cheap for the CPU. .ts files stay playable when the power goes in the middle of one.
-    return ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp", "-i", url, "-map", "0:v:0", "-an", "-c", "copy",
+    # A web stream may name further files, so it is only allowed to load them from the web, never from this machine.
+    source = ["-protocol_whitelist", "https,tls,tcp,crypto"] if url.startswith("https://") else ["-rtsp_transport", "tcp"]
+    return ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *source, "-i", url, "-map", "0:v:0", "-an", "-c", "copy",
             "-f", "segment", "-segment_format", "mpegts", "-segment_time", str(seconds), "-reset_timestamps", "1", pattern]
 
 
+def is_public(url: str) -> bool | None:
+    """None: the name cannot be looked up now. The recorder must not be led to its own machine or network."""
+    try: found = {a[4][0] for a in socket.getaddrinfo(urllib.parse.urlsplit(url).hostname, None)}
+    except (OSError, ValueError, UnicodeError): return None
+    return bool(found) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found)
+
+
 class Recorder:
-    def __init__(self, camera: str, url: str, folder: Path, seconds: int, clock: Clock):
+    def __init__(self, camera: str, url: str, folder: Path, seconds: int, clock: Clock, public_only: bool = False):
+        self.public_only = public_only
         self.camera, self.url, self.folder, self.seconds, self.clock = camera, url, folder / camera, seconds, clock
         self.folder.mkdir(parents=True, exist_ok=True)
         self.process: subprocess.Popen | None = None
@@ -127,6 +138,8 @@ class Recorder:
         now = self.clock.since_boot()
         if self.process is None:
             if now < self.not_before: return
+            if self.public_only and not (public := is_public(self.url)):
+                self.failed("ADDRESS_UNKNOWN" if public is None else "LOCAL_ADDRESS", now); return
             # name sorts by time within a start of the machine and is unique across them
             self.prefix = f"{self.clock.boot}-{int(now * 10):012d}-"
             pattern = str(self.folder / (self.prefix + "%06d.ts"))
@@ -183,7 +196,7 @@ class Box:
         for camera, recorder in list(self.recorders.items()):
             if self.cameras.get(camera) != recorder.url: recorder.stop(); del self.recorders[camera]
         for camera, url in self.cameras.items():
-            if camera not in self.recorders: self.recorders[camera] = Recorder(camera, url, self.video, self.seconds, self.clock)
+            if camera not in self.recorders: self.recorders[camera] = Recorder(camera, url, self.video, self.seconds, self.clock, bool(self.config.get("public_only")))
             try: self.recorders[camera].step()
             except OSError as error: log("recorder", camera, type(error).__name__)
         self.collect()
@@ -259,7 +272,7 @@ class Box:
 
     def apply(self, answer: dict[str, Any]) -> None:
         self.clock.synced(float(answer["server_time"]))
-        cameras = {str(uuid.UUID(c["camera_id"])): c["url"] for c in answer["cameras"] if str(c["url"]).startswith(("rtsp://", "rtsps://"))}
+        cameras = {str(uuid.UUID(c["camera_id"])): c["url"] for c in answer["cameras"] if str(c["url"]).startswith(LINKS)}
         if (cameras, answer["recordings"]) != (self.cameras, self.recordings) or not self.cache.exists():
             write_private(self.cache, json.dumps({"cameras": cameras, "recordings": answer["recordings"]}))
         self.cameras, self.recordings = cameras, bool(answer["recordings"])
@@ -364,7 +377,7 @@ class Box:
         self.clean()
         for name, step, pause in (("record", self.record_step, lambda _: 2), ("analyse", self.analyse_step, lambda more: 0 if more else 3), ("send", self.send_step, lambda _: 3 if self.offline_since is None else 10), ("clean", lambda: (self.clock.tick(), self.clean()), lambda _: 30)):
             self.alive[name] = time.monotonic(); threading.Thread(target=self.loop, args=(name, step, pause), daemon=True).start()
-        log("STOCKVISION GO camera box", VERSION, "- analyser", "installed" if self.config.get("analyzer_command") else "not installed")
+        log("STOCKVISION GO recorder", VERSION, "- analyser", "installed" if self.config.get("analyzer_command") else "not installed")
         notify("READY=1")
         while True:                                                  # systemd restarts the box when this stops, for example because recording hangs
             time.sleep(10)

@@ -1,0 +1,30 @@
+name: Set up recorder
+
+# Started by hand: Actions > Set up recorder > Run workflow. Once for all customers, and again to update the program.
+# Needs an own small server (Ubuntu or Debian) and the repository secrets
+#   RECORDER_HOST      its IP address
+#   RECORDER_PASSWORD  its root password, or RECORDER_SSH_KEY with a private key
+#   RECORDER_USER      only if it is not root
+on:
+  workflow_dispatch:
+
+concurrency: recorder
+permissions: { contents: read }
+
+jobs:
+  recorder:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      RECORDER_HOST: ${{ secrets.RECORDER_HOST }}
+      RECORDER_USER: ${{ secrets.RECORDER_USER }}
+      RECORDER_PASSWORD: ${{ secrets.RECORDER_PASSWORD }}
+      RECORDER_SSH_KEY: ${{ secrets.RECORDER_SSH_KEY }}
+      PROJECT_REF: aafxwbtkhfisxgjtbdpy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN first."; exit 1; }
+          test -n "$RECORDER_HOST" || { echo "::error::Add the repository secret RECORDER_HOST with the IP address of your server."; exit 1; }
+      - run: backend/deploy/recorder.sh

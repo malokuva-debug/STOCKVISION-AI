@@ -447,7 +447,7 @@ Not built: live picture, product model (upload or training), online payment (cas
 ## Subscriptions and camera box (migration 0017)
 
 - One subscription per venue: 150 EUR a month with everything and 1 camera, each further camera 50 EUR. Cash, confirmed by the Super Admin. Renews hourly by `cron` job `stockvision-subscriptions`, closes by itself after 7 unpaid days, opens when the cash is confirmed. Enforced by restrictive row level security policies (`venue_subscription`) and `venue_allows`.
-- Camera box 0.6 (`gateway/`): records and analyses offline, sends afterwards. Tested with ffmpeg test pictures through a power cut, a wrong clock, missing internet and lost answers; not with a real camera, and no analyser (product model) exists yet.
+- Cameras need only a stream link (migration 0021). One recorder server of ours (`gateway/`, set up with Actions > Set up recorder) reads all links. Tested with a real encrypted HLS stream, not yet with a real camera; no analyser (product model) exists yet. Internet loss at a venue is a gap in the recording.
 
 ## Accounts (migration 0018)
 
@@ -457,7 +457,7 @@ More Super Admins: Supabase > Authentication > Add user, then `select private.ma
 
 ## Emails (migration 0019)
 
-- Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Port 465 or 2465 only, Supabase blocks 25 and 587 for functions.
+- Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Any port with SSL/TLS or STARTTLS; Supabase blocks 25 and 587 for functions.
 - Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in 11 languages in `mail-texts.ts`. The language is chosen per customer.
 - Announcements: Super Admin > Account > Announcements. Own text per language, no automatic translation. The app asks the server to send 5 at a time; nobody gets one twice.
 - Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.

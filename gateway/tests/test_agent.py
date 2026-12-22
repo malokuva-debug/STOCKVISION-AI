@@ -1,6 +1,6 @@
-import json, os, signal, sqlite3, subprocess, sys, tempfile, threading, time, unittest
+import functools, json, os, signal, sqlite3, ssl, subprocess, sys, tempfile, threading, time, unittest
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from stockvision_gateway import agent
 from stockvision_gateway.agent import Box, Clock, Store
@@ -31,6 +31,32 @@ class Server:
         self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler); self.port = self.http.server_port
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
     def close(self): self.http.shutdown(); self.http.server_close()
+
+
+class LinkTests(unittest.TestCase):
+    def test_only_public_addresses(self):
+        for url, public in (("rtsp://u:p@8.8.8.8:554/1", True), ("rtsp://127.0.0.1/1", False), ("https://192.168.1.4/x.m3u8", False), ("rtsp://169.254.169.254/", False), ("rtsp://localhost/", False), ("rtsp://name.invalid/", None)):
+            self.assertIs(agent.is_public(url), public, url)
+        with tempfile.TemporaryDirectory() as folder:
+            clock = Clock(Store(Path(folder)), boot="a", since_boot=lambda: 5.0)
+            r = agent.Recorder(CAM, "rtsp://127.0.0.1/1", Path(folder), 2, clock, public_only=True); r.step()
+            self.assertEqual((r.state, r.error, r.process), ("offline", "LOCAL_ADDRESS", None))
+
+    def test_records_a_web_stream(self):
+        """A real encrypted HLS link, with the real command."""
+        with tempfile.TemporaryDirectory() as folder:
+            f = Path(folder)
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-keyout", f / "k.pem", "-out", f / "c.pem"], check=True, capture_output=True)
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=6", "-c:v", "libx264", "-g", "10", "-hls_time", "2", "-hls_list_size", "0", f / "live.m3u8"], check=True)
+            (f / "evil.m3u8").write_text("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nfile://" + str(f / "live0.ts") + "\n#EXT-X-ENDLIST\n")
+            http = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=folder))
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(f / "c.pem", f / "k.pem"); http.socket = context.wrap_socket(http.socket, server_side=True)
+            threading.Thread(target=http.serve_forever, daemon=True).start()
+            link = f"https://127.0.0.1:{http.server_port}/"
+            for name, works in (("live", True), ("evil", False)):
+                subprocess.run(agent.record_command(link + name + ".m3u8", str(f / (name + "-%06d.ts")), 2), timeout=60, capture_output=True)
+                self.assertEqual(sum(agent.length_of(p) or 0 for p in f.glob(name + "-*.ts")) > 4, works, name)
+            http.shutdown()
 
 
 def config(folder, port, **more):

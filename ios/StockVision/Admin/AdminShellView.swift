@@ -118,7 +118,7 @@ struct AdminTenantsView: View {
 }
 
 private let serviceInfo: [(id: String, name: String, icon: String, text: String)] = [
-    ("cameras", "Venue cameras", "video.fill", "DVR / IP cameras through the gateway"),
+    ("cameras", "Venue cameras", "video.fill", "Recorded through their stream link"),
     ("recognition", "AI recognition", "brain", "Activities and automatic sales"),
     ("recordings", "Recordings", "film.fill", "Event video, kept 48 hours"),
     ("workers", "Employees", "person.2.fill", "Join codes and employee sign-in")]
@@ -236,7 +236,7 @@ struct AdminTenantView: View {
     }
 }
 
-// MARK: - Venue: gateways, cameras, PIN
+// MARK: - Venue: cameras, PIN
 
 struct AdminVenueView: View {
     let api: BackendAPI
@@ -244,12 +244,8 @@ struct AdminVenueView: View {
     let venueId: String
     @State private var venue: AdminVenue?
     @State private var error: String?
-    @State private var editing: Target?
-    @State private var secret: OneTimeSecret?
     @State private var confirmPin = false
-    @State private var removing: AdminGateway?
     @State private var busy = false
-    private struct Target: Identifiable { let id = UUID(); let camera: AdminCamera? }
 
     var body: some View {
         ScrollView {
@@ -262,31 +258,7 @@ struct AdminVenueView: View {
                         SettingsDivider()
                         NavigationLink { ScrollView { AdminProductList(api: api, venueId: v.id).padding(16) }.svBackdrop().navigationTitle("Products").navigationBarTitleDisplayMode(.inline) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: "Products", value: v.products.map { "\($0)" }) }
                     }
-                    SettingsGroup(title: "1. Gateway", footer: "The camera box at the venue. It keeps recording without internet and sends everything afterwards. Setup steps are in gateway/README.md.") {
-                        ForEach(v.gateways) { g in
-                            HStack(spacing: 12) {
-                                Circle().fill(g.online ? SV.ok : SV.danger).frame(width: 9, height: 9)
-                                VStack(alignment: .leading, spacing: 2) { Text(g.name).foregroundStyle(.white); Text(g.online ? "Online · version \(g.version ?? "?")" : (g.lastSeenAt.map { "Offline, last seen " + GoFormat.ago($0) } ?? "Never connected")).font(.caption).foregroundStyle(SV.textSecondary); Text(g.id).font(.caption2.monospaced()).foregroundStyle(SV.textSecondary).textSelection(.enabled) }
-                                Spacer()
-                                Button { removing = g } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 38, height: 38) }.accessibilityLabel("Delete gateway")
-                            }.padding(.horizontal, 14).padding(.vertical, 10)
-                            SettingsDivider()
-                        }
-                        Button { Task { await addGateway(v) } } label: { SettingsRow(icon: "plus", color: SV.accent, title: "Add gateway", chevron: false) }.disabled(busy)
-                    }
-                    SettingsGroup(title: "2. Cameras", footer: "The address with its password is stored encrypted. It cannot be shown again, only replaced.") {
-                        ForEach(v.cameras) { c in
-                            Button { editing = Target(camera: c) } label: {
-                                HStack(spacing: 12) {
-                                    Circle().fill(c.online ? SV.ok : (c.state == "unconfigured" ? SV.textSecondary : SV.danger)).frame(width: 9, height: 9)
-                                    VStack(alignment: .leading, spacing: 2) { Text(c.name).foregroundStyle(.white); Text(state(c)).font(.caption).foregroundStyle(SV.textSecondary) }
-                                    Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary)
-                                }.padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
-                            }
-                            SettingsDivider()
-                        }
-                        Button { editing = Target(camera: nil) } label: { SettingsRow(icon: "plus", color: SV.accent, title: "Add camera", chevron: false) }
-                    }
+                    AdminCameraSetup(api: api, venue: v) { Task { await load() } }
                     SettingsGroup(title: "Venue PIN") {
                         if v.hasPin { Button { confirmPin = true } label: { SettingsRow(icon: "lock.rotation", color: .indigo, title: "Remove the PIN", chevron: false) } }
                         else { Text("No PIN set. The owner chooses one when opening the venue.").font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
@@ -297,71 +269,14 @@ struct AdminVenueView: View {
         .refreshable { await load() }
         .svBackdrop().navigationTitle("Venue setup").navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .task { while !Task.isCancelled { await load(); try? await Task.sleep(nanoseconds: 15_000_000_000) } }
-        .sheet(item: $editing) { target in if let v = venue { AdminCameraSheet(api: api, venue: v, camera: target.camera) { Task { await load() } } } }
-        .sheet(item: $secret) { OneTimeSecretView(secret: $0) }
         .confirmationDialog("Remove the PIN?", isPresented: $confirmPin, titleVisibility: .visible) { Button("Remove PIN", role: .destructive) { act { try await api.adminResetVenuePin(venueId) } } } message: { Text("The owner chooses a new one the next time the venue is opened.") }
-        .confirmationDialog("Delete this gateway?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { g in Button("Delete \(g.name)", role: .destructive) { act { try await api.adminDeleteGateway(g.id) } } } message: { _ in Text("Its token stops working at once and its cameras go offline.") }
     }
 
-    private func state(_ c: AdminCamera) -> String {
-        if c.online { return "Online" }
-        if c.hasAddress != true { return "No address yet" }
-        if c.gatewayId == nil { return "No gateway chosen" }
-        switch c.lastError {
-        case "NO_PICTURES": return "Offline: no pictures arrive"
-        case "STREAM_ENDED": return "Offline: the stream ended. Check address and password"
-        case "STREAM_START_FAILED": return "Offline: could not start"
-        default: return c.state == "unconfigured" ? "Waiting for the gateway" : c.state.capitalized
-        }
-    }
     private func act(_ work: @escaping () async throws -> Void) { Task { busy = true; do { try await work(); await load() } catch { self.error = goMessage(error) }; busy = false } }
     private func load() async {
         do { let t = try await api.adminTenant(tenantId); venue = t.venues.first { $0.id == venueId }; error = venue == nil ? "This venue no longer exists." : nil }
         catch { if !Task.isCancelled { self.error = goMessage(error) } }
     }
-    private func addGateway(_ v: AdminVenue) async {
-        busy = true; defer { busy = false }
-        do {
-            let g = try await api.adminCreateGateway(venue: v.id, name: v.gateways.isEmpty ? "Main gateway" : "Gateway \(v.gateways.count + 1)")
-            secret = OneTimeSecret(title: "Gateway for \(v.name)", text: "The installer on the venue computer asks for both.", rows: [("Gateway id", g.id), ("Token", g.token)]); await load()
-        } catch { self.error = goMessage(error) }
-    }
-}
-
-struct AdminCameraSheet: View {
-    let api: BackendAPI
-    let venue: AdminVenue
-    let camera: AdminCamera?
-    let onChange: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var kind = "rtsp"
-    @State private var gateway = ""
-    @State private var url = ""
-    @State private var busy = false
-    @State private var error: String?
-    private var urlOK: Bool { url.isEmpty ? camera?.hasAddress == true : (url.hasPrefix("rtsp://") || url.hasPrefix("rtsps://")) && !url.contains(" ") }
-
-    var body: some View {
-        NavigationStack {
-            SVForm {
-                Section { TextField("Name, for example Counter", text: $name); Picker("Type", selection: $kind) { Text("DVR / RTSP").tag("rtsp"); Text("ONVIF").tag("onvif") }
-                    Picker("Gateway", selection: $gateway) { Text("None").tag(""); ForEach(venue.gateways) { Text($0.name).tag($0.id) } } }
-                Section { TextField(camera?.hasAddress == true ? "Unchanged" : "rtsp://user:password@192.168.1.50:554/ch1", text: $url, axis: .vertical).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().font(.body.monospaced()) }
-                    header: { Text("Stream address") } footer: { Text("Find it in the camera or DVR manual. Leave empty to keep the stored one.") }
-                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-                if let camera { Section { Button("Remove camera", role: .destructive) { run { try await api.adminRemoveCamera(camera.id) } } } }
-            }
-            .navigationTitle(camera == nil ? "Add camera" : "Edit camera").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { run { try await api.adminSaveCamera(id: camera?.id, venue: venue.id, name: name, kind: kind, gateway: gateway.isEmpty ? nil : gateway, url: url.isEmpty ? nil : url) } }.disabled(busy || !urlOK || name.trimmingCharacters(in: .whitespaces).isEmpty) }
-            }
-        }
-        .preferredColorScheme(.dark)
-        .onAppear { name = camera?.name ?? ""; kind = camera?.kind ?? "rtsp"; gateway = camera?.gatewayId ?? venue.gateways.first?.id ?? "" }
-    }
-    private func run(_ work: @escaping () async throws -> Void) { Task { busy = true; do { try await work(); onChange(); dismiss() } catch { self.error = goMessage(error) }; busy = false } }
 }
 
 // MARK: - AI
@@ -427,6 +342,7 @@ struct AdminSystemView: View {
     let api: BackendAPI
     let openTenant: (String) -> Void
     @State private var s: AdminSystem?
+    @State private var recorder: CameraRecorder?
     @State private var error: String?
     var body: some View {
         ScrollView {
@@ -436,7 +352,7 @@ struct AdminSystemView: View {
                 if let s {
                     Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                         GridRow { tile("Active tenants", "\(s.tenantsActive)", s.tenantsPending > 0 ? "\(s.tenantsPending) waiting" : "None waiting", s.tenantsPending > 0 ? SV.warn : SV.ok); tile("Cameras online", "\(s.camerasOnline) / \(s.camerasTotal)", s.camerasOnline == s.camerasTotal ? "OK" : "\(s.camerasTotal - s.camerasOnline) offline", s.camerasOnline == s.camerasTotal ? SV.ok : SV.warn) }
-                        GridRow { tile("Gateways online", "\(s.gatewaysOnline) / \(s.gatewaysTotal)", s.gatewaysOnline == s.gatewaysTotal ? "OK" : "Check", s.gatewaysOnline == s.gatewaysTotal ? SV.ok : SV.warn); tile("48 h deletion", s.recordingsOverdue + s.deletionsFailed == 0 ? "OK" : "\(s.recordingsOverdue + s.deletionsFailed)", s.recordingsOverdue + s.deletionsFailed == 0 ? "Nothing overdue" : "Overdue videos", s.recordingsOverdue + s.deletionsFailed == 0 ? SV.ok : SV.danger) }
+                        GridRow { tile("Recorder server", recorder?.online == true ? "Online" : "Offline", recorder?.setUp == false ? "Not set up" : (recorder?.online == true ? "OK" : (recorder?.lastSeenAt.map { "Seen " + GoFormat.ago($0) } ?? "Check")), recorder?.online == true ? SV.ok : SV.warn); tile("48 h deletion", s.recordingsOverdue + s.deletionsFailed == 0 ? "OK" : "\(s.recordingsOverdue + s.deletionsFailed)", s.recordingsOverdue + s.deletionsFailed == 0 ? "Nothing overdue" : "Overdue videos", s.recordingsOverdue + s.deletionsFailed == 0 ? SV.ok : SV.danger) }
                     }
                     SettingsGroup(title: "Camera problems") {
                         if s.cameraProblems.isEmpty { Text("No problems").font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
@@ -461,7 +377,7 @@ struct AdminSystemView: View {
     private func tile(_ title: String, _ value: String, _ note: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) { Text(title).font(.caption).foregroundStyle(SV.textSecondary); Text(value).font(SV.number(24)).foregroundStyle(.white); GoPill(text: note, color: color) }.svCard(padding: 13)
     }
-    private func load() async { do { s = try await api.adminSystem(); error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { do { recorder = try await api.adminRecorder(); s = try await api.adminSystem(); error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }
 
 struct AdminAccountView: View {

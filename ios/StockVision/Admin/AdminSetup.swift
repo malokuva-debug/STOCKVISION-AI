@@ -88,8 +88,8 @@ struct AdminSetupView: View {
         case .venue: venuePage
         case .subscription: subscriptionPage
         case .camera:
-            heading("Connect the cameras", "First the camera box at the venue, then the link of every camera. You can skip this and do it on site.")
-            if let v = venue, let id = tenantId { AdminCameraSetup(api: api, venue: v, tenantId: id) { Task { await load() } } } else { ProgressView() }
+            heading("Connect the cameras", "Paste the stream link of each camera, that is all. You can skip this and do it later.")
+            if let v = venue { AdminCameraSetup(api: api, venue: v) { Task { await load() } } } else { ProgressView() }
         case .ai:
             heading("AI recognition", "What the cameras should recognise and when it counts.")
             HStack(alignment: .top, spacing: 13) {
@@ -257,34 +257,111 @@ struct InviteCard: View {
     }
 }
 
+/// The cameras of a venue: a name and a link each, nothing else.
 struct AdminCameraSetup: View {
     let api: BackendAPI
     let venue: AdminVenue
-    let tenantId: String
     let onChange: () -> Void
-    @State private var adding = false
-    @State private var secret: OneTimeSecret?
+    @State private var editing: Target?
+    @State private var recorder: CameraRecorder?
+    private struct Target: Identifiable { let id = UUID(); let camera: AdminCamera? }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let r = recorder, !r.online {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SV.warn)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(r.setUp ? "The recorder server is offline" : "The recorder server is not set up yet").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text(r.setUp ? "Nothing is recorded until it is back. Run \"Set up recorder\" in GitHub Actions if it does not come back by itself." : "You can already save links. Recording starts after you run \"Set up recorder\" in GitHub Actions, once for all customers.").font(.footnote).foregroundStyle(SV.textSecondary)
+                    }
+                }.svCard(padding: 14)
+            }
+            SettingsGroup(title: "Cameras", footer: "The link is stored encrypted. It cannot be shown again, only replaced.") {
+                ForEach(venue.cameras) { c in
+                    Button { editing = Target(camera: c) } label: {
+                        HStack(spacing: 12) {
+                            Circle().fill(c.online ? SV.ok : (c.state == "unconfigured" ? SV.textSecondary : SV.danger)).frame(width: 9, height: 9)
+                            VStack(alignment: .leading, spacing: 2) { Text(c.name).foregroundStyle(.white); Text(state(c)).font(.caption).foregroundStyle(SV.textSecondary) }
+                            Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary)
+                        }.padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    SettingsDivider()
+                }
+                Button { editing = Target(camera: nil) } label: { SettingsRow(icon: "link", color: SV.accent, title: "Paste a camera link", chevron: false) }
+            }.buttonStyle(.plain)
+        }
+        .task { recorder = try? await api.adminRecorder() }
+        .sheet(item: $editing) { AdminCameraSheet(api: api, venueId: venue.id, camera: $0.camera, onChange: onChange) }
+    }
+    private func state(_ c: AdminCamera) -> String {
+        if c.online { return "Online" }
+        if c.hasAddress != true { return "No link yet" }
+        switch c.lastError {
+        case "NO_PICTURES": return "Offline: no pictures arrive"
+        case "STREAM_ENDED": return "Offline: the link does not open. Check address, password and port"
+        case "LOCAL_ADDRESS": return "Offline: the link leads to a local network"
+        case "ADDRESS_UNKNOWN": return "Offline: this address does not exist"
+        default: return c.state == "unconfigured" ? "Waiting for the first pictures" : c.state.capitalized
+        }
+    }
+}
+
+struct AdminCameraSheet: View {
+    let api: BackendAPI
+    let venueId: String
+    let camera: AdminCamera?
+    let onChange: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var link = ""
     @State private var busy = false
     @State private var error: String?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            SettingsGroup(title: "1. Camera box", footer: "The small computer at the venue. Its installer asks for the id and token.") {
-                ForEach(venue.gateways) { g in HStack(spacing: 12) { Circle().fill(g.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(g.name).foregroundStyle(.white); Spacer(); Text(g.online ? "Online" : "Not connected yet").font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
-                Button { add() } label: { SettingsRow(icon: "plus", color: SV.accent, title: venue.gateways.isEmpty ? "Create the camera box" : "Another camera box", chevron: false) }.disabled(busy)
-            }
-            SettingsGroup(title: "2. Cameras", footer: "The link starts with rtsp:// and is in the manual of the camera or DVR.") {
-                ForEach(venue.cameras) { c in HStack(spacing: 12) { Circle().fill(c.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(c.name).foregroundStyle(.white); Spacer(); Text(c.online ? "Online" : "Waiting for pictures").font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
-                Button { adding = true } label: { SettingsRow(icon: "plus", color: SV.accent, title: "Add a camera link", chevron: false) }
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-        }
-        .sheet(isPresented: $adding) { AdminCameraSheet(api: api, venue: venue, camera: nil, onChange: onChange) }
-        .sheet(item: $secret) { OneTimeSecretView(secret: $0) }
+
+    /// What is wrong with a typed link, or nil. The server checks the same again.
+    static func problem(_ link: String) -> String? {
+        let l = link.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard ["rtsp://", "rtsps://", "https://"].contains(where: { l.hasPrefix($0) }), !l.contains(where: { $0.isWhitespace }) else { return "The link has to start with rtsps://, https:// or rtsp://" }
+        let machine = l.components(separatedBy: "://")[1].prefix { !"/?#".contains($0) }.split(separator: "@").last.map(String.init) ?? ""
+        let host = machine.split(separator: ":").first.map(String.init) ?? "", n = host.split(separator: ".").map { Int($0) ?? -1 }
+        if host.isEmpty || !host.contains(".") || host.hasSuffix(".local") || host.hasSuffix(".lan") || (n.count == 4 && (n[0] == 10 || n[0] == 127 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && (16...31).contains(n[1])))) { return localText }
+        return nil
     }
-    private func add() {
+    static let localText = "This address only works inside the venue. Use the link that also works from outside."
+    private var problem: String? { link.isEmpty ? nil : Self.problem(link) }
+    private var ready: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && problem == nil && (!link.isEmpty || camera?.hasAddress == true) }
+    private var encrypted: Bool { !link.lowercased().hasPrefix("rtsp://") }
+
+    var body: some View {
+        NavigationStack {
+            SVForm {
+                Section { TextField("Name, for example Counter", text: $name) }
+                Section {
+                    TextField(camera?.hasAddress == true ? "Unchanged" : "rtsps://…", text: $link, axis: .vertical).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().font(.body.monospaced())
+                    PasteButton(payloadType: String.self) { texts in if let t = texts.first { Task { @MainActor in link = t.trimmingCharacters(in: .whitespacesAndNewlines) } } }.labelStyle(.titleAndIcon)
+                } header: { Text("Stream link") } footer: {
+                    if let problem { Text(problem).foregroundStyle(SV.warn) }
+                    else if link.isEmpty { Text(camera?.hasAddress == true ? "Leave empty to keep the stored link." : "The app of the camera or DVR shows it, often under RTSP or stream.") }
+                    else if encrypted { Label("Encrypted connection", systemImage: "lock.fill").foregroundStyle(SV.ok) }
+                    else { Label("The picture travels unencrypted. Use rtsps:// if the camera offers it. Otherwise allow only our recorder's address in the router.", systemImage: "lock.open.fill").foregroundStyle(SV.warn) }
+                }
+                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
+                if let camera { Section { Button("Remove camera", role: .destructive) { run { try await api.adminRemoveCamera(camera.id) } }.disabled(busy) } }
+            }
+            .navigationTitle(camera == nil ? "Add camera" : "Edit camera").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { run { try await api.adminSaveCamera(id: camera?.id, venue: venueId, name: name, link: link.isEmpty ? nil : link) } }.disabled(busy || !ready) }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { name = camera?.name ?? "" }
+    }
+    private func run(_ work: @escaping () async throws -> Void) {
         Task {
-            busy = true
-            do { let g = try await api.adminCreateGateway(venue: venue.id, name: venue.gateways.isEmpty ? "Main box" : "Box \(venue.gateways.count + 1)"); secret = OneTimeSecret(title: "Camera box for \(venue.name)", text: "The installer on the venue computer asks for both.", rows: [("Gateway id", g.id), ("Token", g.token)]); onChange() }
+            busy = true; error = nil
+            do { try await work(); onChange(); dismiss() }
+            catch BackendError.http(400, let why) where why.contains("link is local") { error = Self.localText }
+            catch BackendError.http(400, let why) where why.contains("link") { error = "This link is not supported: \(why)." }
             catch { self.error = goMessage(error) }
             busy = false
         }

@@ -54,7 +54,10 @@ jobs:
           openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -days 2 -extfile ext -out cert.pem 2> /dev/null
           cd "$GITHUB_WORKSPACE"
           export TLS_DIR="$RUNNER_TEMP" NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/ca.pem"
-          NO_COLOR=1 deno test --cert "$RUNNER_TEMP/ca.pem" --allow-net --allow-env --allow-read --allow-sys backend/supabase/tests/mail.test.ts
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q aiosmtpd==1.4.6
+          "$RUNNER_TEMP/venv/bin/python" backend/supabase/tests/starttls_server.py 2525 "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem" &
+          sleep 3
+          STARTTLS_PORT=2525 NO_COLOR=1 deno test --cert "$RUNNER_TEMP/ca.pem" --allow-net --allow-env --allow-read --allow-sys backend/supabase/tests/mail.test.ts
 
   supabase:
     name: Migrations on a real Supabase stack
