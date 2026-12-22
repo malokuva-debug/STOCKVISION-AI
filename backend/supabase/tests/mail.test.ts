@@ -10,7 +10,7 @@ const news = { category: 'news', main: 'en', url: 'https://example.com', texts: 
 
 Deno.test('every language is complete and nothing is left unfilled', () => {
   const shape = (o: object): string => JSON.stringify(Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? shape(v) : v ? 'text' : 'EMPTY']));
-  ok(Object.keys(texts).join() === 'en,sq,de,fr,es,it,tr,pt,ar,ru,zh', 'same languages as private.mail_languages()');
+  ok(Object.keys(texts).join() === 'sq,en', 'same languages as private.mail_languages()');
   for (const l of Object.keys(texts)) {
     ok(shape(texts[l]) === shape(texts.en), l + ' has every text');
     ok(texts[l].invite.safetyText.includes('{days}') && texts[l].reset.soonText.includes('{minutes}') && texts[l].news.stop.includes('{contact}'), l + ' says how long and whom to write to');
@@ -21,8 +21,8 @@ Deno.test('every language is complete and nothing is left unfilled', () => {
     }
   }
   ok(INVITE_MINUTES === 7 * 24 * 60 && spans.en.days === '7 days' && RESET_MINUTES === 60 && spans.en.minutes === '60 minutes', 'the emails say how long the links really work');
-  ok(announcementMail(person('sq'), news, 'x').subject === 'Lajm' && announcementMail(person('de'), news, 'x').html.includes('lang="en"'), 'own language, else completely the main one');
-  ok(languageOf('constructor') === 'en' && languageOf('xx') === 'en', 'unknown language');
+  ok(announcementMail(person('sq'), news, 'x').subject === 'Lajm' && announcementMail(person('sq'), { ...news, texts: { en: news.texts.en } }, 'x').html.includes('lang="en"'), 'own language, else completely the main one');
+  ok(languageOf('constructor') === 'sq' && languageOf('de') === 'sq', 'unknown language');
 });
 
 const dir = Deno.env.get('TLS_DIR')!;
@@ -60,7 +60,7 @@ Deno.test({ name: 'sends over TLS, several with one connection, and names what w
   await server(true, async (port, got) => {
     const box = mailer(config(port)); await box.check();
     await box.send('a@example.com', inviteMail(person('sq'), link)); ok(await reason(box.send('gone@example.com', resetMail(person('en'), link))) === 'recipient', 'unknown recipient'); ok(await reason(box.send('trial@example.com', resetMail(person('en'), link))) === 'account', 'test account of the provider');
-    await box.send('b@example.com', announcementMail(person('ar'), news, 'me@example.com')); box.close();
+    await box.send('b@example.com', announcementMail(person('sq'), news, 'me@example.com')); box.close();
     ok(got.length === 2, 'two arrived'); ok(/^From: "?Gastro Smart"? <me@example.com>/m.test(got[0]) && /multipart\/alternative/.test(got[0]) && /^To: a@example.com/m.test(got[0]), got[0].slice(0, 600));
   });
   await server(true, async (port) => { const box = mailer({ ...config(port), from_email: 'other@example.org' }); let e: unknown; try { await box.send('a@example.com', inviteMail(person('en'), link)); } catch (x) { e = x; } ok(e instanceof MailError && e.reason === 'sender' && /not allowed/.test(e.said), 'sender of another domain'); box.close(); });
@@ -72,6 +72,6 @@ Deno.test({ name: 'sends over TLS, several with one connection, and names what w
 // a real mail server program (aiosmtpd), started by the workflow
 Deno.test({ name: 'STARTTLS on another port', ignore: !Deno.env.get('STARTTLS_PORT'), sanitizeOps: false, sanitizeResources: false, fn: async () => {
   const c = { ...config(Number(Deno.env.get('STARTTLS_PORT'))), security: 'tls' as const };       // chosen wrongly: 2525 is STARTTLS anyway
-  const box = mailer(c); await box.check(); await box.send('a@example.com', inviteMail(person('de'), link)); box.close();
+  const box = mailer(c); await box.check(); await box.send('a@example.com', inviteMail(person('sq'), link)); box.close();
   const wrong = mailer({ ...c, password: 'x' }); ok(await reason(wrong.check()) === 'login', 'wrong password'); wrong.close();
 } });

@@ -45,7 +45,7 @@ serve(async (req) => {
   };
 
   if (body.action === 'create_tenant') {
-    const email = String(body.email ?? '').trim().toLowerCase(), name = String(body.name ?? '').trim(), language = String(body.language ?? 'en');
+    const email = String(body.email ?? '').trim().toLowerCase(), name = String(body.name ?? '').trim(), language = String(body.language ?? 'sq');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !name || name.length > 80 || languageOf(language) !== language) return json({ error: 'invalid name or email' }, 400);
     const { data: list } = await admin.rpc('user_id_by_email', { p_email: email });
     if (list) return json({ error: 'exists' }, 409);
@@ -90,11 +90,11 @@ serve(async (req) => {
   // Email settings and announcements. `text` in an answer is a reason the app explains.
   const me = async (language: string): Promise<Person> => ({ ...(await person(admin, user.id) ?? { name: 'Super Admin', email: user.email! }), language: languageOf(language) });
   if (body.action === 'test_email') {           // the invitation, so the sender and the design are checked together; its link does nothing
-    try { const p = await me(String(body.language ?? 'en')); await sendOne(await mailConfig(admin), p.email, inviteMail(p, `${url}/functions/v1/open`)); return json({ ok: true, to: p.email }); }
+    try { const p = await me(String(body.language ?? 'sq')); await sendOne(await mailConfig(admin), p.email, inviteMail(p, `${url}/functions/v1/open`)); return json({ ok: true, to: p.email }); }
     catch (e) { return json(problem(e), 502); }
   }
   if (body.action === 'preview_announcement' || body.action === 'test_announcement') {
-    const a = body.content as Announcement, language = String(body.language ?? 'en');
+    const a = body.content as Announcement, language = String(body.language ?? 'sq');
     if (!a?.texts?.[a.main]?.title || !a.texts[a.main].body) return json({ error: 'invalid announcement' }, 400);
     const p = await me(language);
     if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html }); }

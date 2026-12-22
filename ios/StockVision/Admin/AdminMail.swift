@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-// Emails to customers: the mail server they are sent through, and announcements. In English on purpose, like all Super Admin screens.
+// Emails to customers: the mail server they are sent through, and announcements.
 
 struct MailServer: Decodable, Equatable { var host: String, port: Int, username: String, fromEmail: String, fromName: String; let hasPassword: Bool; var security: String? }
 struct AnnouncementText: Codable, Equatable {
@@ -12,20 +12,24 @@ struct AnnouncementText: Codable, Equatable {
 /// Kept on the phone until it is sent, so a call in between does not lose the text.
 struct AnnouncementDraft: Codable, Equatable {
     var id = UUID().uuidString.lowercased()
-    var category = "news", main = "en", url = "", image = ""
+    var category = "news", main = "sq", url = "", image = ""
     var texts: [String: AnnouncementText] = [:]
 
     private static let key = "announcementDraft"
-    static func load() -> AnnouncementDraft { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(AnnouncementDraft.self, from: $0) } ?? AnnouncementDraft() }
+    static func load() -> AnnouncementDraft {
+        guard let data = UserDefaults.standard.data(forKey: key), var d = try? JSONDecoder().decode(AnnouncementDraft.self, from: data) else { return AnnouncementDraft() }
+        d.texts = d.texts.filter { CustomerLanguage.all.contains($0.key) }; if !CustomerLanguage.all.contains(d.main) { d.main = "sq" }
+        return d
+    }
     func store() { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key) } }
     static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 
     /// What still has to be done before it can be sent, or nil.
     var problem: String? {
-        if texts[main]?.isComplete != true { return "Write a title and a message in \(CustomerLanguage.name(main))." }
-        for (code, t) in texts.sorted(by: { $0.key < $1.key }) where !t.isEmpty && !t.isComplete { return "\(CustomerLanguage.name(code)): title and message belong together. Complete or empty both." }
-        for link in [url, image] where !link.isEmpty && (!link.hasPrefix("https://") || URL(string: link) == nil || link.contains(" ")) { return "Links have to start with https://" }
-        if url.isEmpty && texts.values.contains(where: { !$0.button.trimmingCharacters(in: .whitespaces).isEmpty }) { return "The button needs a link." }
+        if texts[main]?.isComplete != true { return tr("Write a title and a message in %@.", "\(CustomerLanguage.name(main))") }
+        for (code, t) in texts.sorted(by: { $0.key < $1.key }) where !t.isEmpty && !t.isComplete { return tr("%@: title and message belong together. Complete or empty both.", "\(CustomerLanguage.name(code))") }
+        for link in [url, image] where !link.isEmpty && (!link.hasPrefix("https://") || URL(string: link) == nil || link.contains(" ")) { return tr("Links have to start with https://") }
+        if url.isEmpty && texts.values.contains(where: { !$0.button.trimmingCharacters(in: .whitespaces).isEmpty }) { return tr("The button needs a link.") }
         return nil
     }
     var json: [String: Any] {
@@ -39,24 +43,24 @@ struct SentAnnouncement: Decodable, Identifiable, Equatable {
 
 enum CustomerLanguage {
     /// Languages the email templates exist in, the same as on the server.
-    static let all = ["en", "sq", "de", "fr", "es", "it", "tr", "pt", "ar", "ru", "zh"]
-    static func name(_ code: String) -> String { Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code }
+    static let all = AppLanguage.all.map(\.code)
+    static func name(_ code: String) -> String { AppLanguage.all.first { $0.code == code }?.nativeName ?? code }
 }
 struct CustomerLanguagePicker: View {
     @Binding var language: String
-    var body: some View { Picker("Language", selection: $language) { ForEach(CustomerLanguage.all, id: \.self) { Text(CustomerLanguage.name($0)).tag($0) } }.labelsHidden().tint(SV.accent).frame(maxWidth: .infinity, alignment: .leading) }
+    var body: some View { Picker(tr("Language"), selection: $language) { ForEach(CustomerLanguage.all, id: \.self) { Text(CustomerLanguage.name($0)).tag($0) } }.labelsHidden().tint(SV.accent).frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 func mailProblem(_ reason: String) -> String {
     switch reason {
-    case "not_set_up": return "No email sender is set up yet. Open Account → Email sender."
-    case "login": return "The mail server refused the user name or password. Some providers need an app password."
-    case "connection": return "The mail server cannot be reached. Check the server name, port and encryption. Ports 25 and 587 are blocked."
-    case "sender": return "The mail server does not allow this sender address. It has to belong to the domain of the SMTP user."
-    case "account": return "The mail provider does not send for this account yet. Test accounts only reach a few recipients: get the account approved or choose a plan there."
-    case "recipient": return "The mail server refused the recipient. On a trial account it often only sends to your own sign-up address."
-    case "interrupted": return "Interrupted, it may have arrived."
-    default: return "The mail server refused the email. Check that the sender address belongs to the account."
+    case "not_set_up": return tr("No email sender is set up yet. Open Account → Email sender.")
+    case "login": return tr("The mail server refused the user name or password. Some providers need an app password.")
+    case "connection": return tr("The mail server cannot be reached. Check the server name, port and encryption. Ports 25 and 587 are blocked.")
+    case "sender": return tr("The mail server does not allow this sender address. It has to belong to the domain of the SMTP user.")
+    case "account": return tr("The mail provider does not send for this account yet. Test accounts only reach a few recipients: get the account approved or choose a plan there.")
+    case "recipient": return tr("The mail server refused the recipient. On a trial account it often only sends to your own sign-up address.")
+    case "interrupted": return tr("Interrupted, it may have arrived.")
+    default: return tr("The mail server refused the email. Check that the sender address belongs to the account.")
     }
 }
 func mailProblem(_ error: Error) -> String { if case BackendError.http(502, let reason) = error { return mailProblem(reason) }; return goMessage(error) }
@@ -110,26 +114,26 @@ struct AdminMailView: View {
         SVForm {
             if server != nil {
                 Section {
-                    line("Server", \.host, "smtp.example.com").keyboardType(.URL)
-                    LabeledContent("Port") { TextField("465", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    Picker("Encryption", selection: Binding(get: { server?.security ?? "tls" }, set: { server?.security = $0 })) { Text("SSL/TLS").tag("tls"); Text("STARTTLS").tag("starttls") }
-                } header: { Text("Mail server") } footer: {
-                    if port == "25" || port == "587" { Text("Supabase, where our server runs, blocks ports 25 and 587. Ask your provider for another one, usually 465 or 2525.").foregroundStyle(SV.warn) }
-                    else { Text("Usually 465 with SSL/TLS, or 2525 with STARTTLS. Your email provider lists it under SMTP.") }
+                    line(tr("Server"), \.host, "smtp.example.com").keyboardType(.URL)
+                    LabeledContent(tr("Port")) { TextField("465", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    Picker(tr("Encryption"), selection: Binding(get: { server?.security ?? "tls" }, set: { server?.security = $0 })) { Text("SSL/TLS").tag("tls"); Text("STARTTLS").tag("starttls") }
+                } header: { Text(tr("Mail server")) } footer: {
+                    if port == "25" || port == "587" { Text(tr("Supabase, where our server runs, blocks ports 25 and 587. Ask your provider for another one, usually 465 or 2525.")).foregroundStyle(SV.warn) }
+                    else { Text(tr("Usually 465 with SSL/TLS, or 2525 with STARTTLS. Your email provider lists it under SMTP.")) }
                 }
                 Section {
-                    line("User name", \.username, "name@example.com").keyboardType(.emailAddress)
-                    SecureField(needsPassword ? "Password" : "Password (unchanged)", text: $password).textContentType(.oneTimeCode)      // not offered to the keychain
-                } header: { Text("Sign-in") } footer: { Text("Some providers need an app password instead of the normal one. The password is stored encrypted and never shown again.") }
+                    line(tr("User name"), \.username, "name@example.com").keyboardType(.emailAddress)
+                    SecureField(needsPassword ? tr("Password") : tr("Password (unchanged)"), text: $password).textContentType(.oneTimeCode)      // not offered to the keychain
+                } header: { Text(tr("Sign-in")) } footer: { Text(tr("Some providers need an app password instead of the normal one. The password is stored encrypted and never shown again.")) }
                 Section {
-                    line("Name", \.fromName, "Gastro Smart", plain: true)
-                    line("Address", \.fromEmail, "name@example.com").keyboardType(.emailAddress)
-                } header: { Text("Sender the customer sees") }
+                    line(tr("Name"), \.fromName, "Gastro Smart", plain: true)
+                    line(tr("Address"), \.fromEmail, "name@example.com").keyboardType(.emailAddress)
+                } header: { Text(tr("Sender the customer sees")) }
                 if let message { Text(message).font(.footnote).foregroundStyle(good ? SV.ok : SV.warn) }
-                Button(busy ? "Please wait…" : "Save and send me a test") { save() }.disabled(busy || !complete)
-            } else if let message { Text(message).foregroundStyle(SV.warn); Button("Retry") { Task { await load() } } } else { ProgressView() }
+                Button(busy ? tr("Please wait…") : tr("Save and send me a test")) { save() }.disabled(busy || !complete)
+            } else if let message { Text(message).foregroundStyle(SV.warn); Button(tr("Retry")) { Task { await load() } } } else { ProgressView() }
         }
-        .navigationTitle("Email sender").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Email sender")).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .onChange(of: port) { old, p in if !old.isEmpty, let n = Int(p), n != server?.port { server?.security = n == 465 || n == 2465 ? "tls" : "starttls" } }     // the usual one, can be changed
     }
@@ -146,8 +150,8 @@ struct AdminMailView: View {
         Task {
             busy = true; message = nil; defer { busy = false }
             do { try await api.adminSaveMail(s, password: password); password = ""; let m = try await api.adminMail(); server = m; saved = m }
-            catch BackendError.http(400, let why) { good = false; message = "Not saved: \(why)."; return } catch { good = false; message = goMessage(error); return }
-            do { let to = try await api.adminTestMail(); good = true; message = "Saved. A test is on its way to \(to). Look in the spam folder too." } catch { good = false; message = "Saved, but the test failed. " + mailProblem(error) }
+            catch BackendError.http(400, let why) { good = false; message = tr("Not saved: %@.", "\(tr(why))"); return } catch { good = false; message = goMessage(error); return }
+            do { let to = try await api.adminTestMail(); good = true; message = tr("Saved. A test is on its way to %@. Look in the spam folder too.", "\(to)") } catch { good = false; message = tr("Saved, but the test failed.") + " " + mailProblem(error) }
         }
     }
 }
@@ -165,25 +169,25 @@ struct AdminAnnouncementsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Button { writing = true } label: { Label("Write an announcement", systemImage: "square.and.pencil") }.buttonStyle(SVPrimaryButtonStyle())
+                Button { writing = true } label: { Label(tr("Write an announcement"), systemImage: "square.and.pencil") }.buttonStyle(SVPrimaryButtonStyle())
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 ForEach(list) { card($0) }
-                if loaded && list.isEmpty { GoEmpty(icon: "megaphone", title: "Nothing sent yet", text: "An announcement goes by email to every customer, in their language.") }
+                if loaded && list.isEmpty { GoEmpty(icon: "megaphone", title: tr("Nothing sent yet"), text: tr("An announcement goes by email to every customer, in their language.")) }
                 if !loaded && error == nil { ProgressView().tint(SV.accent).frame(maxWidth: .infinity).padding(40) }
             }.padding(16)
         }
         .refreshable { await load() }
-        .svBackdrop().navigationTitle("Announcements").navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
+        .svBackdrop().navigationTitle(tr("Announcements")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .task { await load() }
         .fullScreenCover(isPresented: $writing) { AnnouncementEditor(api: api) { writing = false; Task { await load() } } }
     }
     private func card(_ a: SentAnnouncement) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) { Text(a.title).font(.headline).foregroundStyle(.white); Spacer(); Text(GoFormat.ago(a.createdAt)).font(.caption).foregroundStyle(SV.textSecondary) }
-            HStack(spacing: 7) { GoPill(text: "\(a.sent) sent", color: SV.ok); if a.waiting > 0 { GoPill(text: "\(a.waiting) waiting", color: SV.warn) }; if !a.failed.isEmpty { GoPill(text: "\(a.failed.count) failed", color: SV.danger) } }
+            HStack(spacing: 7) { GoPill(text: tr("%@ sent", "\(a.sent)"), color: SV.ok); if a.waiting > 0 { GoPill(text: tr("%@ waiting", "\(a.waiting)"), color: SV.warn) }; if !a.failed.isEmpty { GoPill(text: tr("%@ failed", "\(a.failed.count)"), color: SV.danger) } }
             ForEach(Array(a.failed.enumerated()), id: \.offset) { _, f in Text("\(f.name): \(mailProblem(f.error ?? ""))").font(.caption).foregroundStyle(SV.textSecondary) }
-            if a.waiting > 0 { Button(sending == a.id ? "Sending…" : "Continue sending") { go(a, retry: false) }.buttonStyle(SVSecondaryButtonStyle()).disabled(sending != nil) }
-            else if !a.failed.isEmpty { Button(sending == a.id ? "Sending…" : "Try the failed ones again") { go(a, retry: true) }.buttonStyle(SVSecondaryButtonStyle()).disabled(sending != nil) }
+            if a.waiting > 0 { Button(sending == a.id ? tr("Sending…") : tr("Continue sending")) { go(a, retry: false) }.buttonStyle(SVSecondaryButtonStyle()).disabled(sending != nil) }
+            else if !a.failed.isEmpty { Button(sending == a.id ? tr("Sending…") : tr("Try the failed ones again")) { go(a, retry: true) }.buttonStyle(SVSecondaryButtonStyle()).disabled(sending != nil) }
         }.svCard()
     }
     private func go(_ a: SentAnnouncement, retry: Bool) {
@@ -213,51 +217,51 @@ struct AnnouncementEditor: View {
     init(api: BackendAPI, draft: AnnouncementDraft = .load(), onClose: @escaping () -> Void) { self.api = api; self.onClose = onClose; _draft = State(initialValue: draft); _language = State(initialValue: draft.main) }
 
     private var total: Int { (audience ?? [:]).values.reduce(0, +) }
-    /// The main language first, then the languages customers really have, and whatever is already written.
-    private var languages: [String] { [draft.main] + CustomerLanguage.all.filter { $0 != draft.main && ((audience?[$0] ?? 0) > 0 || draft.texts[$0]?.isEmpty == false) } }
+    /// The main language first, then the other one.
+    private var languages: [String] { [draft.main] + CustomerLanguage.all.filter { $0 != draft.main } }
     private func text(_ path: WritableKeyPath<AnnouncementText, String>) -> Binding<String> { Binding(get: { (draft.texts[language] ?? AnnouncementText())[keyPath: path] }, set: { v in var t = draft.texts[language] ?? AnnouncementText(); t[keyPath: path] = v; draft.texts[language] = t }) }
 
     var body: some View {
         NavigationStack {
             SVForm {
                 Section {
-                    Picker("Type", selection: $draft.category) { Text("News").tag("news"); Text("New feature").tag("feature"); Text("Maintenance").tag("maintenance"); Text("Important").tag("important"); Text("Offer").tag("offer") }
-                    Picker("Main language", selection: $draft.main) { ForEach(CustomerLanguage.all, id: \.self) { Text(CustomerLanguage.name($0)).tag($0) } }
-                } footer: { Text("Your text is not translated automatically. Customers whose language you leave empty get the main language.") }
+                    Picker(tr("Type"), selection: $draft.category) { Text(tr("News")).tag("news"); Text(tr("New feature")).tag("feature"); Text(tr("Maintenance")).tag("maintenance"); Text(tr("Important")).tag("important"); Text(tr("Offer")).tag("offer") }
+                    Picker(tr("Main language"), selection: $draft.main) { ForEach(CustomerLanguage.all, id: \.self) { Text(CustomerLanguage.name($0)).tag($0) } }
+                } footer: { Text(tr("Your text is not translated automatically. Customers whose language you leave empty get the main language.")) }
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) { ForEach(languages, id: \.self) { chip($0) } }
                     }
-                    TextField("Title", text: text(\.title), axis: .vertical).font(.headline)
-                    TextField("Introduction (optional)", text: text(\.intro), axis: .vertical).lineLimit(1...4)
-                    TextField("Message", text: text(\.body), axis: .vertical).lineLimit(5...20)
-                    TextField("Highlighted box (optional)", text: text(\.highlight), axis: .vertical).lineLimit(1...4)
-                    TextField("Button text (optional)", text: text(\.button))
-                } header: { Text("Text in \(CustomerLanguage.name(language))") }
+                    TextField(tr("Title"), text: text(\.title), axis: .vertical).font(.headline)
+                    TextField(tr("Introduction (optional)"), text: text(\.intro), axis: .vertical).lineLimit(1...4)
+                    TextField(tr("Message"), text: text(\.body), axis: .vertical).lineLimit(5...20)
+                    TextField(tr("Highlighted box (optional)"), text: text(\.highlight), axis: .vertical).lineLimit(1...4)
+                    TextField(tr("Button text (optional)"), text: text(\.button))
+                } header: { Text(tr("Text in %@", "\(CustomerLanguage.name(language))")) }
                 Section {
-                    TextField("Button link, https://…", text: $draft.url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Picture link, https://…", text: $draft.image).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: { Text("Optional, for all languages") }
+                    TextField(tr("Button link, https://…"), text: $draft.url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(tr("Picture link, https://…"), text: $draft.image).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: { Text(tr("Optional, for all languages")) }
                 Section {
-                    Button("Preview in \(CustomerLanguage.name(language))") { act { preview = Page(html: try await api.adminPreview(draft, language: language)) } }
-                    Button("Send a test to me") { act { message = "Test sent to \(try await api.adminTestAnnouncement(draft, language: language))." } }
+                    Button(tr("Preview in %@", "\(CustomerLanguage.name(language))")) { act { preview = Page(html: try await api.adminPreview(draft, language: language)) } }
+                    Button(tr("Send a test to me")) { act { let to = try await api.adminTestAnnouncement(draft, language: language); message = tr("Test sent to %@.", "\(to)") } }
                 }.disabled(busy || done || draft.problem != nil)
                 Section {
                     if let p = draft.problem { Text(p).font(.footnote).foregroundStyle(SV.textSecondary) }
                     if let message { Text(message).font(.footnote).foregroundStyle(done ? SV.ok : SV.warn) }
-                    if let left, busy { HStack(spacing: 10) { ProgressView(); Text("Sending, \(left) left. Keep the app open.").font(.footnote) } }
-                    Button(done ? "Done" : (audience == nil ? "Send to all tenants" : "Send to all tenants (\(total))")) { if done { onClose() } else { confirm = true } }.fontWeight(.semibold).disabled(busy || (!done && (draft.problem != nil || total == 0)))
-                } footer: { Text(total == 0 && audience != nil ? "There is no customer yet who accepted the invitation." : "Goes to every customer who accepted the invitation and has announcements switched on.") }
+                    if let left, busy { HStack(spacing: 10) { ProgressView(); Text(tr("Sending, %@ left. Keep the app open.", "\(left)")).font(.footnote) } }
+                    Button(done ? tr("Done") : (audience == nil ? tr("Send to all tenants") : tr("Send to all tenants (%@)", "\(total)"))) { if done { onClose() } else { confirm = true } }.fontWeight(.semibold).disabled(busy || (!done && (draft.problem != nil || total == 0)))
+                } footer: { Text(total == 0 && audience != nil ? tr("There is no customer yet who accepted the invitation.") : tr("Goes to every customer who accepted the invitation and has announcements switched on.")) }
             }
-            .navigationTitle("New announcement").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose).disabled(busy) } }
+            .navigationTitle(tr("New announcement")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close"), action: onClose).disabled(busy) } }
         }
         .preferredColorScheme(.dark).interactiveDismissDisabled()
         .onChange(of: draft) { _, d in if !done { d.store() } }
         .onChange(of: draft.main) { _, m in language = m }
         .task { do { audience = try await api.adminAudience() } catch { message = goMessage(error) } }
-        .sheet(item: $preview) { p in NavigationStack { MailPreview(html: p.html).ignoresSafeArea(edges: .bottom).navigationTitle("Preview").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { preview = nil } } } } }
-        .confirmationDialog("Send this email to \(total) customer\(total == 1 ? "" : "s")?", isPresented: $confirm, titleVisibility: .visible) { Button("Send now") { send() } } message: { Text("It cannot be taken back.") }
+        .sheet(item: $preview) { p in NavigationStack { MailPreview(html: p.html).ignoresSafeArea(edges: .bottom).navigationTitle(tr("Preview")).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { preview = nil } } } } }
+        .confirmationDialog(total == 1 ? tr("Send this email to 1 customer?") : tr("Send this email to %@ customers?", "\(total)"), isPresented: $confirm, titleVisibility: .visible) { Button(tr("Send now")) { send() } } message: { Text(tr("It cannot be taken back.")) }
     }
     private func chip(_ code: String) -> some View {
         Button { language = code } label: {
@@ -274,8 +278,8 @@ struct AnnouncementEditor: View {
                 var rest = 0
                 try await api.adminSendAnnouncement(draft.id) { left = $0; rest = $0 }
                 done = true; AnnouncementDraft.clear()
-                message = rest == 0 ? "Finished. The list shows who got it." : "\(rest) are still waiting. Continue from the list in a few minutes."
-            } catch { message = mailProblem(error) + " Nothing is lost, press Send again." }
+                message = rest == 0 ? tr("Finished. The list shows who got it.") : tr("%@ are still waiting. Continue from the list in a few minutes.", "\(rest)")
+            } catch { message = mailProblem(error) + " " + tr("Nothing is lost, press Send again.") }
             busy = false; left = nil
         }
     }

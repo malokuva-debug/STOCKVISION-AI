@@ -13,7 +13,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const brandHtml = `<strong style="color:#172440;">${BRAND}</strong>`;
 /** Fills {brand} and the like. Values are escaped by the caller when the result is HTML. */
 const fill = (s: string, values: Record<string, string> = {}) => s.replace(/\{(\w+)\}/g, (_, k) => k === 'brand' ? values.brand ?? BRAND : values[k] ?? '');
-export const languageOf = (code: string) => Object.hasOwn(texts, code) ? code : 'en';
+export const languageOf = (code: string) => Object.hasOwn(texts, code) ? code : 'sq';
 export function when(at: Date, language: string, timezone = 'UTC', withTime = true): string {
   const options: Intl.DateTimeFormatOptions = withTime ? { dateStyle: 'long', timeStyle: 'short' } : { dateStyle: 'long' };
   for (const [l, z] of [[language, timezone], ['en', timezone], ['en', 'UTC']]) try { return new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : l, { ...options, timeZone: z }).format(at) + (withTime && z === 'UTC' ? ' UTC' : ''); } catch { /* unknown to this server: next */ }

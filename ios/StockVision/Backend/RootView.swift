@@ -40,7 +40,7 @@ struct RootView: View {
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             guard url.host == "account", let token = q.first(where: { $0.name == "t" })?.value, let kind = q.first(where: { $0.name == "k" })?.value, ["invite", "recovery"].contains(kind) else { return }
             // a new customer starts in the language chosen for them; whoever picked one already keeps it
-            if !language.hasChosen, let code = q.first(where: { $0.name == "l" })?.value, code == "en" || Translations.table[code] != nil { language.select(code); language.finishOnboarding() }
+            if !language.hasChosen, let code = q.first(where: { $0.name == "l" })?.value, AppLanguage.all.contains(where: { $0.code == code }) { language.select(code); language.finishOnboarding() }
             let link = EmailLink(token: token, kind: kind)
             if auth.session == nil && worker.session == nil { accept(link) } else { emailLink = link }
         }
