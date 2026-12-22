@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
-        with: { version: latest }
+        with: { version: 3.0.0 }        # pinned: a newer CLI must not break this button
       - name: Check the access token
         run: test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN first."; exit 1; }
       - run: backend/deploy/deploy.sh
