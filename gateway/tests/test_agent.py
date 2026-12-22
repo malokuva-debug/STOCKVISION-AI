@@ -9,7 +9,7 @@ CAM = "00000000-0000-4000-8000-000000000001"
 
 
 class Server:
-    """Stands in for the STOCKVISION GO server. Remembers by event id, and loses some answers after it has stored the data."""
+    """Stands in for the Gastro Smart server. Remembers by event id, and loses some answers after it has stored the data."""
     def __init__(self, port=0, lose=0):
         me = self; self.events, self.received, self.outages, self.clips, self.states, self.lose, self.allowed = {}, 0, {}, {}, [], lose, True
         class Handler(BaseHTTPRequestHandler):

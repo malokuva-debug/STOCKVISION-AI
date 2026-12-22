@@ -1,4 +1,4 @@
-# STOCKVISION AI — SKU detector training pipeline (Phase 3.6)
+# Gastro Smart — SKU detector training pipeline (Phase 3.6)
 
 This is a reproducible dataset preparation and training/export scaffold. It does **not** contain a trained coffee-shop model or claim that reference photos alone provide SKU recognition.
 

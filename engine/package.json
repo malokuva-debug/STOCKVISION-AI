@@ -2,6 +2,6 @@
   "name": "stockvision-engine",
   "private": true,
   "type": "module",
-  "description": "Reference implementation of the STOCKVISION GO tracking / zone / movement rules. The Swift port in ios/StockVision/Engine must pass the same scenarios (engine/test/scenarios.json).",
+  "description": "Reference implementation of the Gastro Smart tracking / zone / movement rules. The Swift port in ios/StockVision/Engine must pass the same scenarios (engine/test/scenarios.json).",
   "scripts": { "test": "node --experimental-strip-types --test test/engine.test.ts test/pin.test.ts" }
 }

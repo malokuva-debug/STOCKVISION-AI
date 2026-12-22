@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The Super Admin app, for the STOCKVISION GO team only. Customers never see it.
+/// The Super Admin app, for the Gastro Smart team only. Customers never see it.
 struct AdminShellView: View {
     enum Tab: Hashable { case tenants, billing, system, ai, account }
     let api: BackendAPI
@@ -137,6 +137,9 @@ struct AdminTenantView: View {
     @State private var secret: OneTimeSecret?
     @State private var settingUp = false
     @State private var mailMessage: String?
+    @State private var deleting = false
+    @State private var deleted = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -150,6 +153,7 @@ struct AdminTenantView: View {
         .svBackdrop().navigationTitle(tr("Tenant")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .onAppear { Task { await load() } }
         .sheet(item: $secret) { OneTimeSecretView(secret: $0) }
+        .sheet(isPresented: $deleting, onDismiss: { if deleted { dismiss() } }) { if let t { DeleteTenantView(api: api, tenant: t) { deleted = true } } }
         .fullScreenCover(isPresented: $settingUp) { AdminSetupView(api: api, tenantId: id) { settingUp = false; Task { await load() } } }
         .confirmationDialog(tr("Reset the password?"), isPresented: $confirmReset, titleVisibility: .visible) { Button(tr("Reset password"), role: .destructive) { Task { await reset() } } } message: { Text(tr("The owner is signed out and needs the new temporary password. They choose their own at the next sign-in.")) }
         .confirmationDialog(tr("Suspend this tenant?"), isPresented: $confirmSuspend, titleVisibility: .visible) { Button(tr("Suspend"), role: .destructive) { Task { await save(status: "suspended") } } } message: { Text(tr("The owner, all employees and all cameras stop working at once. No data is deleted.")) }
@@ -202,11 +206,12 @@ struct AdminTenantView: View {
             Toggle(tr("Gets announcements"), isOn: Binding(get: { t.announcements ?? true }, set: { on in Task { await saveMail(t.language ?? "sq", on) } })).foregroundStyle(.white).tint(SV.accent).padding(14)
         }.disabled(busy)
 
-        SettingsGroup(title: tr("Employees (%@)", "\(t.workers.count)")) {
-            if t.workers.isEmpty { Text(tr("None")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-            ForEach(t.workers) { w in
-                HStack { VStack(alignment: .leading, spacing: 2) { Text(w.name).foregroundStyle(.white); Text(w.venue).font(.caption).foregroundStyle(SV.textSecondary) }; Spacer(); GoPill(text: w.active ? tr("Active") : tr("Removed"), color: w.active ? SV.ok : SV.textSecondary) }.padding(14)
-                if w.id != t.workers.last?.id { SettingsDivider() }
+        SettingsGroup(title: tr("Employees"), footer: t.encrypted == true ? tr("Names and notes are encrypted with the customer's own key. Nobody at Gastro Smart can read them.") : tr("Names are not shown here. They are encrypted at the customer's next sign-in.")) {
+            let teams = t.venues.map { v in (v, t.workers.filter { $0.venue == v.name && $0.active }.count) }.filter { $0.1 > 0 }
+            if teams.isEmpty { Text(tr("None")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+            ForEach(teams, id: \.0.id) { v, n in
+                SettingsRow(icon: t.encrypted == true ? "lock.fill" : "person.2.fill", color: .gray, title: v.name, value: "\(n)", chevron: false)
+                if v.id != teams.last?.0.id { SettingsDivider() }
             }
         }
 
@@ -216,6 +221,8 @@ struct AdminTenantView: View {
             TextField(tr("Note, for example the contract"), text: $note, axis: .vertical).lineLimit(2...6).padding(14)
             if note != t.note || maxVenues != t.maxVenues { SettingsDivider(); Button(tr("Save")) { Task { await save() } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy).padding(14) }
         }
+
+        DeleteTenantCard { deleting = true }
     }
 
     private func load() async { do { let new = try await api.adminTenant(id); if t == nil { note = new.note; maxVenues = new.maxVenues }; t = new; error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
@@ -472,7 +479,7 @@ struct AdminAccountView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    GoHeader(title: tr("Account"), subtitle: tr("STOCKVISION GO team"))
+                    GoHeader(title: tr("Account"), subtitle: tr("Gastro Smart team"))
                     HStack(spacing: 15) {
                         Image(systemName: "person.badge.shield.checkmark.fill").font(.title2).foregroundStyle(.purple).frame(width: 60, height: 60).background(Color.purple.opacity(0.16), in: Circle())
                         VStack(alignment: .leading, spacing: 5) { Text(email ?? "").font(.subheadline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7); GoPill(text: tr("Super Admin"), color: .purple) }

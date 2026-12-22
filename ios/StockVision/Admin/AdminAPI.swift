@@ -1,6 +1,6 @@
 import Foundation
 
-// Super Admin: the people who run STOCKVISION GO. The server refuses every call below for anyone else, and never sends sales.
+// Super Admin: the people who run Gastro Smart. The server refuses every call below for anyone else, and never sends sales.
 
 struct AdminTenant: Decodable, Identifiable, Equatable {
     let id: String, name: String
@@ -53,6 +53,7 @@ struct AdminTenantDetail: Decodable, Equatable {
     let aiCustom: Bool
     let venues: [AdminVenue]
     let workers: [AdminWorker]
+    let encrypted: Bool?             // the customer has an own key for names and notes
 }
 struct AdminSystem: Decodable {
     struct Problem: Decodable { let tenantId: String, tenant: String, venue: String, camera: String, state: String; let error: String?; let lastSeenAt: Date? }

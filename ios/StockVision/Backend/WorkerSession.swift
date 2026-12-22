@@ -61,7 +61,7 @@ final class WorkerSessionStore: ObservableObject {
         let newSession = WorkerSession(accessToken: token,
             expiresAt: Date().addingTimeInterval(seconds.doubleValue),
             locationId: returnedId, locationName: returnedName, permissions: grants,
-            employeeId: employee?["id"] as? String, employeeName: employee?["name"] as? String)
+            employeeId: employee?["id"] as? String, employeeName: (employee?["name"] as? String) ?? (employee?["id"] as? String).flatMap { WorkerNames.name($0) })
         session = newSession
         if let encoded = try? JSONEncoder().encode(newSession) { KeychainStore.save(encoded, account: key) }
     }

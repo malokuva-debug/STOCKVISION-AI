@@ -53,3 +53,7 @@ verify_jwt = false
 # Used before anyone is signed in; checks the link itself and answers the same for every email address.
 [functions.account-link]
 verify_jwt = false
+
+# Checks the caller through the database: an owner gets the own sales, a Super Admin the subscriptions.
+[functions.report]
+verify_jwt = true

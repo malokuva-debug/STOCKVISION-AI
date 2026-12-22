@@ -11,6 +11,17 @@ enum WorkerVenues {
     }
 }
 
+/// The own name of an employee. The server only has it encrypted for the owner, so this phone remembers it.
+enum WorkerNames {
+    private static let key = "workerNames"
+    static func name(_ employeeId: String) -> String? { (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[employeeId] }
+    static func remember(_ name: String, for ids: [String]) {
+        var all = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+        for id in ids { all[id] = name }
+        UserDefaults.standard.set(all, forKey: key)
+    }
+}
+
 /// Redeems an owner-issued invitation and signs the worker in. The PIN goes only over HTTPS to the trusted Edge Function.
 struct WorkerJoinView: View {
     @ObservedObject var store: WorkerSessionStore
@@ -51,7 +62,7 @@ struct WorkerJoinView: View {
         guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey, let url = URL(string: base + "/functions/v1/join-code-redeem") else { error = goMessage(BackendError.notConfigured); return }
         working = true; error = nil
         defer { working = false }
-        struct Reply: Decodable { let venues: [WorkerVenues.Venue]? }
+        struct Reply: Decodable { let venues: [WorkerVenues.Venue]?; let employeeIds: [String]? }
         do {
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = "POST"
@@ -67,7 +78,8 @@ struct WorkerJoinView: View {
             case 503, 404: error = tr("Worker sign-in is not switched on yet. The owner has to finish the server setup."); return
             default: throw BackendError.invalidResponse
             }
-            let venues = try JSONDecoder().decode(Reply.self, from: data).venues ?? []
+            let reply = try JSONDecoder().decode(Reply.self, from: data), venues = reply.venues ?? []
+            WorkerNames.remember(name.trimmingCharacters(in: .whitespacesAndNewlines), for: reply.employeeIds ?? [])
             WorkerVenues.add(venues)
             guard let venue = venues.first else { throw BackendError.invalidResponse }
             try await store.signIn(locationId: venue.id, pin: pin, deviceId: WorkerPINLoginView.installationID)

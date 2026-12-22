@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline-first YOLO dataset validator/splitter for STOCKVISION AI.
+"""Offline-first YOLO dataset validator/splitter for Gastro Smart.
 
 Input: raw/images/*, raw/labels/*.txt, raw/groups.csv (image,group_id).
 Splits are group-based to reduce near-duplicate leakage.

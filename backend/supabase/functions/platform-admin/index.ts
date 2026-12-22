@@ -1,5 +1,6 @@
 // The Super Admin actions that need the auth server or send email: invite a customer, new password, test email, announcements.
 // Everything else the Super Admin does goes through database functions (migration 0016).
+import { ICON_CID, ICON_PNG } from '../_shared/mail-icon.ts';
 import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { inviteMail, mailConfig, mailer, MailError, newLink, person, resetMail, sendOne } from '../_shared/mail.ts';
@@ -10,6 +11,19 @@ function temporaryPassword(): string {       // 14 characters without look-alike
   const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out: string[] = [];
   while (out.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 256 - 256 % abc.length && out.length < 14) out.push(abc[b % abc.length]);
   return out.join('');
+}
+/** Removes every file below a folder. Throws when something is left. */
+// deno-lint-ignore no-explicit-any
+async function emptyFolder(admin: any, bucket: string, folder: string): Promise<void> {
+  for (;;) {
+    const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 100 });
+    if (error) throw new Error(`${bucket}: ${error.message}`);
+    if (!data?.length) return;
+    const files = data.filter((f: { id: string | null }) => f.id).map((f: { name: string }) => `${folder}/${f.name}`), folders = data.filter((f: { id: string | null }) => !f.id);
+    for (const f of folders) await emptyFolder(admin, bucket, `${folder}/${f.name}`);
+    if (files.length) { const { data: gone, error: removeError } = await admin.storage.from(bucket).remove(files); if (removeError || !gone?.length) throw new Error(`${bucket}: ${removeError?.message ?? 'nothing removed'}`); }
+    else if (data.length < 100) return;       // only folders, and they are empty now
+  }
 }
 serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -87,6 +101,24 @@ serve(async (req) => {
     return json({ ok: true });
   }
 
+  // Deletes a customer for good. The caller has to send the email address again, so a wrong id alone deletes nobody.
+  if (body.action === 'delete_tenant') {
+    const id = String(body.ownerId ?? '');
+    if (!UUID.test(id)) return json({ error: 'invalid tenant' }, 400);
+    const { data: target } = await admin.auth.admin.getUserById(id);
+    if (!target?.user || target.user.app_metadata?.platform_role === 'super_admin') return json({ error: 'not a tenant' }, 404);
+    if (String(body.email ?? '').trim().toLowerCase() !== (target.user.email ?? '').toLowerCase()) return json({ error: 'email does not match' }, 409);
+    // first nobody can add anything any more, then the files, then the account with everything in the database at once
+    const { error: stopError } = await admin.from('tenant_accounts').update({ status: 'suspended' }).eq('owner_id', id);
+    if (stopError) return json({ error: 'not deleted' }, 503);
+    await admin.rpc('end_user_sessions', { p_user: id });
+    try { for (const bucket of ['event-recordings', 'reference-images']) await emptyFolder(admin, bucket, id); }
+    catch (e) { console.error('files not deleted:', e instanceof Error ? e.message : 'failed'); return json({ error: 'files not deleted' }, 503); }
+    const { error } = await admin.rpc('delete_tenant', { p_owner: id, p_admin: user.id });
+    if (error) { console.error('delete_tenant', error.message); return json({ error: 'not deleted' }, 503); }
+    return json({ ok: true });
+  }
+
   // Email settings and announcements. `text` in an answer is a reason the app explains.
   const me = async (language: string): Promise<Person> => ({ ...(await person(admin, user.id) ?? { name: 'Super Admin', email: user.email! }), language: languageOf(language) });
   if (body.action === 'test_email') {           // the invitation, so the sender and the design are checked together; its link does nothing
@@ -97,7 +129,7 @@ serve(async (req) => {
     const a = body.content as Announcement, language = String(body.language ?? 'sq');
     if (!a?.texts?.[a.main]?.title || !a.texts[a.main].body) return json({ error: 'invalid announcement' }, 400);
     const p = await me(language);
-    if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html }); }
+    if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html.replace(`cid:${ICON_CID}`, `data:image/png;base64,${ICON_PNG}`) }); }
     try { const c = await mailConfig(admin); await sendOne(c, p.email, announcementMail(p, a, c.from_email)); return json({ ok: true, to: p.email }); }
     catch (e) { return json(problem(e), 502); }
   }

@@ -4,6 +4,7 @@ struct RootView: View {
     @StateObject private var auth: AuthStore
     @StateObject private var language = LanguageStore()
     @StateObject private var worker = WorkerSessionStore()
+    @ObservedObject private var privateData = PrivateData.shared
     private let api: BackendAPI
     @AppStorage("activeVenueId") private var activeVenueId = ""
     @AppStorage("activeVenueName") private var activeVenueName = ""
@@ -77,6 +78,7 @@ struct RootView: View {
                 .environment(\.layoutDirection, language.layoutDirection).environment(\.locale, language.locale).preferredColorScheme(.dark)
         }
         .task(id: auth.session?.userId) { await loadAccount() }
+        .sheet(item: $privateData.newCode) { RecoveryCodeView(code: $0.text).environment(\.locale, language.locale) }
         .onChange(of: phase) { _, p in if p == .active { Task { await loadAccount() } } }
         .task { restore() }
         .onChange(of: worker.session) { _, newValue in
@@ -88,7 +90,7 @@ struct RootView: View {
         .confirmationDialog(tr("Someone is signed in on this iPhone"), isPresented: Binding(get: { emailLink != nil }, set: { if !$0 { emailLink = nil } }), titleVisibility: .visible, presenting: emailLink) { link in
             Button(tr("Sign out and open the link"), role: .destructive) { worker.signOut(); signOut(); accept(link) }
         } message: { _ in Text(tr("The link from the email belongs to another sign-in.")) }
-        .alert("STOCKVISION GO", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
+        .alert("Gastro Smart", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button(tr("OK"), role: .cancel) { openError = nil }
         } message: { Text(openError ?? "") }
     }
@@ -117,6 +119,7 @@ struct RootView: View {
             guard auth.session?.userId == userId else { return }
             fresh.cache(userId); account = fresh; accountError = nil
             if fresh.role == .superAdmin || fresh.status != "active" { pinTarget = nil; closeWorkspace() } else { restore() }
+            if fresh.role == .owner, fresh.status == "active", !fresh.mustChangePassword, !auth.mustChoosePassword { try? await PrivateData.shared.ready(api) } else { PrivateData.shared.password = nil }
         } catch { accountError = goMessage(error) }
     }
 

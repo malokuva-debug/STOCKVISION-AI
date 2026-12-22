@@ -19,13 +19,13 @@ const shapes = {
   cash: 'M3 7h18v10H3zM12 10a2 2 0 100 4 2 2 0 000-4z', brain: 'M12 5a3 3 0 00-6 1 4 4 0 00-1 7 3 3 0 003 5 3 3 0 004 1zM12 5a3 3 0 016 1 4 4 0 011 7 3 3 0 01-3 5 3 3 0 01-4 1z', person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-5 4-7 8-7s8 2 8 7', people: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2 20c0-4 3-6 7-6s7 2 7 6M16 5.5a3 3 0 010 6M18 14.5c2.5.8 4 2.5 4 5.5',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l9-9M17 6l3 3', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', check: 'M5 13l4 4L19 7', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', stop: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16v.5', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   megaphone: 'M4 10v4h3l9 5V5L7 10zM19 9c1.5 2 1.5 4 0 6', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2', cup: 'M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M8 3v2M12 3v2', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z',
-  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', x: 'M6 6l12 12M18 6L6 18', play: 'M7 4l13 8-13 8z', gift: 'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2-4 2 0 2 4 2 4zM12 7c5 0 5-4 2-4-2 0-2 4-2 4z', edit: 'M4 20l1-5L16 4l4 4L9 19z', box: 'M4 6h16v12H4zM8 18v3M16 18v3M8 10h.500M8 14h.500M12 10h5M12 14h5', swap: 'M4 8h14l-4-4M20 16H6l4 4', copy: 'M8 8h12v12H8zM4 16V4h12', shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', list: 'M4 6h16M4 12h16M4 18h16', power: 'M12 3v9M7 6a8 8 0 1010 0', wifi: 'M3 9c5-5 13-5 18 0M6 13c3-3 9-3 12 0M10 17c1-1 3-1 4 0',
+  chart: 'M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7M3 20h18', file: 'M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M9 14l3 3 3-3', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', x: 'M6 6l12 12M18 6L6 18', play: 'M7 4l13 8-13 8z', gift: 'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2-4 2 0 2 4 2 4zM12 7c5 0 5-4 2-4-2 0-2 4-2 4z', edit: 'M4 20l1-5L16 4l4 4L9 19z', box: 'M4 6h16v12H4zM8 18v3M16 18v3M8 10h.500M8 14h.500M12 10h5M12 14h5', swap: 'M4 8h14l-4-4M20 16H6l4 4', copy: 'M8 8h12v12H8zM4 16V4h12', shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', list: 'M4 6h16M4 12h16M4 18h16', power: 'M12 3v9M7 6a8 8 0 1010 0', wifi: 'M3 9c5-5 13-5 18 0M6 13c3-3 9-3 12 0M10 17c1-1 3-1 4 0',
 };
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
 }
-export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.svg', alt: '', width: 30, height: 30 }), h('b', null, 'STOCKVISION ', h('i', null, 'GO')));
+export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.png', alt: '', width: 30, height: 30 }), h('b', null, 'Gastro ', h('i', null, 'Smart')));
 
 // ----- languages -----
 export const LANGUAGES = [['sq', 'Shqip'], ['en', 'English']];
@@ -68,7 +68,7 @@ export function message(e) {
   const t = e.message;
   if (t.includes('camera limit of the subscription')) return tr('The subscription has no free camera. Add one there first.');
   if (t.includes('location limit reached')) return tr('You have reached the venue limit of your account.');
-  if (/Could not find the|schema cache|does not exist/.test(t)) return tr('The server needs the latest STOCKVISION GO database update.');
+  if (/Could not find the|schema cache|does not exist/.test(t)) return tr('The server needs the latest Gastro Smart database update.');
   if (e.status === 401) return tr('Your session has expired. Please sign in again.');
   if (e.status === 403) return tr("You don't have permission to do this.");
   if (e.status === 410) return tr('This recording has expired. Recordings are deleted after 48 hours.');
@@ -107,7 +107,7 @@ export const auth = {
     };
     return navigator.locks ? navigator.locks.request('sv-refresh', work) : (refreshing ??= work().finally(() => { refreshing = null; }));
   },
-  clear() { store.set('session', null); store.set('choosePassword', null); store.set('venue', null, sessionStorage); clearImages(); },
+  clear() { store.set('session', null); store.set('choosePassword', null); store.set('vault', null); store.set('venue', null, sessionStorage); clearImages(); },
   signOut() { const s = this.session; this.clear(); if (s) request('POST', '/auth/v1/logout?scope=local', { token: s.access, body: {} }).catch(() => {}); },
 };
 let refreshing = null;
@@ -208,7 +208,7 @@ export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split
 
 /** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
 export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
-  const main = h('main', null), nav = h('nav', { 'aria-label': 'STOCKVISION GO' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
+  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
   root.replaceChildren(h('div', { cls: 'shell ' + accent }, nav, main));
   let run = 0, last = '';
   const draw = async (quiet = false) => {

@@ -1,4 +1,5 @@
 // Activities: list, filters, details with recording and review. Used by owners and employees.
+import { isSealed, vault } from './vault.js';
 import { action, back, card, empty, errorBar, fmt, go, h, head, icon, message, note, pill, row, select, spinner, toast, tr } from './core.js';
 
 export const CLASSES = { confirmed_sale: ['green', 'check'], suspicious: ['orange', 'warn'], action_required: ['red', 'stop'] };
@@ -76,12 +77,13 @@ export function activityPage(api, can = () => true) {
     } else evidence.append(note(d.recording === 'expired' ? tr('This recording has expired. Recordings are deleted after 48 hours.') : tr('No recording was captured for this activity.')));
 
     const review = [], open = !sale && d.status !== 'resolved', resolve = can('activities.resolve'), write = can('activities.note');
-    const act = (what) => async () => { await api.rpc('review_activity', { p_activity_id: id, p_action: what, p_note: text.value.trim() || null }); again(); };
+    const act = (what) => async () => { await api.rpc('review_activity', { p_activity_id: id, p_action: what, p_note: text.value.trim() ? await vault.write(api, text.value.trim()) : null }); again(); };
     const text = h('textarea', { rows: 3, placeholder: tr('Add a note'), 'aria-label': tr('Add a note'), maxlength: 2000 }), needsText = (b) => { const f = () => { b.disabled = !text.value.trim(); }; text.addEventListener('input', f); f(); return b; };
     if (write || (open && resolve)) review.push(text);
     if (open && resolve) review.push(needsText(action(tr('Mark as resolved'), act('resolved'))), note(tr('Write a short note to resolve this activity.')));
     if (open && d.status === 'open' && can('activities.acknowledge')) review.push(action(tr('Acknowledge'), act('acknowledged'), { cls: 'quiet' }));
     if (write) review.push(needsText(action(tr('Save note'), act('note_added'), { cls: 'quiet' })));
+    const notes = await Promise.all((d.notes ?? []).map(async (n) => ({ at: n.at, sealed: isSealed(n.text), text: await vault.read(n.text) })));
     const step = { created: tr('Detected'), acknowledged: tr('Acknowledged'), resolved: tr('Resolved') };
     return [back('activities', tr('Activities')), h('div', { cls: 'columns' }, h('div', { cls: 'stack' },
       card(h('div', { cls: 'pills' }, pill(className(d.classification), color, true), !sale && pill(statusName(d.status))), h('h1', null, title(d)), h('p', null, detail(d)), d.classification === 'action_required' && h('p', { cls: 'red' }, tr('The same behaviour was detected more than three times on this camera within 24 hours.'))),
@@ -91,7 +93,7 @@ export function activityPage(api, can = () => true) {
       !sale && note(tr('This is an automatic observation, not proof of wrongdoing. A person needs to review it.')),
       d.related?.length > 0 && card(h('h2', null, tr('Previous occurrences')), d.related.map((r) => row({ title: fmt.dateTime(r.occurred_at), value: statusName(r.status), to: 'activity/' + r.id, dot: CLASSES[r.classification]?.[0] }))),
       card(h('h2', null, tr('Timeline')), d.timeline.map((s) => fact(step[s.action] ?? tr('Note added'), fmt.dateTime(s.at)))),
-      d.notes?.length > 0 && card(h('h2', null, tr('Internal notes')), d.notes.map((n) => h('div', { cls: 'quote' }, n.text, h('small', null, fmt.dateTime(n.at)))))))];
+      notes.length > 0 && card(h('h2', null, tr('Internal notes')), notes.map((n) => h('div', { cls: 'quote' }, n.text ?? h('span', { cls: 'sealed' }, icon('lock'), tr('Encrypted. Only the owner can read it.')), h('small', null, fmt.dateTime(n.at)))))))];
   };
 }
 

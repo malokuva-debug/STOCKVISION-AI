@@ -175,6 +175,13 @@ jobs:
         run: |
           pod install --repo-update
 
+      # App, web version and server have to read each other's encrypted texts.
+      - name: Check the encryption against the web version
+        if: steps.ipa.outputs.found == '0'
+        run: |
+          swiftc -O StockVision/Privacy/PrivateText.swift Checks/main.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check" Checks/vectors.json
+
       # Build unsigned iOS application.
       - name: Build app for device (unsigned)
         if: steps.ipa.outputs.found == '0'
@@ -217,6 +224,11 @@ jobs:
 
           plutil -p "$APP/Info.plist" | grep -E \
             "CFBundleIdentifier|NSCameraUsageDescription|CFBundleShortVersionString|CFBundleVersion" || true
+
+          if [ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$APP/Info.plist")" != "AppIcon" ] || ! ls "$APP"/AppIcon*.png; then
+            echo "::error::The app icon is missing."
+            exit 1
+          fi
 
       - name: Report Supabase / detector configuration
         if: steps.ipa.outputs.found == '0'

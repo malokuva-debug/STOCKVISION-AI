@@ -1,4 +1,4 @@
-# STOCKVISION GO: architecture, status and decisions
+# Gastro Smart: architecture, status and decisions
 
 This document is the Phase 1 (inspection) and Phase 2 (architecture) deliverable, plus an honest status table.
 Update the table whenever something changes. A feature is "tested" only when a test that really runs covers it.

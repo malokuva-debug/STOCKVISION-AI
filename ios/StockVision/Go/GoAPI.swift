@@ -54,7 +54,9 @@ extension BackendAPI {
     // MARK: Changes
 
     func review(id: String, action: String, note: String?) async throws {
-        _ = try await rpc("review_activity", ["p_activity_id": id, "p_action": action, "p_note": note])
+        var text = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let plain = text, !plain.isEmpty { text = try await sealed(String(plain.prefix(2000))) }
+        _ = try await rpc("review_activity", ["p_activity_id": id, "p_action": action, "p_note": text])
     }
 
     func addCamera(venueId: String, name: String, kind: String) async throws {
@@ -150,7 +152,7 @@ func goMessage(_ error: Error) -> String {
     if case BackendError.http(let code, let text) = error {
         if text.contains("camera limit of the subscription") { return tr("The subscription has no free camera. Add one there first.") }
         if text.contains("location limit reached") { return tr("You have reached the venue limit of your account.") }
-        if text.contains("Could not find the") || text.contains("schema cache") || text.contains("does not exist") { return tr("The server needs the latest STOCKVISION GO database update.") }
+        if text.contains("Could not find the") || text.contains("schema cache") || text.contains("does not exist") { return tr("The server needs the latest Gastro Smart database update.") }
         switch code {
         case 401: return tr("Your session has expired. Please sign in again.")
         case 403: return tr("You don't have permission to do this.")

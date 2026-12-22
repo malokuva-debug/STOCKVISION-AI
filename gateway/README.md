@@ -1,4 +1,4 @@
-# STOCKVISION GO camera box
+# Gastro Smart camera box
 
 A small computer at the venue (always on, same network as the DVR or cameras) that records first and talks to the internet second.
 It opens no port and needs no router settings.

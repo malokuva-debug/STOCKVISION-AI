@@ -3,7 +3,7 @@ import SwiftUI
 /// StockVision design tokens. One place to change the look of the whole app.
 /// Direction: premium, calm operations tool: navy surfaces, one blue accent, colour reserved for status.
 enum SV {
-    // STOCKVISION GO palette (approved mockup): deep navy surfaces, blue accent, silver text
+    // Gastro Smart palette (approved mockup): deep navy surfaces, blue accent, silver text
     static let bg = Color(red: 0x0B / 255, green: 0x12 / 255, blue: 0x1E / 255)
     static let surface = Color(red: 0x13 / 255, green: 0x1D / 255, blue: 0x2C / 255)
     static let raised = Color(red: 0x1B / 255, green: 0x28 / 255, blue: 0x3B / 255)
@@ -44,17 +44,7 @@ struct ViewfinderMark: Shape {
 struct SVLogo: View {
     var size: CGFloat = 72
     var body: some View {
-        ZStack {
-            ViewfinderMark()
-                .stroke(SV.accent, style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round, lineJoin: .round))
-            HStack(alignment: .bottom, spacing: size * 0.06) {
-                ForEach([0.34, 0.50, 0.26], id: \.self) { h in
-                    Capsule().fill(SV.accent.opacity(0.9)).frame(width: size * 0.09, height: size * h)
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        Image("Logo").resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 

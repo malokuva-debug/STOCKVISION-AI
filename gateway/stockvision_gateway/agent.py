@@ -1,4 +1,4 @@
-"""STOCKVISION GO camera box: records at the venue first, talks to the internet second.
+"""Gastro Smart camera box: records at the venue first, talks to the internet second.
 
 Recording and analysis never wait for the network. What they produce goes into a small database on disk that survives a power cut, and is sent
 when there is a connection: events first, then the video clips that belong to them. Sending twice is harmless, forgetting is not allowed:
@@ -364,7 +364,7 @@ class Box:
         self.clean()
         for name, step, pause in (("record", self.record_step, lambda _: 2), ("analyse", self.analyse_step, lambda more: 0 if more else 3), ("send", self.send_step, lambda _: 3 if self.offline_since is None else 10), ("clean", lambda: (self.clock.tick(), self.clean()), lambda _: 30)):
             self.alive[name] = time.monotonic(); threading.Thread(target=self.loop, args=(name, step, pause), daemon=True).start()
-        log("STOCKVISION GO camera box", VERSION, "- analyser", "installed" if self.config.get("analyzer_command") else "not installed")
+        log("Gastro Smart camera box", VERSION, "- analyser", "installed" if self.config.get("analyzer_command") else "not installed")
         notify("READY=1")
         while True:                                                  # systemd restarts the box when this stops, for example because recording hangs
             time.sleep(10)

@@ -1,4 +1,4 @@
-# XcodeGen spec for STOCKVISION AI (iOS).
+# XcodeGen spec for Gastro Smart (iOS).
 # Generate with:  cd ios && xcodegen generate
 # SQLCipher-enabled GRDB is added by CocoaPods (see .github/workflows/build-ios.yml),
 # so build the generated StockVision.xcworkspace, not the .xcodeproj.
@@ -34,7 +34,7 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleDisplayName: STOCKVISION GO
+        CFBundleDisplayName: Gastro Smart
         CFBundleName: StockVision
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -57,11 +57,12 @@ targets:
               - stockvision
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [ai.stockvision.app.refresh]
-        NSCameraUsageDescription: "STOCKVISION AI uses the camera only when you capture a shelf count or add a product reference photo on this device."
+        NSCameraUsageDescription: "Gastro Smart uses the camera only when you capture a shelf count or add a product reference photo on this device."
     settings:
       base:
         PRODUCT_NAME: StockVision
         PRODUCT_BUNDLE_IDENTIFIER: ai.stockvision.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "NO"
         COREML_CODEGEN_LANGUAGE: "None"
 
