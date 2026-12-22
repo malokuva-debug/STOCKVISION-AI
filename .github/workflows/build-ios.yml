@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build:
     name: Generate project, build, package IPA
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     defaults:
       run:
