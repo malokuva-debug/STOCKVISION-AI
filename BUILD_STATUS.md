@@ -457,7 +457,7 @@ More Super Admins: Supabase > Authentication > Add user, then `select private.ma
 
 ## Emails (migration 0019)
 
-- Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Port 465 or 2465 only, Supabase blocks 25 and 587 for functions.
+- Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Any port with SSL/TLS or STARTTLS; Supabase blocks 25 and 587 for functions.
 - Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in 11 languages in `mail-texts.ts`. The language is chosen per customer.
 - Announcements: Super Admin > Account > Announcements. Own text per language, no automatic translation. The app asks the server to send 5 at a time; nobody gets one twice.
 - Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.

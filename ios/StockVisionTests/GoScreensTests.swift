@@ -47,7 +47,7 @@ final class GoScreensTests: XCTestCase {
             case "gateway_outages": return (200, #"[{"id":"o1","kind":"network","started_at":"\#(iso(400))","ended_at":"\#(iso(320))"},{"id":"o2","kind":"power","started_at":"\#(iso(900))","ended_at":"\#(iso(870))"}]"#)
             case "admin_products": return (200, #"[{"id":"p1","name":"Espresso","price":1.2},{"id":"p2","name":"Cola","price":null}]"#)
             case "account-link": return (200, #"{"type":"invite","token_hash":"abc"}"#)
-            case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":465,"username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
+            case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":2525,"security":"starttls","username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
             case "admin_announcement_audience": return (200, #"{"sq":12,"en":3,"de":1}"#)
             case "admin_announcements": return (200, #"[{"id":"n1","title":"Monthly reports are here","created_at":"\#(iso(90))","sent":14,"waiting":0,"failed":[{"name":"New Bar","error":"recipient"}]},{"id":"n2","title":"Maintenance on Sunday","created_at":"\#(iso(4000))","sent":9,"waiting":6,"failed":[]}]"#)
             case "platform-admin": return (200, #"{"to":"team@example.com","left":0,"html":"<p>x</p>","reason":"not_set_up","id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
@@ -186,7 +186,7 @@ final class GoScreensTests: XCTestCase {
         d.texts["sq"] = AnnouncementText(); XCTAssertNil(d.problem); XCTAssertEqual((d.json["texts"] as? [String: Any])?.keys.sorted(), ["en"])
         d.texts["en"]?.button = "Open"; XCTAssertNotNil(d.problem); d.url = "http://x.com"; XCTAssertNotNil(d.problem); d.url = "https://x.com"; XCTAssertNil(d.problem)
         try await api.adminCreateAnnouncement(d); var left = -1; try await api.adminSendAnnouncement(d.id) { left = $0 }; XCTAssertEqual(left, 0)
-        let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.fromName, "Gastro Smart")
+        let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.port, 2525); XCTAssertEqual(mail.fromName, "Gastro Smart")
         XCTAssertEqual(Set(CustomerLanguage.all), Set(Translations.table.keys).union(["en"]), "every language of the app has email templates")
     }
 

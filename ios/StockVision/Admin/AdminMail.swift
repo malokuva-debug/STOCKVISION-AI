@@ -3,7 +3,7 @@ import WebKit
 
 // Emails to customers: the mail server they are sent through, and announcements. In English on purpose, like all Super Admin screens.
 
-struct MailServer: Decodable, Equatable { var host: String, port: Int, username: String, fromEmail: String, fromName: String; let hasPassword: Bool }
+struct MailServer: Decodable, Equatable { var host: String, port: Int, username: String, fromEmail: String, fromName: String; let hasPassword: Bool; var security: String? }
 struct AnnouncementText: Codable, Equatable {
     var title = "", intro = "", body = "", highlight = "", button = ""
     var isEmpty: Bool { [title, intro, body, highlight, button].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -50,8 +50,8 @@ struct CustomerLanguagePicker: View {
 func mailProblem(_ reason: String) -> String {
     switch reason {
     case "not_set_up": return "No email sender is set up yet. Open Account → Email sender."
-    case "login": return "The mail server refused the user name or password. Gmail needs an app password."
-    case "connection": return "The mail server cannot be reached. Check its name; the port has to be 465."
+    case "login": return "The mail server refused the user name or password. Some providers need an app password."
+    case "connection": return "The mail server cannot be reached. Check the server name, port and encryption. Ports 25 and 587 are blocked."
     case "recipient": return "The mail server refused this address."
     case "interrupted": return "Interrupted, it may have arrived."
     default: return "The mail server refused the email. Check that the sender address belongs to the account."
@@ -65,7 +65,7 @@ extension BackendAPI {
     func adminEmailPasswordLink(_ owner: String) async throws { _ = try await mailAction(["action": "email_password_link", "ownerId": owner]) }
     func adminMail() async throws -> MailServer { try Self.goDecoder.decode(MailServer.self, from: await rpc("admin_mail")) }
     func adminSaveMail(_ m: MailServer, password: String) async throws {
-        let p: [String: Any] = ["host": m.host.trimmingCharacters(in: .whitespaces), "port": m.port, "username": m.username.trimmingCharacters(in: .whitespaces), "from_email": m.fromEmail.trimmingCharacters(in: .whitespaces), "from_name": m.fromName, "password": password]
+        let p: [String: Any] = ["host": m.host.trimmingCharacters(in: .whitespaces), "port": m.port, "security": m.security ?? "tls", "username": m.username.trimmingCharacters(in: .whitespaces), "from_email": m.fromEmail.trimmingCharacters(in: .whitespaces), "from_name": m.fromName, "password": password]
         _ = try await rpc("admin_save_mail", ["p": p])
     }
     /// Sends the invitation design to the Super Admin's own address and returns that address.
@@ -96,25 +96,29 @@ struct AdminMailView: View {
     @State private var server: MailServer?
     @State private var saved: MailServer?
     @State private var password = ""
+    @State private var port = ""
     @State private var message: String?
     @State private var good = false
     @State private var busy = false
 
     private var needsPassword: Bool { guard let s = server, let o = saved else { return true }; return !o.hasPassword || s.host != o.host || s.username != o.username }
-    private var complete: Bool { guard let s = server else { return false }; return s.host.contains(".") && !s.username.isEmpty && s.fromEmail.contains("@") && !s.fromName.isEmpty && (!needsPassword || !password.isEmpty) }
+    private var complete: Bool { guard let s = server else { return false }; return (1...65535).contains(Int(port) ?? 0) && s.host.contains(".") && !s.username.isEmpty && s.fromEmail.contains("@") && !s.fromName.isEmpty && (!needsPassword || !password.isEmpty) }
 
     var body: some View {
         SVForm {
             if server != nil {
                 Section {
-                    Button("Fill in for Gmail") { server?.host = "smtp.gmail.com"; server?.port = 465 }
                     line("Server", \.host, "smtp.example.com").keyboardType(.URL)
-                    Picker("Port", selection: field(\.port)) { Text("465").tag(465); Text("2465").tag(2465) }
-                } header: { Text("Mail server") } footer: { Text("The server has to offer an encrypted connection (SSL/TLS) on port 465. Port 587 is blocked where our server runs.") }
+                    LabeledContent("Port") { TextField("465", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    Picker("Encryption", selection: Binding(get: { server?.security ?? "tls" }, set: { server?.security = $0 })) { Text("SSL/TLS").tag("tls"); Text("STARTTLS").tag("starttls") }
+                } header: { Text("Mail server") } footer: {
+                    if port == "25" || port == "587" { Text("Supabase, where our server runs, blocks ports 25 and 587. Ask your provider for another one, usually 465 or 2525.").foregroundStyle(SV.warn) }
+                    else { Text("Usually 465 with SSL/TLS, or 2525 with STARTTLS. Your email provider lists it under SMTP.") }
+                }
                 Section {
                     line("User name", \.username, "name@example.com").keyboardType(.emailAddress)
                     SecureField(needsPassword ? "Password" : "Password (unchanged)", text: $password).textContentType(.oneTimeCode)      // not offered to the keychain
-                } header: { Text("Sign-in") } footer: { Text("For Gmail: turn on 2-step verification and create an app password in your Google account. The password is stored encrypted and never shown again.") }
+                } header: { Text("Sign-in") } footer: { Text("Some providers need an app password instead of the normal one. The password is stored encrypted and never shown again.") }
                 Section {
                     line("Name", \.fromName, "Gastro Smart", plain: true)
                     line("Address", \.fromEmail, "name@example.com").keyboardType(.emailAddress)
@@ -125,19 +129,22 @@ struct AdminMailView: View {
         }
         .navigationTitle("Email sender").navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .onChange(of: port) { old, p in if !old.isEmpty, let n = Int(p), n != server?.port { server?.security = n == 465 || n == 2465 ? "tls" : "starttls" } }     // the usual one, can be changed
     }
     private func field<V>(_ path: WritableKeyPath<MailServer, V>) -> Binding<V> where V: Equatable { Binding(get: { (server ?? empty)[keyPath: path] }, set: { server?[keyPath: path] = $0 }) }
     private var empty: MailServer { MailServer(host: "", port: 465, username: "", fromEmail: "", fromName: "", hasPassword: false) }
     private func line(_ title: String, _ path: WritableKeyPath<MailServer, String>, _ example: String, plain: Bool = false) -> some View {
         LabeledContent(title) { TextField(example, text: field(path)).multilineTextAlignment(.trailing).textInputAutocapitalization(plain ? .words : .never).autocorrectionDisabled() }
     }
-    private func load() async { do { let m = try await api.adminMail(); server = m; saved = m; message = nil } catch { if !Task.isCancelled { good = false; message = goMessage(error) } } }
+    private func load() async { do { let m = try await api.adminMail(); server = m; saved = m; port = String(m.port); message = nil } catch { if !Task.isCancelled { good = false; message = goMessage(error) } } }
     private func save() {
+        guard let number = Int(port) else { return }
+        server?.port = number
         guard let s = server else { return }
         Task {
             busy = true; message = nil; defer { busy = false }
             do { try await api.adminSaveMail(s, password: password); password = ""; let m = try await api.adminMail(); server = m; saved = m }
-            catch BackendError.http(400, _) { good = false; message = "Not saved. Check the server name and the sender address."; return } catch { good = false; message = goMessage(error); return }
+            catch BackendError.http(400, let why) { good = false; message = "Not saved: \(why)."; return } catch { good = false; message = goMessage(error); return }
             do { let to = try await api.adminTestMail(); good = true; message = "Saved. A test is on its way to \(to). Look in the spam folder too." } catch { good = false; message = "Saved, but the test failed. " + mailProblem(error) }
         }
     }

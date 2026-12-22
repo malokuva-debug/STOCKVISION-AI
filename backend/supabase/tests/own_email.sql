@@ -22,11 +22,13 @@ select public.t_no(q, '42501') from unnest(array['select public.admin_mail()', '
 select public.t_as('staff');
 select public.t_no(q, '42501') from unnest(array['select public.mail_config()', 'select * from public.mail_links']) q;
 -- mail server
-select public.t_no(public.t_mail(p), '22023') from unnest(array['{"host":"127.0.0.1"}','{"host":"localhost"}','{"host":"db.internal"}','{"host":"a b.com"}','{"port":587}','{"port":25}','{"from_email":"x"}','{"from_name":"a\nb"}','{"username":""}','{"password":""}']::jsonb[]) p;
+select public.t_no(public.t_mail(p), '22023') from unnest(array['{"host":"127.0.0.1"}','{"host":"localhost"}','{"host":"db.internal"}','{"host":"a b.com"}','{"port":0}','{"port":70000}','{"port":"x"}','{"security":"none"}','{"from_email":"x"}','{"from_name":"a\nb"}','{"username":""}','{"password":""}']::jsonb[]) p;
 select public.admin_save_mail('{"host":"SMTP.gmail.com","port":465,"username":"me@gmail.com","from_email":"me@gmail.com","from_name":"Gastro Smart","password":"pw-1"}');
 select public.t_ok((public.admin_mail() ->> 'has_password')::boolean and public.admin_mail() ->> 'host' = 'smtp.gmail.com' and public.admin_mail()::text not like '%pw-1%', 'the password never comes back');
 select public.t_no(public.t_mail('{"host":"smtp.evil.com","password":""}'), '22023');      -- the stored password is not sent to another server
 select public.admin_save_mail('{"host":"smtp.gmail.com","port":465,"username":"me@gmail.com","from_email":"me@gmail.com","from_name":"Gastro","password":""}');
+select public.admin_save_mail('{"host":"smtp.gmail.com","port":2525,"username":"me@gmail.com","from_email":"me@gmail.com","from_name":"Gastro","password":""}');
+select public.t_ok(public.admin_mail() ->> 'security' = 'starttls' and (public.admin_mail() ->> 'port')::int = 2525, 'any port');
 -- language and audience
 select public.t_no($$select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'xx', true)$$, '22023');
 select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'sq', true), public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000004', 'de', false);

@@ -65,3 +65,10 @@ Deno.test({ name: 'sends over TLS, several with one connection, and names what w
   await server(false, async (port) => { const box = mailer(config(port)); ok(await reason(box.check()) === 'login', 'wrong password'); box.close(); });
   const box = mailer(config(1)); ok(await reason(box.check()) === 'connection', 'nothing there'); box.close();
 } });
+
+// a real mail server program (aiosmtpd), started by the workflow
+Deno.test({ name: 'STARTTLS on another port', ignore: !Deno.env.get('STARTTLS_PORT'), sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  const c = { ...config(Number(Deno.env.get('STARTTLS_PORT'))), security: 'starttls' as const };
+  const box = mailer(c); await box.check(); await box.send('a@example.com', inviteMail(person('de'), link)); box.close();
+  const wrong = mailer({ ...c, password: 'x' }); ok(await reason(wrong.check()) === 'login', 'wrong password'); wrong.close();
+} });
