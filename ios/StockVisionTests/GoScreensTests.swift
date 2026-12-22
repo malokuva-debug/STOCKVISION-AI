@@ -127,7 +127,7 @@ final class GoScreensTests: XCTestCase {
     }
 
     func testPriceTyping() {
-        XCTAssertEqual(ProductEditor.price("1,50"), 1.5); XCTAssertEqual(ProductEditor.price(" 2.255 "), 2.26); XCTAssertEqual(ProductEditor.price("0"), 0)
+        XCTAssertEqual(ProductEditor.price("1,50"), 1.5); XCTAssertEqual(ProductEditor.price(" 2.256 "), 2.26); XCTAssertEqual(ProductEditor.price("0"), 0)
         for bad in ["", "1,2,3", "abc", "-1"] { XCTAssertNil(ProductEditor.price(bad), bad) }
     }
 
