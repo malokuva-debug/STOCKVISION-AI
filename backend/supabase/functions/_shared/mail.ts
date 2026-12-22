@@ -6,22 +6,29 @@ import { sha256 } from './join.ts';
 import { INVITE_MINUTES, inviteMail, type Mail, type Person, RESET_MINUTES, resetMail } from './mail-templates.ts';
 
 export interface MailConfig { host: string; port: number; security?: 'tls' | 'starttls'; username: string; password: string; from_email: string; from_name: string }
-/** not_set_up | login | connection | recipient | refused : what the app explains to the Super Admin. */
-export class MailError extends Error { constructor(public reason: string, detail = '', cause?: unknown) { super(`${reason} ${detail}`.trim(), { cause }); } }
+/** not_set_up | login | connection | sender | recipient | refused : what the app explains to the Super Admin. */
+export class MailError extends Error { constructor(public reason: string, detail = '', cause?: unknown, public said = '') { super(`${reason} ${detail}`.trim(), { cause }); } }
 
 export function reasonOf(e: unknown): MailError {
   if (e instanceof MailError) return e;
-  const x = e as { code?: string; responseCode?: number; message?: string };
-  const reason = x.code === 'EAUTH' ? 'login' : ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNREFUSED', 'ENOTFOUND', 'ETLS'].includes(x.code ?? '') ? 'connection' : x.code === 'EENVELOPE' ? 'recipient' : 'refused';
-  return new MailError(reason, `${x.code ?? ''} ${x.responseCode ?? ''}`, e);       // log only the message of this one: servers may repeat the user name in theirs
+  const x = e as { code?: string; responseCode?: number; command?: string; response?: string };
+  const reason = x.code === 'EAUTH' ? 'login' : ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNREFUSED', 'ENOTFOUND', 'ETLS'].includes(x.code ?? '') ? 'connection' : x.code === 'EENVELOPE' ? (x.command === 'MAIL FROM' ? 'sender' : 'recipient') : 'refused';
+  return new MailError(reason, `${x.code ?? ''} ${x.responseCode ?? ''}`, e, (x.response ?? '').replace(/\s+/g, ' ').slice(0, 300));       // log only the message of this one: servers may repeat the user name in theirs
 }
+
+/** Some ports have only one way to encrypt, whatever was chosen in the app. */
+export const startsEncrypted = (c: Pick<MailConfig, 'port' | 'security'>) => [465, 2465].includes(c.port) ? true : [25, 587, 2525, 2587].includes(c.port) ? false : c.security !== 'starttls';
+const within = async <T>(work: Promise<T>): Promise<T> => {        // a blocked port may never answer; the app waits 30 seconds
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new MailError('connection', 'timeout')), 20_000); })]); } catch (e) { throw reasonOf(e); } finally { clearTimeout(timer); }
+};
 
 /** One connection for all messages of a request. Always call close(). */
 export function mailer(c: MailConfig) {
-  const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.security !== 'starttls', requireTLS: true, auth: { user: c.username, pass: c.password }, pool: true, maxConnections: 1, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000, disableFileAccess: true, disableUrlAccess: true });
+  const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: startsEncrypted(c), requireTLS: true, auth: { user: c.username, pass: c.password }, pool: true, maxConnections: 1, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000, disableFileAccess: true, disableUrlAccess: true });
   return {
-    check: async () => { try { await transport.verify(); } catch (e) { throw reasonOf(e); } },
-    send: async (to: string, m: Mail) => { try { await transport.sendMail({ from: { name: c.from_name, address: c.from_email }, to: { name: '', address: to }, subject: m.subject, html: m.html, text: m.text }); } catch (e) { throw reasonOf(e); } },
+    check: async () => { await within(transport.verify()); },
+    send: async (to: string, m: Mail) => { await within(transport.sendMail({ from: { name: c.from_name, address: c.from_email }, to: { name: '', address: to }, subject: m.subject, html: m.html, text: m.text })); },
     close: () => transport.close(),
   };
 }
