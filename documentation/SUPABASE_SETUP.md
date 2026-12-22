@@ -1,6 +1,6 @@
 # Supabase setup (Google sign-in, venues, live sync)
 
-1. **Database** – Supabase → SQL Editor → New query → paste `supabase/schema.sql` → Run.
+1. **Database and functions** – GitHub → Actions → *Deploy to Supabase* → Run workflow (see `backend/README.md`).
 2. **Google provider** – Authentication → Sign In / Providers → Google → enable, paste the Client ID and Client Secret from a Google Cloud *Web application* OAuth client whose authorized redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`.
 3. **Redirect URL** – Authentication → URL Configuration → Redirect URLs → add `stockvision://login-callback`.
 4. **Email sign-in** – Authentication → Sign In / Providers → Email enabled (turn "Confirm email" off for quick testing).

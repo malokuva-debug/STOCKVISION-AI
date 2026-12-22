@@ -1,7 +1,7 @@
 // Employee PIN login. Verifies a PIN server-side (hashed, rate limited, locked out after repeated failures),
 // then mints a short-lived JWT that Postgres row level security understands.
 //
-// Required secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET (HS256 legacy JWT secret),
+// Required secrets: EMPLOYEE_JWT_SECRET (the legacy HS256 JWT secret of the project),
 //                   PIN_PEPPER (random 32+ byte string, never leaves the server).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { SignJWT } from 'https://esm.sh/jose@5.9.6';

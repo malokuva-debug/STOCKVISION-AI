@@ -417,3 +417,18 @@ Verification: Kotlin pure-domain compilation passed; Swift syntax parsing passed
 - Images continue to be normalized, stored in the app's private Documents/ReferenceImages directory, and SHA-256 verified by the existing integrity check.
 - Validation: Swift frontend parse and ZIP integrity checked. Full iOS SDK/Xcode build and physical-device camera permission/capture behavior are not verified in this environment.
 - Limitation: this is structured local data collection, not model training. Captures do not become a trained detector until exported, labeled/quality-checked, trained, evaluated and packaged as a compatible Core ML model.
+
+
+## Owner app (2026-12-22, branch `go-owner-app`)
+
+| Part | State |
+|---|---|
+| Five tabs for owners: dashboard, activities, camera, venues, settings | Built, real server data only; opened in the iOS simulator by CI |
+| Roles, activity rules, escalation, schedule, 48 h limits | Tested on PostgreSQL (`backend/supabase/tests`) |
+| Deploy to Supabase | Database complete on the live project (base + 0002-0014, applied by hand on 2026-12-22 and recorded in `deploy.applied`, so the deploy button continues from there). Functions live: join-code-create, join-code-revoke, join-code-redeem, recording-url, camera-activity-ingest, retention-sweeper. Still needs the deploy button: function secrets, employee-pin-login, camera gateway functions, 48-hour cleanup schedule |
+| Live camera picture in the app | **Not built.** The gateway records; there is no stream relay |
+| Automatic sales from venue cameras | Rules ready and tested; **no camera pipeline sends fill state yet**, and there is no trained product model |
+| Push notifications when the app is closed | **Not built** (needs an Apple push key). In-app notifications work |
+| Super Admin screens | **Not built.** The database side (`platform_overview`, no sales) is ready and tested |
+| Worker screens | From the earlier phase, English only |
+| Physical iPhone, DVR/NVR | Not tested |
