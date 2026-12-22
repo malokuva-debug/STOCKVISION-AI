@@ -50,15 +50,11 @@ struct SVLogo: View {
     }
 }
 
-/// Name and maker, as on the style sheet.
+/// The name in its two colours.
 struct SVWordmark: View {
     var size: CGFloat = 17
-    var centered = false
     var body: some View {
-        VStack(alignment: centered ? .center : .trailing, spacing: size * 0.02) {
-            (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(.system(size: size, weight: .bold))
-            (Text("by ").font(.system(size: size * 0.55)) + Text("qpotoku").font(.system(size: size * 0.55, weight: .bold))).foregroundColor(.white)
-        }.lineLimit(1).fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("Gastro Smart")
+        (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(.system(size: size, weight: .bold)).lineLimit(1).fixedSize().accessibilityLabel("Gastro Smart")
     }
 }
 

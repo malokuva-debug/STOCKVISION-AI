@@ -61,7 +61,6 @@ function page(language: string, o: { title: string; preview: string; body: strin
 <table cellpadding="0" cellspacing="0"><tr>
 <td valign="middle" style="padding-${end}:14px;"><img src="cid:${ICON_CID}" alt="" width="60" height="60" class="floating-icon" style="display:block;width:60px;height:60px;border:0;"></td>
 <td valign="middle"><div dir="ltr" style="font-size:27px;font-weight:800;letter-spacing:-1px;color:#ffffff;text-align:${start};">Gastro <span style="color:#f5b82e;">Smart</span></div>
-<div dir="ltr" style="font-size:11px;color:#ffffff;margin-top:2px;">by <strong>qpotoku</strong></div>
 <div style="font-size:9px;letter-spacing:3px;color:#d9c08a;margin-top:5px;">${esc(t.tagline)}</div></td>
 </tr></table>
 </td></tr>

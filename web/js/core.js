@@ -26,7 +26,7 @@ export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
 }
-export const logo = (large) => h('span', { cls: 'logo' + (large ? ' large' : '') }, h('img', { src: 'logo.png', alt: '', width: 34, height: 34 }), h('b', null, h('span', null, 'Gastro ', h('i', null, 'Smart')), h('small', null, 'by qpotoku')));
+export const logo = (large) => h('span', { cls: 'logo' + (large ? ' large' : '') }, h('img', { src: 'logo.png', alt: '', width: 34, height: 34 }), h('b', null, 'Gastro ', h('i', null, 'Smart')));
 
 // ----- languages -----
 export const LANGUAGES = [['sq', 'Shqip'], ['en', 'English']];

@@ -21,7 +21,7 @@ struct LoginView: View {
                 }
                 VStack(spacing: 14) {
                     SVLogo(size: 118)
-                    SVWordmark(size: 36, centered: true)
+                    SVWordmark(size: 36)
                     Text(tr("Your venues, cameras and sales in one place.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
                 }.padding(.top, 8)
                 if SupabaseConfig.isConfigured {
