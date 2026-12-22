@@ -32,14 +32,19 @@ for f in "$root"/backend/supabase/migrations/*.sql; do
 done
 
 cd "$root/backend"
-have=$(supabase secrets list --project-ref "$PROJECT_REF" -o json | jq -r '.[].name')
+# CLI 3 changes a hosted project only when the command itself says yes; nobody can answer a question in a workflow.
+# Starting this workflow by hand is that decision.
+export SUPABASE_YES=1
+remote="--remote=$PROJECT_REF"
+# stops here when the answer is not a list: guessing could replace the PIN key below
+have=$(supabase secrets list "$remote" -o json | jq -r 'if type == "array" then .[].name else error("unexpected secrets list") end')
 # generated once and never replaced: a new PIN_PEPPER would invalidate every worker PIN
-grep -qx PIN_PEPPER <<< "$have" || supabase secrets set --project-ref "$PROJECT_REF" PIN_PEPPER="$(openssl rand -hex 32)" > /dev/null
-if [[ -n ${EMPLOYEE_JWT_SECRET:-} ]]; then supabase secrets set --project-ref "$PROJECT_REF" EMPLOYEE_JWT_SECRET="$EMPLOYEE_JWT_SECRET" > /dev/null
+grep -qx PIN_PEPPER <<< "$have" || supabase secrets set "$remote" PIN_PEPPER="$(openssl rand -hex 32)" > /dev/null
+if [[ -n ${EMPLOYEE_JWT_SECRET:-} ]]; then supabase secrets set "$remote" EMPLOYEE_JWT_SECRET="$EMPLOYEE_JWT_SECRET" > /dev/null
 elif ! grep -qx EMPLOYEE_JWT_SECRET <<< "$have"; then echo "::warning::EMPLOYEE_JWT_SECRET is not set: worker PIN sign-in stays off, everything else works."; fi
 sweeper=$(openssl rand -hex 32); echo "::add-mask::$sweeper"
-supabase secrets set --project-ref "$PROJECT_REF" SWEEPER_KEY="$sweeper" > /dev/null
-supabase functions deploy --project-ref "$PROJECT_REF" --use-api
+supabase secrets set "$remote" SWEEPER_KEY="$sweeper" > /dev/null
+supabase functions deploy "$remote" --use-api
 
 # every 5 minutes: delete expired recordings and activities
 q "create extension if not exists pg_cron; create extension if not exists pg_net;
