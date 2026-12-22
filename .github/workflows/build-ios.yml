@@ -35,8 +35,14 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           pod --version || true
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+    - name: Install XcodeGen
+    run: |
+    set -e
+    git clone --depth 1 --branch 2.49.1 https://github.com/yonaskolb/XcodeGen.git /tmp/XcodeGen
+    cd /tmp/XcodeGen
+    swift build -c release --jobs 4
+    sudo cp .build/release/xcodegen /usr/local/bin/xcodegen
+    xcodegen --version
 
       # Optional: bundle a generic on-device object detector (COCO YOLO -> Core ML, with NMS).
       # If this step fails the app still builds and falls back to Apple Vision rectangle proposals.
