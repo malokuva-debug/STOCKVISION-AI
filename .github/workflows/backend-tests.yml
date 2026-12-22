@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
-        with: { version: latest }
+        with: { version: 3.0.0 }        # pinned like the deploy: "latest" needs a lookup that GitHub limits
       - run: supabase start --workdir backend -x realtime,studio,imgproxy,edge-runtime,logflare,vector,mailpit
       # `supabase start` applies every migration; behaviour is covered by the rules job
       - run: supabase db lint --workdir backend --level error
