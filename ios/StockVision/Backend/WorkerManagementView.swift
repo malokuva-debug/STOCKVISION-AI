@@ -128,18 +128,17 @@ struct WorkerManagementView: View {
                 }
             }
         }
-        .svScreen()
         .navigationTitle(tr("Workers and join codes")).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .sheet(item: $editing) { worker in
             NavigationStack {
                 SVForm { Section { PermissionToggles(selection: $editPermissions) } footer: { Text(tr("The worker signs in again after a change.")) } }
-                    .svScreen().navigationTitle(worker.name ?? tr("Encrypted")).navigationBarTitleDisplayMode(.inline)
+                    .navigationTitle(worker.name ?? tr("Encrypted")).navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { editing = nil } }
                         ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { Task { await savePermissions(worker) } } }
                     }
-            }.preferredColorScheme(.dark)
+            }.modalRoot()
         }
         .alert(tr("Change name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { worker in
             TextField(tr("Name"), text: $newName)

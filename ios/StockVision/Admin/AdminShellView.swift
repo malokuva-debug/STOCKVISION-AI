@@ -22,17 +22,9 @@ struct AdminShellView: View {
             case .account: AdminAccountView(api: api, email: email, onSignOut: onSignOut)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 0) { item(.tenants, tr("Tenants"), "building.2.fill"); item(.billing, tr("Billing"), "banknote.fill"); item(.system, tr("System"), "waveform.path.ecg"); item(.ai, tr("AI"), "brain"); item(.account, tr("Account"), "person.badge.shield.checkmark.fill") }
-                .padding(.top, 9).padding(.bottom, 4).background(SV.surface.ignoresSafeArea(edges: .bottom)).overlay(alignment: .top) { Rectangle().fill(Color.purple.opacity(0.7)).frame(height: 2).allowsHitTesting(false) }
-        }
-        .preferredColorScheme(.dark)
-    }
-    private func item(_ t: Tab, _ title: String, _ icon: String) -> some View {
-        Button { if tab == t, t == .tenants { path = [] }; tab = t } label: {
-            VStack(spacing: 5) { Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(height: 21); Text(title).font(.system(size: 10, weight: .medium)) }
-                .foregroundStyle(tab == t ? Color.white : SV.textSecondary).frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
+        .glassTabBar([GlassTab(id: .tenants, title: tr("Tenants"), icon: "building.2.fill"), GlassTab(id: .billing, title: tr("Billing"), icon: "banknote.fill"), GlassTab(id: .system, title: tr("System"), icon: "waveform.path.ecg"),
+                      GlassTab(id: .ai, title: tr("AI"), icon: "brain"), GlassTab(id: .account, title: tr("Account"), icon: "person.badge.shield.checkmark.fill")], selection: $tab, onReselect: { if $0 == .tenants { path = [] } })
+        .modalRoot()
     }
 }
 
@@ -60,7 +52,7 @@ struct OneTimeSecretView: View {
             }
             Spacer()
             Button(tr("Done")) { dismiss() }.buttonStyle(SVPrimaryButtonStyle())
-        }.padding(22).svBackdrop().interactiveDismissDisabled().preferredColorScheme(.dark)
+        }.padding(22).svBackdrop().interactiveDismissDisabled().modalRoot()
     }
 }
 
@@ -361,7 +353,7 @@ struct AdminCameraSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { run { try await api.adminSaveCamera(id: camera?.id, venue: venue.id, name: name, kind: kind, gateway: gateway.isEmpty ? nil : gateway, url: url.isEmpty ? nil : url) } }.disabled(busy || !urlOK || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
-        .preferredColorScheme(.dark)
+        .modalRoot()
         .onAppear { name = camera?.name ?? ""; kind = camera?.kind ?? "rtsp"; gateway = camera?.gatewayId ?? venue.gateways.first?.id ?? "" }
     }
     private func run(_ work: @escaping () async throws -> Void) { Task { busy = true; do { try await work(); onChange(); dismiss() } catch { self.error = goMessage(error) }; busy = false } }

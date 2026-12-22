@@ -75,7 +75,7 @@ struct RootView: View {
             VenuePinView(api: api, venue: target,
                          onDone: { pinTarget = nil; closeWorkspace(); open(venueId: target.id, name: target.name) },
                          onCancel: { pinTarget = nil }, onForgot: signOut)
-                .environment(\.layoutDirection, language.layoutDirection).environment(\.locale, language.locale).preferredColorScheme(.dark)
+                .environment(\.layoutDirection, language.layoutDirection).environment(\.locale, language.locale).modalRoot()
         }
         .task(id: auth.session?.userId) { await loadAccount() }
         .sheet(item: $privateData.newCode) { RecoveryCodeView(code: $0.text).environment(\.locale, language.locale) }

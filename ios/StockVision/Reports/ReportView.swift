@@ -103,7 +103,7 @@ struct ReportView: View {
         }
         .safeAreaInset(edge: .bottom) {
             Button { export() } label: { HStack(spacing: 9) { if making { ProgressView().tint(.white) } else { Image(systemName: "arrow.down.doc.fill") }; Text(tr("Export PDF")) } }
-                .buttonStyle(SVPrimaryButtonStyle()).disabled(making || !period.isValid || (sales == nil && income == nil)).padding(.horizontal, 16).padding(.vertical, 10).background(.ultraThinMaterial)
+                .buttonStyle(SVPrimaryButtonStyle()).disabled(making || !period.isValid || (sales == nil && income == nil)).padding(.horizontal, 16).padding(.vertical, 6).shadow(color: .black.opacity(0.4), radius: 14, y: 6)
         }
         .svBackdrop().navigationTitle(isAdmin ? tr("Revenue") : tr("Sales report")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar).toolbar(.visible, for: .navigationBar)
         .refreshable { await load() }

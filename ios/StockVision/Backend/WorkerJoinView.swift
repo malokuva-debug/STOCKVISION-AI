@@ -55,7 +55,7 @@ struct WorkerJoinView: View {
             .navigationTitle(tr("Join a team")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
-        .preferredColorScheme(.dark)
+        .modalRoot()
     }
 
     private func join() async {

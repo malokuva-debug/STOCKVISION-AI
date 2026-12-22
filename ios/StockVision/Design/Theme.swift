@@ -64,9 +64,9 @@ private struct SVCardModifier: ViewModifier {
 extension View {
     func svCard(padding: CGFloat = 16) -> some View { modifier(SVCardModifier(padding: padding)) }
     /// Full-screen dark backdrop for plain views.
-    func svBackdrop() -> some View { background(SV.bg.ignoresSafeArea()) }
+    func svBackdrop() -> some View { modifier(TabBarRoom()).background(SV.bg.ignoresSafeArea()) }
     /// For List / Form screens.
-    func svScreen() -> some View { scrollContentBackground(.hidden).background(SV.bg.ignoresSafeArea()) }
+    func svScreen() -> some View { scrollContentBackground(.hidden).modifier(TabBarRoom()).background(SV.bg.ignoresSafeArea()) }
 }
 
 // MARK: - Buttons

@@ -1,5 +1,6 @@
 // Shared by all screens: drawing, languages, sign-in, server calls, dialogs.
 import { KEY, URL_BASE } from './config.js';
+import { glassBar } from './glass.js';
 import table from './i18n-data.js';
 
 // ----- drawing: text is always text. There is no innerHTML anywhere, so nothing typed by a customer can become code. -----
@@ -187,7 +188,7 @@ export const back = (to, title) => h('a', { cls: 'back', href: '#/' + to }, icon
 let toastTimer;
 export function toast(text, { color = '', title, run } = {}) {
   document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
-  const t = h('button', { cls: 'toast ' + color, role: 'status', onclick: () => { t.remove(); run?.(); } }, h('span', null, title && h('b', null, title), text), icon('x'));
+  const t = h('button', { cls: 'toast ' + color, role: 'status', onclick: () => { t.remove(); run?.(); } }, h('i', null, icon(color === 'green' ? 'check' : color === 'red' ? 'stop' : 'warn')), h('span', null, title && h('b', null, title), text), icon('x'));
   document.body.append(t); toastTimer = setTimeout(() => t.remove(), 10000);
 }
 export function dialog(title, ...content) {
@@ -208,13 +209,14 @@ export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split
 
 /** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
 export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
-  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
+  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), h('div', { cls: 'tabs' }, tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id, draggable: 'false' }, icon(ic), h('span', null, name)))));
+  const glass = glassBar(nav, tabs.map(([id, name, ic]) => [id, () => [icon(ic), h('span', null, name)]]), go);
   root.replaceChildren(h('div', { cls: 'shell ' + accent }, nav, main));
   let run = 0, last = '';
   const draw = async (quiet = false) => {
     let [name, ...args] = here(); if (!Object.hasOwn(pages, name)) { name = start; args = []; }
     const mine = ++run, path = [name, ...args].join('/');
-    const tab = pages[name].tab ?? name; nav.querySelectorAll('a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab));
+    const tab = pages[name].tab ?? name; nav.querySelectorAll('a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab)); glass.select(tab);
     if (!quiet && path !== last) { main.replaceChildren(spinner()); scrollTo(0, 0); }
     last = path;
     try { const v = await pages[name](...args); if (mine === run) main.replaceChildren(...[v].flat(Infinity).filter(Boolean)); }
@@ -228,5 +230,5 @@ export function shell(root, { tabs, pages, start, live = [], accent = '', tick, 
     if (live.includes(Object.hasOwn(pages, name) ? name : start) && !typing && !document.querySelector('dialog') && !main.querySelector('video')) draw(true);
   }, 30000);
   draw(); tick?.();
-  return { draw, stop() { run++; clearInterval(timer); removeEventListener('hashchange', changed); } };
+  return { draw, stop() { run++; glass.stop(); clearInterval(timer); removeEventListener('hashchange', changed); } };
 }

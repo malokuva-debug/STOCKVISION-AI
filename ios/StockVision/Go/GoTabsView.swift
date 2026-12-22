@@ -38,18 +38,19 @@ struct GoTabsView: View {
             case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, products: { AnyView(GoProductsView(db: workspace.db, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? "EUR")) }, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { GoTabBar(tab: $tab, risks: store.summary?.openRisks ?? 0) }
+        .glassTabBar([GlassTab(id: .dashboard, title: tr("Dashboard"), icon: "square.grid.2x2.fill"), GlassTab(id: .activities, title: tr("Activities"), icon: "waveform.path.ecg", badge: (store.summary?.openRisks ?? 0) > 0),
+                      GlassTab(id: .camera, title: tr("Camera"), icon: "video.fill"), GlassTab(id: .venues, title: tr("Venues"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("Settings"), icon: "gearshape.fill")], selection: $tab)
         .overlay(alignment: .top) { if let b = store.banner { bannerView(b).transition(.move(edge: .top).combined(with: .opacity)) } }
         .sheet(item: $bannerActivity) { target in
             NavigationStack {
                 ActivityDetailScreen(api: store.api, id: target.id, onChange: { Task { await store.refresh() } })
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { bannerActivity = nil } } }
-            }.preferredColorScheme(.dark)
+            }.modalRoot()
         }
         .overlay {
             if let s = store.subscription, !s.isOn { SubscriptionClosedView(api: store.api, venue: VenueRef(id: s.id, name: s.venue), onBack: onSwitchVenue, onRecheck: { await store.refresh() }) }
         }
-        .preferredColorScheme(.dark)
+        .modalRoot()
         .task { await store.run() }
         .task {
             guard asksForNotifications else { return }
@@ -69,46 +70,14 @@ struct GoTabsView: View {
 
     private func bannerView(_ b: GoBanner) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: b.icon).foregroundStyle(b.color).font(.title3)
-            VStack(alignment: .leading, spacing: 2) { Text(b.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(b.text).font(.caption).foregroundStyle(SV.textSecondary) }
+            Image(systemName: b.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(b.color).frame(width: 38, height: 38).background(b.color.opacity(0.16), in: Circle())
+            VStack(alignment: .leading, spacing: 2) { Text(b.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(b.text).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(2) }
             Spacer()
-            Button { store.hideBanner() } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(SV.textSecondary).padding(8) }.accessibilityLabel(tr("Dismiss"))
+            Button { store.hideBanner() } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.6)).padding(8) }.accessibilityLabel(tr("Dismiss"))
         }
-        .padding(13).background(SV.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(b.color.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.4), radius: 14, y: 6).padding(.horizontal, 12)
+        .padding(12).background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.regularMaterial).shadow(color: .black.opacity(0.35), radius: 18, y: 8) }
+        .padding(.horizontal, 12)
         .contentShape(Rectangle())
         .onTapGesture { if let id = b.activityId { bannerActivity = BannerTarget(id: id) }; store.hideBanner() }
-    }
-}
-
-/// Camera sits in the middle, raised and filled, so it reads as the main feature.
-struct GoTabBar: View {
-    @Binding var tab: AppTab
-    var risks = 0
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            item(.dashboard, tr("Dashboard"), "square.grid.2x2")
-            item(.activities, tr("Activities"), "waveform.path.ecg")
-                .overlay(alignment: .top) { if risks > 0 { Circle().fill(SV.warn).frame(width: 8, height: 8).offset(x: 13, y: 0) } }
-            Button { tab = .camera } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "video.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(SV.onAccent).frame(width: 54, height: 44)
-                        .background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).shadow(color: SV.accent.opacity(tab == .camera ? 0.6 : 0.3), radius: 9, y: 3)
-                    Text(tr("Camera")).font(.system(size: 10, weight: tab == .camera ? .bold : .medium)).foregroundStyle(tab == .camera ? SV.accent : SV.textSecondary).lineLimit(1)
-                }.frame(maxWidth: .infinity)
-            }.buttonStyle(.plain).padding(.top, -14).accessibilityAddTraits(tab == .camera ? .isSelected : [])
-            item(.venues, tr("Venues"), "building.2")
-            item(.settings, tr("Settings"), "gearshape")
-        }
-        .padding(.horizontal, 6).padding(.top, 9).padding(.bottom, 4)
-        .background(SV.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(SV.stroke).frame(height: 1).allowsHitTesting(false) }
-    }
-    private func item(_ t: AppTab, _ title: String, _ icon: String) -> some View {
-        Button { tab = t } label: {
-            VStack(spacing: 5) { Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(height: 21); Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7) }
-                .foregroundStyle(tab == t ? SV.accent : SV.textSecondary).frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 }

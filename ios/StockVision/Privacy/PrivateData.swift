@@ -125,7 +125,7 @@ struct RecoveryCodeView: View {
                 Toggle(tr("I have written it down or saved it."), isOn: $saved).foregroundStyle(.white).tint(SV.accent).svCard(padding: 14)
                 Button(tr("Done")) { dismiss() }.buttonStyle(SVPrimaryButtonStyle()).disabled(!saved)
             }.padding(22)
-        }.svBackdrop().interactiveDismissDisabled().preferredColorScheme(.dark)
+        }.svBackdrop().interactiveDismissDisabled().modalRoot()
     }
 }
 

@@ -6,7 +6,7 @@ struct StockVisionApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
+                .modalRoot()
         }
         .backgroundTask(.appRefresh(GoNotifier.taskId)) { await GoNotifier.shared.checkInBackground() }
     }

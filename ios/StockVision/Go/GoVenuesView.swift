@@ -147,11 +147,11 @@ struct VenueForm: View {
                     footer: { Text(tr("Sales per day and recognition hours use this time zone.")) }
                 if let error { Text(error).foregroundStyle(SV.danger) }
             }
-            .svScreen().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { Task { busy = true; error = await save(name.trimmingCharacters(in: .whitespaces), address.trimmingCharacters(in: .whitespaces), timezone); busy = false; if error == nil { dismiss() } } }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-        }.preferredColorScheme(.dark)
+        }.modalRoot()
     }
 }

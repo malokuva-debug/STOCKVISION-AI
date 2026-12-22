@@ -85,7 +85,7 @@ struct VenueGateView: View {
         }
         .fullScreenCover(item: $closed) { v in SubscriptionClosedView(api: api, venue: v, onBack: { closed = nil }, onRecheck: load) }
         .sheet(isPresented: $showLanguages) {
-            NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false }).navigationBarTitleDisplayMode(.inline) }.preferredColorScheme(.dark)
+            NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false }).navigationBarTitleDisplayMode(.inline) }.modalRoot()
         }
     }
 

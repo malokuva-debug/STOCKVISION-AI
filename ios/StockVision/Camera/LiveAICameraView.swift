@@ -320,7 +320,7 @@ struct LiveAICameraView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { assigning = nil } } }
         }
         .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
+        .modalRoot()
     }
 
     // MARK: Setup

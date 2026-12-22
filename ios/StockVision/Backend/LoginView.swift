@@ -46,7 +46,7 @@ struct LoginView: View {
         .scrollDismissesKeyboard(.interactively).svBackdrop()
         .sheet(item: $sheet) { s in
             switch s {
-            case .languages: NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { sheet = nil }).navigationBarTitleDisplayMode(.inline) }.preferredColorScheme(.dark)
+            case .languages: NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { sheet = nil }).navigationBarTitleDisplayMode(.inline) }.modalRoot()
             case .forgot: EmailCodeView(auth: auth, email: email, forgot: true)
             case .code: EmailCodeView(auth: auth, email: email, forgot: false)
             case .join: WorkerJoinView(store: worker)
@@ -83,7 +83,7 @@ private struct EmailCodeView: View {
             }
             .navigationTitle(forgot ? tr("Forgot password?") : tr("I have a code")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
-        }.preferredColorScheme(.dark)
+        }.modalRoot()
     }
     private func go() async {
         busy = true; error = nil

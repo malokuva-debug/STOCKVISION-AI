@@ -146,7 +146,7 @@ struct ProductEditor: View {
         }
         .padding(20)
         .svBackdrop()
-        .presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).preferredColorScheme(.dark)
+        .presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).modalRoot()
         .onAppear { if product == nil { focus = .name } }
         .confirmationDialog(tr("Delete this product?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(tr("Delete product"), role: .destructive) { if let p = product { do { try db.archiveProduct(id: p.id); onChange(); dismiss() } catch { message = goMessage(error) } } }

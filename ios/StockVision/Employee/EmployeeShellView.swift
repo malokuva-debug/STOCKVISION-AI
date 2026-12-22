@@ -60,9 +60,12 @@ struct EmployeeShellView: View {
         _store = StateObject(wrappedValue: EmployeeStore(session: session)); _tab = State(initialValue: initialTab); self.onSignOut = onSignOut
     }
     private func can(_ p: String) -> Bool { store.session.allows(p) }
-    private var tabs: [(Tab, String, String)] {
-        [(.home, tr("Home"), "house.fill")] + (can("activities.view") ? [(.activities, tr("Activities"), "waveform.path.ecg")] : [])
-            + (can("camera.view") ? [(.cameras, tr("Camera"), "video.fill")] : []) + (can("inventory.view") ? [(.products, tr("Products"), "cup.and.saucer.fill")] : []) + [(.account, tr("Account"), "person.fill")]
+    private var tabs: [GlassTab<Tab>] {
+        var all = [GlassTab<Tab>(id: .home, title: tr("Home"), icon: "house.fill")]
+        if can("activities.view") { all.append(GlassTab(id: .activities, title: tr("Activities"), icon: "waveform.path.ecg")) }
+        if can("camera.view") { all.append(GlassTab(id: .cameras, title: tr("Camera"), icon: "video.fill")) }
+        if can("inventory.view") { all.append(GlassTab(id: .products, title: tr("Products"), icon: "cup.and.saucer.fill")) }
+        return all + [GlassTab(id: .account, title: tr("Account"), icon: "person.fill")]
     }
 
     var body: some View {
@@ -82,23 +85,11 @@ struct EmployeeShellView: View {
             }
             .refreshable { await store.refresh() }
             .svBackdrop().toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) { bar }
         }
-        .preferredColorScheme(.dark)
+        .glassTabBar(tabs, selection: $tab)
+        .modalRoot()
         .task { await store.run() }
         .alert(tr("Your sign-in has ended"), isPresented: Binding(get: { store.ended }, set: { _ in })) { Button(tr("Sign in again"), action: onSignOut) } message: { Text(tr("Sign in again with your PIN. If that does not work, ask the owner of the venue.")) }
-    }
-
-    private var bar: some View {
-        HStack(spacing: 0) {
-            ForEach(tabs, id: \.0) { t, title, icon in
-                Button { tab = t } label: {
-                    VStack(spacing: 5) { Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(height: 21); Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7) }
-                        .foregroundStyle(tab == t ? SV.accent : SV.textSecondary).frame(maxWidth: .infinity).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
-            }
-        }
-        .padding(.top, 9).padding(.bottom, 4).padding(.horizontal, 6).background(SV.surface.ignoresSafeArea(edges: .bottom)).overlay(alignment: .top) { Rectangle().fill(SV.stroke).frame(height: 1).allowsHitTesting(false) }
     }
 
     @ViewBuilder private var home: some View {
