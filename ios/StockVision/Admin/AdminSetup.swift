@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String?; let reason: String? }
+struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String?; let reason: String?; let said: String? }
 struct AdminProduct: Decodable, Identifiable, Equatable { let id: String; let name: String; let price: Double? }
 
 extension BackendAPI {
@@ -232,7 +232,7 @@ struct InviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            if let reason = result?.reason { Label(mailProblem(reason), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
+            if let reason = result?.reason { Label(mailProblem(reason) + (result?.said.map { $0.isEmpty ? "" : " (\($0))" } ?? ""), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
             if let r = result, let code = r.code, let link = r.link {
                 Label("Pass this on to the customer", systemImage: "paperplane.fill").font(.headline).foregroundStyle(.white)
                 Text("They install the app first, then open the link on that iPhone. Or they enter the email and this code under \"I have a code\". The link works for 7 days, the code for 24 hours, both once.").font(.footnote).foregroundStyle(SV.textSecondary)

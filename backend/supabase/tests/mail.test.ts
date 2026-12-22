@@ -39,7 +39,7 @@ async function server(login: boolean, use: (port: number, got: string[]) => Prom
         for (;;) {
           const end = rest.indexOf(data ? '\r\n.\r\n' : '\r\n'); if (end < 0) break;
           const line = rest.slice(0, end); rest = rest.slice(end + (data ? 5 : 2));
-          if (data) { got.push(line); data = false; await say('250 ok'); }
+          if (data) { data = false; if (/^To: trial@/m.test(line)) await say('450 Trial accounts can only send emails to the administrator.'); else { got.push(line); await say('250 ok'); } }
           else if (/^EHLO/i.test(line)) await say('250-test\r\n250 AUTH PLAIN');
           else if (/^AUTH/i.test(line)) await say(login ? '235 ok' : '535 wrong');
           else if (/^MAIL FROM:<other/i.test(line)) await say('550 The sender domain is not allowed for this SMTP user.');
@@ -59,7 +59,7 @@ const reason = async (p: Promise<void>) => { try { await p; return 'sent'; } cat
 Deno.test({ name: 'sends over TLS, several with one connection, and names what went wrong', sanitizeOps: false, sanitizeResources: false, fn: async () => {
   await server(true, async (port, got) => {
     const box = mailer(config(port)); await box.check();
-    await box.send('a@example.com', inviteMail(person('sq'), link)); ok(await reason(box.send('gone@example.com', resetMail(person('en'), link))) === 'recipient', 'unknown recipient');
+    await box.send('a@example.com', inviteMail(person('sq'), link)); ok(await reason(box.send('gone@example.com', resetMail(person('en'), link))) === 'recipient', 'unknown recipient'); ok(await reason(box.send('trial@example.com', resetMail(person('en'), link))) === 'account', 'test account of the provider');
     await box.send('b@example.com', announcementMail(person('ar'), news, 'me@example.com')); box.close();
     ok(got.length === 2, 'two arrived'); ok(/^From: "?Gastro Smart"? <me@example.com>/m.test(got[0]) && /multipart\/alternative/.test(got[0]) && /^To: a@example.com/m.test(got[0]), got[0].slice(0, 600));
   });

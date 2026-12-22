@@ -24,7 +24,7 @@ serve(async (req) => {
   const password = temporaryPassword();
   const log = (owner: string, action: string, details = {}) => admin.from('platform_audit').insert({ admin_id: user.id, owner_id: owner, action, details });
 
-  const failure = (e: unknown) => { const m = e instanceof MailError ? e : new MailError('refused', e instanceof Error ? e.message : ''); console.error('email:', m.message); return m.reason; };
+  const failure = (e: unknown) => { const m = e instanceof MailError ? e : new MailError('refused', e instanceof Error ? e.message : ''); console.error('email:', m.message, m.said.replace(/\S+@\S+/g, '(address)')); return m.reason; };
 
   const problem = (e: unknown) => ({ error: failure(e), said: e instanceof MailError ? e.said : '' });       // the mail server's own words, for the Super Admin only
 
@@ -39,9 +39,9 @@ serve(async (req) => {
     }
     const p = await person(admin, id), link = p ? await newLink(admin, id, 'invite', p.language) : null;
     if (!p || !link) return null;
-    let reason: string | undefined;
-    if (!byHand) try { await sendOne(await mailConfig(admin), p.email, inviteMail(p, link)); return { id, emailed: true }; } catch (e) { reason = failure(e); }
-    return { id, emailed: false, code: made.data.properties.email_otp, link, reason };
+    let reason: string | undefined, said: string | undefined;
+    if (!byHand) try { await sendOne(await mailConfig(admin), p.email, inviteMail(p, link)); return { id, emailed: true }; } catch (e) { ({ error: reason, said } = problem(e)); }
+    return { id, emailed: false, code: made.data.properties.email_otp, link, reason, said };
   };
 
   if (body.action === 'create_tenant') {
