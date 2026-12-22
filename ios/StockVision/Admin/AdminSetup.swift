@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
 
-struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String? }
+struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String?; let reason: String? }
 struct AdminProduct: Decodable, Identifiable, Equatable { let id: String; let name: String; let price: Double? }
 
 extension BackendAPI {
     private func platformAdmin(_ body: [String: Any]) async throws -> InviteResult {
         try JSONDecoder().decode(InviteResult.self, from: await raw("POST", "/functions/v1/platform-admin", body: try JSONSerialization.data(withJSONObject: body)))
     }
-    func adminInvite(name: String, email: String) async throws -> InviteResult { try await platformAdmin(["action": "create_tenant", "name": name, "email": email]) }
+    func adminInvite(name: String, email: String, language: String) async throws -> InviteResult { try await platformAdmin(["action": "create_tenant", "name": name, "email": email, "language": language]) }
     func adminInviteAgain(_ owner: String, byHand: Bool) async throws -> InviteResult { try await platformAdmin(["action": "invite_again", "ownerId": owner, "byHand": byHand]) }
     func adminCreateVenue(owner: String, name: String, address: String, timezone: String) async throws { _ = try await rpc("admin_create_venue", ["p_owner": owner, "p_name": name, "p_address": address, "p_timezone": timezone]) }
     func adminProducts(_ venue: String) async throws -> [AdminProduct] { try Self.goDecoder.decode([AdminProduct].self, from: await rpc("admin_products", ["p_location": venue])) }
@@ -35,6 +35,7 @@ struct AdminSetupView: View {
     // inputs
     @State private var name = ""
     @State private var email = ""
+    @State private var language = "en"
     @State private var venueName = ""
     @State private var address = ""
     @State private var timezone = TimeZone.current.identifier
@@ -109,11 +110,13 @@ struct AdminSetupView: View {
     }
 
     @ViewBuilder private var tenantPage: some View {
-        if let invite { heading("Invitation", "\(name) can already create a password while you continue here."); InviteCard(api: api, ownerId: invite.id, email: email, result: invite) }
+        if let invite { heading("Invitation", "\(name) can already create a password while you continue here."); InviteCard(api: api, ownerId: invite.id, email: email, language: language, result: invite) }
         else {
             heading("Who is the customer?", "They get an email, confirm it, and choose their own password in the app.")
             field("Business name") { TextField("e.g. Café Central", text: $name) }
             field("Owner's email") { TextField("name@example.com", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
+            field("Customer's language") { CustomerLanguagePicker(language: $language) }
+            Text("Invitation, password emails and announcements are sent in this language.").font(.footnote).foregroundStyle(SV.textSecondary)
         }
     }
     @ViewBuilder private var venuePage: some View {
@@ -151,7 +154,7 @@ struct AdminSetupView: View {
             check(false, "", "AI model: not available yet")
             check((venue?.products ?? 0) > 0, "\(venue?.products ?? 0) products", "No products yet, the owner can add them")
         }.svCard()
-        if tenant?.confirmed == false, let id = tenantId { InviteCard(api: api, ownerId: id, email: tenant?.email ?? "", result: nil) }
+        if tenant?.confirmed == false, let id = tenantId { InviteCard(api: api, ownerId: id, email: tenant?.email ?? "", language: tenant?.language ?? "en", result: nil) }
     }
     private func check(_ ok: Bool, _ yes: String, _ no: String) -> some View { HStack(spacing: 11) { Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(ok ? SV.ok : SV.warn); Text(ok ? yes : no).font(.subheadline).foregroundStyle(ok ? .white : SV.textSecondary); Spacer(minLength: 0) } }
 
@@ -183,7 +186,7 @@ struct AdminSetupView: View {
     private func main() {
         switch step {
         case .tenant where invite == nil:
-            work { let r = try await api.adminInvite(name: name.trimmingCharacters(in: .whitespaces), email: email.trimmingCharacters(in: .whitespaces)); invite = r; tenantId = r.id; if venueName.isEmpty { venueName = name } }
+            work { let r = try await api.adminInvite(name: name.trimmingCharacters(in: .whitespaces), email: email.trimmingCharacters(in: .whitespaces), language: language); invite = r; tenantId = r.id; if venueName.isEmpty { venueName = name } }
         case .venue where venue == nil:
             guard let id = tenantId else { return }
             work { try await api.adminCreateVenue(owner: id, name: venueName, address: address, timezone: timezone); await load(); if venue != nil { forward() } }
@@ -221,6 +224,7 @@ struct InviteCard: View {
     let api: BackendAPI
     let ownerId: String
     let email: String
+    var language = "en"
     @State var result: InviteResult?
     @State private var busy = false
     @State private var message: String?
@@ -228,11 +232,12 @@ struct InviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
+            if let reason = result?.reason { Label(mailProblem(reason), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
             if let r = result, let code = r.code, let link = r.link {
                 Label("Pass this on to the customer", systemImage: "paperplane.fill").font(.headline).foregroundStyle(.white)
-                Text("They install the app first, then open the link on that iPhone. Or they enter the email and this code under \"I have a code\". Valid for 24 hours, once.").font(.footnote).foregroundStyle(SV.textSecondary)
+                Text("They install the app first, then open the link on that iPhone. Or they enter the email and this code under \"I have a code\". The link works for 7 days, the code for 24 hours, both once.").font(.footnote).foregroundStyle(SV.textSecondary)
                 Text(code).font(.system(size: 30, weight: .bold, design: .monospaced)).foregroundStyle(.white).textSelection(.enabled).frame(maxWidth: .infinity)
-                ShareLink(item: "STOCKVISION GO\n\nInstall the app, then open this link on your iPhone:\n\(link)\n\nOr enter this in the app under \"I have a code\":\nEmail: \(email)\nCode: \(code)") { Label("Share link and code", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(SV.onAccent).frame(maxWidth: .infinity).padding(.vertical, 14).background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+                ShareLink(item: "STOCKVISION GO\n\n\(tr("Install the app, then open this link on your iPhone:", in: language))\n\(link)\n\n\(tr("Or enter this in the app:", in: language)) \(tr("I have a code", in: language))\n\(tr("Email", in: language)): \(email)\n\(tr("Code", in: language)): \(code)") { Label("Share link and code", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(SV.onAccent).frame(maxWidth: .infinity).padding(.vertical, 14).background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
                 Button(copied ? "Copied" : "Copy link") { UIPasteboard.general.string = link; copied = true }.buttonStyle(SVSecondaryButtonStyle())
             } else {
                 Label(result?.emailed == true ? "Email sent to \(email)" : "Waiting for \(email)", systemImage: result?.emailed == true ? "envelope.badge.fill" : "hourglass").font(.headline).foregroundStyle(.white)
@@ -245,7 +250,7 @@ struct InviteCard: View {
     private func again(byHand: Bool) {
         Task {
             busy = true; message = nil; copied = false
-            do { let r = try await api.adminInviteAgain(ownerId, byHand: byHand); result = r; if !byHand && !r.emailed { message = "The email could not be sent, so here is a link instead." } }
+            do { let r = try await api.adminInviteAgain(ownerId, byHand: byHand); result = r }
             catch BackendError.http(409, _) { message = "The customer has already accepted." } catch { message = goMessage(error) }
             busy = false
         }

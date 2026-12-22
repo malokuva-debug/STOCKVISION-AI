@@ -41,6 +41,9 @@ func tr(_ english: String) -> String {
     return Translations.table[code]?[english] ?? english
 }
 
+/// The same text in a given language, for what is sent to a customer.
+func tr(_ english: String, in language: String) -> String { Translations.table[language]?[english] ?? english }
+
 func tr(_ english: String, _ args: CVarArg...) -> String {
     String(format: tr(english), locale: Locale(identifier: UserDefaults.standard.string(forKey: L10nKeys.language) ?? "en"), arguments: args)
 }

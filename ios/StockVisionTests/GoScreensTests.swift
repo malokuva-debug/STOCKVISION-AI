@@ -46,7 +46,11 @@ final class GoScreensTests: XCTestCase {
             case "admin_billing": return (200, #"{"settings":{"base":150,"camera":50,"included":1,"grace_days":7,"trial_days":0,"currency":"EUR","contact":""},"monthly_total":350,"received_this_month":150,"venues":[\#(sub(a, "Central Café", "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
             case "gateway_outages": return (200, #"[{"id":"o1","kind":"network","started_at":"\#(iso(400))","ended_at":"\#(iso(320))"},{"id":"o2","kind":"power","started_at":"\#(iso(900))","ended_at":"\#(iso(870))"}]"#)
             case "admin_products": return (200, #"[{"id":"p1","name":"Espresso","price":1.2},{"id":"p2","name":"Cola","price":null}]"#)
-            case "platform-admin": return (200, #"{"id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
+            case "account-link": return (200, #"{"type":"invite","token_hash":"abc"}"#)
+            case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":465,"username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
+            case "admin_announcement_audience": return (200, #"{"sq":12,"en":3,"de":1}"#)
+            case "admin_announcements": return (200, #"[{"id":"n1","title":"Monthly reports are here","created_at":"\#(iso(90))","sent":14,"waiting":0,"failed":[{"name":"New Bar","error":"recipient"}]},{"id":"n2","title":"Maintenance on Sunday","created_at":"\#(iso(4000))","sent":9,"waiting":6,"failed":[]}]"#)
+            case "platform-admin": return (200, #"{"to":"team@example.com","left":0,"html":"<p>x</p>","reason":"not_set_up","id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
             case "verify": return (200, #"{"access_token":"h.\#(Data(#"{"sub":"u1","email":"new@example.com"}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")).s","refresh_token":"r","expires_in":3600}"#)
             case "my_account": return (200, #"{"role":"super_admin","status":"active","services":[],"must_change_password":false}"#)
             case "admin_tenants": return (200, #"[{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"created_at":"\#(iso(9000))","last_sign_in_at":null,"venues":2,"workers":3,"cameras_total":4,"cameras_online":3,"open_risks":1},{"id":"\#(b)","name":"New Bar","email":"b@example.com","status":"active","confirmed":false,"setup_done":false,"services":[],"created_at":"\#(iso(5))","last_sign_in_at":"\#(iso(4))","venues":0,"workers":0,"cameras_total":0,"cameras_online":0,"open_risks":0}]"#)
@@ -168,11 +172,22 @@ final class GoScreensTests: XCTestCase {
 
     func testInvitationSignsInAndAsksForAPassword() async throws {
         let auth = AuthStore(testSession: AuthSession(accessToken: "", refreshToken: "", expiresAt: .distantPast, userId: "", email: nil)); auth.signOut()
-        try await auth.accept(kind: "invite", tokenHash: "abc")
+        try await auth.accept(kind: "invite", link: "abc")
         XCTAssertEqual(auth.session?.email, "new@example.com"); XCTAssertTrue(auth.mustChoosePassword, "no way past choosing a password")
         auth.passwordChosen(); XCTAssertFalse(auth.mustChoosePassword); auth.signOut()
-        let invite = try await api.adminInvite(name: "Bar", email: "new@example.com"); XCTAssertEqual(invite.code, "123456"); XCTAssertFalse(invite.emailed)
+        let invite = try await api.adminInvite(name: "Bar", email: "new@example.com", language: "sq"); XCTAssertEqual(invite.code, "123456"); XCTAssertFalse(invite.emailed)
         let products = try await api.adminProducts(venue); XCTAssertEqual(products.map { $0.price }, [1.2, nil])
+    }
+
+    func testAnnouncementDraft() async throws {
+        var d = AnnouncementDraft(); XCTAssertNotNil(d.problem)
+        d.texts["en"] = AnnouncementText(title: "Hi", body: "Text"); XCTAssertNil(d.problem)
+        d.texts["sq"] = AnnouncementText(title: "Lajm"); XCTAssertNotNil(d.problem, "half written")
+        d.texts["sq"] = AnnouncementText(); XCTAssertNil(d.problem); XCTAssertEqual((d.json["texts"] as? [String: Any])?.keys.sorted(), ["en"])
+        d.texts["en"]?.button = "Open"; XCTAssertNotNil(d.problem); d.url = "http://x.com"; XCTAssertNotNil(d.problem); d.url = "https://x.com"; XCTAssertNil(d.problem)
+        try await api.adminCreateAnnouncement(d); var left = -1; try await api.adminSendAnnouncement(d.id) { left = $0 }; XCTAssertEqual(left, 0)
+        let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.fromName, "Gastro Smart")
+        XCTAssertEqual(Set(CustomerLanguage.all), Set(Translations.table.keys).union(["en"]), "every language of the app has email templates")
     }
 
     func testPriceTyping() {
@@ -220,6 +235,10 @@ final class GoScreensTests: XCTestCase {
         try await shoot("50-login", LoginView(auth: store, worker: WorkerSessionStore()))
         for s in AdminSetupView.Step.allCases { try await shoot("51-setup-\(s.rawValue)", AdminSetupView(api: api, tenantId: s == .tenant ? nil : venue, step: s, onClose: {})) }
         try await shoot("60-invite", InviteCard(api: api, ownerId: venue, email: "new@example.com", result: try await api.adminInviteAgain(venue, byHand: true)).padding().svBackdrop())
+        try await shoot("61-mail", NavigationStack { AdminMailView(api: api) })
+        try await shoot("62-announcements", NavigationStack { AdminAnnouncementsView(api: api) })
+        var draft = AnnouncementDraft(); draft.texts["en"] = AnnouncementText(title: "Monthly reports are here", body: "From today you find a monthly report in Settings.")
+        try await shoot("63-announcement", AnnouncementEditor(api: api, draft: draft, onClose: {}))
         try await shoot("6-detail", NavigationStack { ActivityDetailScreen(api: api, id: "x", onChange: {}) })
         try await shoot("7-schedule", NavigationStack { ScheduleScreen(store: GoStore(api: api, venueId: venue), venueId: venue) })
         UserDefaults.standard.set("sq", forKey: L10nKeys.language)

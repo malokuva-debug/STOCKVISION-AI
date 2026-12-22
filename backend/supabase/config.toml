@@ -48,3 +48,8 @@ verify_jwt = false
 # Only forwards to the app, see the function.
 [functions.open]
 verify_jwt = false
+
+
+# Used before anyone is signed in; checks the link itself and answers the same for every email address.
+[functions.account-link]
+verify_jwt = false
