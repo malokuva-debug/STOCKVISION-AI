@@ -43,7 +43,7 @@ struct LoginView: View {
                     SVLogo(size: 84)
                     Text("STOCKVISION GO")
                         .font(SV.display(32)).tracking(1.5).foregroundStyle(.white)
-                    Text(tr("Count stock for your bars and restaurants – shared live with your team."))
+                    Text(tr("Your venues, cameras and sales in one place."))
                         .font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
                 }
                 .padding(.top, 8)
@@ -78,7 +78,7 @@ struct LoginView: View {
                         Button(tr("Create account")) { Task { await auth.signUp(email: email, password: password) } }
                             .buttonStyle(SVSecondaryButtonStyle()).disabled(!canSubmit)
                         HStack(spacing: 22) {
-                            if !WorkerVenues.all.isEmpty { Button(tr("Worker sign-in")) { showWorkerSignIn = true } }
+                            if !WorkerVenues.all.isEmpty { Button(tr("Employee sign-in")) { showWorkerSignIn = true } }
                             Button(tr("I have a join code")) { showWorkerJoin = true }
                         }
                         .font(.footnote.weight(.semibold)).foregroundStyle(SV.accent).padding(.top, 6)

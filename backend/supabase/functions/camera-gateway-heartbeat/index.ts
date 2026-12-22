@@ -1,18 +1,13 @@
-// Gateway-only health callback. Configure CAMERA_GATEWAY_SHARED_TOKEN as a server secret.
+// Gateway-only health callback.
 // A gateway may report health only for cameras explicitly assigned to its gateway_id.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { gatewayAllowed } from '../_shared/gateway.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json' },
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validState = new Set(['connecting', 'online', 'offline', 'error']);
-function constantTimeEqual(a: string, b: string): boolean {
-  const length = Math.max(a.length, b.length);
-  let mismatch = a.length ^ b.length;
-  for (let i = 0; i < length; i++) mismatch |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  return mismatch === 0;
-}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -25,16 +20,12 @@ Deno.serve(async (req) => {
       || (body.gatewayVersion !== undefined && (typeof body.gatewayVersion !== 'string' || body.gatewayVersion.length > 40))) {
     return json({ error: 'invalid payload' }, 400);
   }
-  let tokenMap: Record<string, string> = {};
-  try { tokenMap = JSON.parse(Deno.env.get('CAMERA_GATEWAY_TOKENS_JSON') ?? '{}'); } catch { return json({ error: 'gateway token configuration invalid' }, 503); }
-  const expected = tokenMap[body.gatewayId] ?? Deno.env.get('CAMERA_GATEWAY_SHARED_TOKEN') ?? '';
-  if (!expected || !supplied || !constantTimeEqual(supplied, expected)) return json({ error: 'unauthorized' }, 401);
-
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },
   });
+  if (!await gatewayAllowed(admin, body.gatewayId, supplied, body.gatewayVersion as string | undefined)) return json({ error: 'unauthorized' }, 401);
   const { data: camera, error: lookupError } = await admin.from('cameras')
-    .select('id,owner_id,location_id,gateway_id,is_active').eq('id', body.cameraId).maybeSingle();
+    .select('id,owner_id,location_id,gateway_id,is_active,connection_state,last_error_code').eq('id', body.cameraId).maybeSingle();
   if (lookupError) return json({ error: 'camera lookup failed' }, 503);
   if (!camera || !camera.is_active || camera.gateway_id !== body.gatewayId) return json({ error: 'camera not assigned to this gateway' }, 403);
 
@@ -49,6 +40,8 @@ Deno.serve(async (req) => {
   }).eq('id', camera.id).eq('gateway_id', body.gatewayId);
   if (updateError) return json({ error: 'camera update failed' }, 503);
 
+  // the history keeps changes, not every 15-second report
+  if (camera.connection_state === state && camera.last_error_code === errorCode) return json({ accepted: true, observedAt });
   const { error: eventError } = await admin.from('camera_connection_events').insert({
     owner_id: camera.owner_id, location_id: camera.location_id, camera_id: camera.id,
     gateway_id: body.gatewayId, state, error_code: errorCode, gateway_version: gatewayVersion,

@@ -59,7 +59,7 @@ struct GoActivitiesView: View {
             }
         }
         ForEach(items) { item in
-            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id) { Task { await store.refresh(); await load() } } } label: { ActivityRowView(item: item).svCard(padding: 13) }
+            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh(); await load() } }) } label: { ActivityRowView(item: item).svCard(padding: 13) }
                 .buttonStyle(.plain)
                 .onAppear { if item.id == items.last?.id { Task { await more() } } }
         }
@@ -138,6 +138,8 @@ struct ActivityDetailScreen: View {
     let api: BackendAPI
     let id: String
     let onChange: () -> Void
+    /// What the person may do here. An owner may do everything; the server checks it again.
+    var can: (String) -> Bool = { _ in true }
     @State private var detail: ActivityDetail?
     @State private var error: String?
     @State private var note = ""
@@ -184,7 +186,7 @@ struct ActivityDetailScreen: View {
         if !d.related.isEmpty {
             section(tr("Previous occurrences")) {
                 ForEach(d.related) { r in
-                    NavigationLink { ActivityDetailScreen(api: api, id: r.id, onChange: onChange) } label: {
+                    NavigationLink { ActivityDetailScreen(api: api, id: r.id, onChange: onChange, can: can) } label: {
                         HStack { Circle().fill(r.classification.color).frame(width: 8, height: 8); Text(GoFormat.dateTime(r.occurredAt)).foregroundStyle(.white); Spacer(); Text(r.status.label).foregroundStyle(SV.textSecondary); Image(systemName: "chevron.right").font(.caption2).foregroundStyle(SV.textSecondary) }.font(.footnote)
                     }.buttonStyle(.plain)
                 }
@@ -223,15 +225,19 @@ struct ActivityDetailScreen: View {
     }
 
     @ViewBuilder private func review(_ d: ActivityDetail) -> some View {
-        section(tr("Review")) {
-            TextField(tr("Add a note"), text: $note, axis: .vertical).lineLimit(2...6).padding(11).background(SV.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            let hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if d.classification != .confirmedSale && d.status != .resolved {
-                Button(tr("Mark as resolved")) { Task { await act("resolved") } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy || !hasNote)
-                if !hasNote { Text(tr("Write a short note to resolve this activity.")).font(.caption).foregroundStyle(SV.textSecondary) }
-                if d.status == .open { Button(tr("Acknowledge")) { Task { await act("acknowledged") } }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy) }
+        let resolve = can("activities.resolve"), acknowledge = can("activities.acknowledge"), write = can("activities.note")
+        let open = d.classification != .confirmedSale && d.status != .resolved
+        if write || (open && (resolve || acknowledge)) {
+            section(tr("Review")) {
+                let hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                if write || (open && resolve) { TextField(tr("Add a note"), text: $note, axis: .vertical).lineLimit(2...6).padding(11).background(SV.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous)) }
+                if open && resolve {
+                    Button(tr("Mark as resolved")) { Task { await act("resolved") } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy || !hasNote)
+                    if !hasNote { Text(tr("Write a short note to resolve this activity.")).font(.caption).foregroundStyle(SV.textSecondary) }
+                }
+                if open && acknowledge && d.status == .open { Button(tr("Acknowledge")) { Task { await act("acknowledged") } }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy) }
+                if write { Button(tr("Save note")) { Task { await act("note_added") } }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy || !hasNote) }
             }
-            Button(tr("Save note")) { Task { await act("note_added") } }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy || !hasNote)
         }
     }
 

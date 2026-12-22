@@ -6,6 +6,7 @@ Deno.serve(async req => {
  const url=Deno.env.get('SUPABASE_URL')!, anon=Deno.env.get('SUPABASE_ANON_KEY')!, service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
  const caller=createClient(url,anon,{global:{headers:{Authorization:auth}}}); const {data:{user},error:ue}=await caller.auth.getUser(); if(ue||!user) return json({error:'unauthorized'},401);
  const db=createClient(url,service,{auth:{persistSession:false}}); const {data:owner}=await db.from('owners').select('id').eq('id',user.id).maybeSingle(); if(!owner) return json({error:'owner account required'},403);
+ const {data:active}=await db.rpc('tenant_allows',{p_owner:user.id,p_service:'workers'}); if(active!==true) return json({error:'workers are not part of this account'},403);
  let b:any; try{b=await req.json()}catch{return json({error:'invalid json'},400)}
  const ids=[...new Set(Array.isArray(b.locationIds)?b.locationIds.filter((x:unknown)=>typeof x==='string'):[])];
  const allowed=new Set(['activities.view','activities.acknowledge','activities.resolve','activities.note','camera.view','camera.use','inventory.view','products.register']);

@@ -24,7 +24,7 @@ private struct JoinInvitation: Decodable, Identifiable {
 }
 
 enum WorkerPermission {
-    static let all = ["activities.view", "activities.acknowledge", "activities.resolve", "activities.note", "camera.view", "camera.use", "inventory.view"]
+    static let all = ["activities.view", "activities.acknowledge", "activities.resolve", "activities.note", "camera.view", "inventory.view"]
     static func label(_ id: String) -> String {
         switch id {
         case "activities.view": return tr("View activities")

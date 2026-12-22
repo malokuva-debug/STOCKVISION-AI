@@ -62,7 +62,6 @@ extension BackendAPI {
         let row: [String: Any] = ["owner_id": owner, "location_id": venueId, "name": name, "kind": kind, "protocol": kind == "phone" ? "managed" : kind]
         _ = try await send(method: "POST", path: "cameras", body: try JSONSerialization.data(withJSONObject: row), prefer: "return=minimal")
     }
-    func updateCamera(id: String, _ values: [String: Any]) async throws { try await patch("cameras", id: id, values) }
     func updateVenue(id: String, _ values: [String: Any]) async throws { try await patch("locations", id: id, values) }
 
     private func patch(_ table: String, id: String, _ values: [String: Any]) async throws {
@@ -106,12 +105,12 @@ extension BackendAPI {
 
     // MARK: Outside PostgREST: functions, auth, storage
 
-    private func raw(_ method: String, _ path: String, body: Data?, contentType: String = "application/json", upsert: Bool = false) async throws -> Data {
+    func raw(_ method: String, _ path: String, body: Data?, contentType: String = "application/json", upsert: Bool = false) async throws -> Data {
         guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey, let url = URL(string: base + path) else { throw BackendError.notConfigured }
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpMethod = method
         request.setValue(key, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer " + (try await auth.validAccessToken()), forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer " + (try await accessToken()), forHTTPHeaderField: "Authorization")
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         if upsert { request.setValue("true", forHTTPHeaderField: "x-upsert") }
         request.httpBody = body
@@ -132,11 +131,11 @@ extension BackendAPI {
         return url
     }
     func changePassword(_ new: String) async throws {
-        _ = try await raw("PUT", "/auth/v1/user", body: try JSONSerialization.data(withJSONObject: ["password": new]))
+        _ = try await raw("PUT", "/auth/v1/user", body: try JSONSerialization.data(withJSONObject: ["password": new, "data": ["must_change_password": false]]))
     }
     /// Private images live under the owner's own folder: "<owner>/profile.jpg", "<owner>/<venue>/venue.jpg".
     func image(_ name: String) async throws -> Data {
-        guard let owner = await auth.session?.userId else { throw BackendError.notSignedIn }
+        let owner = try await imageOwner()
         return try await raw("GET", "/storage/v1/object/authenticated/reference-images/\(owner)/\(name)", body: nil)
     }
     func uploadImage(_ name: String, jpeg: Data) async throws {
@@ -149,7 +148,7 @@ extension BackendAPI {
 func goMessage(_ error: Error) -> String {
     if error is URLError { return tr("No connection. Check your network and try again.") }
     if case BackendError.http(let code, let text) = error {
-        if text.contains("location limit reached") { return tr("You have reached the limit of 14 venues.") }
+        if text.contains("location limit reached") { return tr("You have reached the venue limit of your account.") }
         if text.contains("Could not find the") || text.contains("schema cache") || text.contains("does not exist") { return tr("The server needs the latest STOCKVISION GO database update.") }
         switch code {
         case 401: return tr("Your session has expired. Please sign in again.")

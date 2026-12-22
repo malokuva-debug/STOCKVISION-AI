@@ -16,14 +16,24 @@ struct CameraOption: Decodable, Identifiable, Hashable {
 /// Minimal PostgREST client (Supabase) authenticated with the signed-in user's JWT.
 final class BackendAPI {
     let auth: AuthStore
-    init(auth: AuthStore) { self.auth = auth }
+    /// Set for an employee: their own short-lived token instead of the owner's session.
+    private let employeeToken: String?
+    init(auth: AuthStore, employeeToken: String? = nil) { self.auth = auth; self.employeeToken = employeeToken }
+
+    func accessToken() async throws -> String { if let employeeToken { return employeeToken }; return try await auth.validAccessToken() }
+    /// First folder of private images: the business the images belong to.
+    func imageOwner() async throws -> String {
+        if let employeeToken { guard let id = await AuthStore.jwtClaims(employeeToken)?["owner_id"] as? String else { throw BackendError.notSignedIn }; return id }
+        guard let id = await auth.session?.userId else { throw BackendError.notSignedIn }
+        return id
+    }
 
     func send(method: String, path: String, query: [URLQueryItem] = [], body: Data? = nil, prefer: String? = nil) async throws -> Data {
         guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey,
               var comps = URLComponents(string: base + "/rest/v1/" + path) else { throw BackendError.notConfigured }
         if !query.isEmpty { comps.queryItems = query }
         guard let url = comps.url else { throw BackendError.invalidResponse }
-        let token = try await auth.validAccessToken()
+        let token = try await accessToken()
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 25
@@ -68,7 +78,7 @@ final class BackendAPI {
     func ingestCameraEvent(cameraId: String, event: StoredEvent, locationId: String) async throws {
         guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey,
               let url = URL(string: base + "/functions/v1/camera-activity-ingest") else { throw BackendError.notConfigured }
-        let token = try await auth.validAccessToken()
+        let token = try await accessToken()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let payload: [String: Any] = [

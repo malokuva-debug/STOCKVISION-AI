@@ -1,21 +1,17 @@
-# STOCKVISION GO camera gateway — Phase 5.16
+# STOCKVISION GO camera gateway
 
-Linux-side venue gateway for RTSP/NVR streams. It records MPEG-TS segments with FFmpeg, retries streams, sends health heartbeats, uploads closed segments to private Supabase Storage, retains acknowledged segments locally for a bounded window, and assembles event-specific MP4 clips from a trusted local event queue.
+A small program for a computer at the venue (Linux, always on, same network as the DVR or cameras). It reads the camera streams, reports
+their real state, and uploads recordings. It opens no port and needs no router settings.
 
-## Event queue
+## Setup
 
-A trusted local AI/activity service may write a JSON file into `event_queue_dir` (default `<recording_dir>/event-queue`). Required fields: `activity_record_id` (UUID), `camera_id` (configured camera UUID), and UTC `occurred_at`. Optional `pre_seconds` and `post_seconds` are clamped to 0–120 seconds. The gateway retries requests until clip creation and cloud acknowledgement succeed. Only trusted local services should have write access to this directory; do not expose it to the public internet.
+1. In the app, Super Admin > tenant > venue: **Add gateway**. Copy the id and the token (the token is shown once).
+2. Same screen: **Add camera**, with its `rtsp://user:password@address/...` address. The address is stored encrypted on the server and only this gateway can read it.
+3. On the venue computer: `sudo apt install ffmpeg python3`, copy `gateway/` to `/opt/stockvision`, copy `config.example.json` to
+   `/etc/stockvision-gateway/config.json`, fill in id and token, `chmod 600` it.
+4. Start: `cd /opt/stockvision && python3 -m stockvision_gateway.agent` (use a systemd service with `Restart=always` for daily use).
 
-## Retention and storage
+Cameras added or changed in the app are picked up within a minute. A camera is reported online only while pictures arrive.
+Nothing is kept longer than 48 hours, on the server or here. A local `cameras` list with a `secret_store` file still works and replaces the server's list.
 
-Successfully uploaded continuous segments are moved into `archive_dir` so an event clip can be assembled later. Local copies are pruned after `local_archive_retention_hours` (default 48; maximum 168). Event MP4 files are deleted locally only after the ingest endpoint confirms acceptance. Cloud objects remain in the private bucket and are subject to the configured venue retention sweeper.
-
-## Install / security
-
-Use Python 3.11+ and FFmpeg with `libx264`. Keep config and camera secret store private (`chmod 600`), run as a dedicated unprivileged account, and inject `STOCKVISION_GATEWAY_TOKEN` from a secret manager. Never store Supabase service-role keys or camera passwords in the iOS app or source control.
-
-See `backend/README_PHASE_5_16.md` for the event request contract, migration and deployment notes.
-
-## Automatic AI activity polling (Phase 5.17)
-
-The gateway now polls the trusted `camera-event-poll` Edge Function and writes matching camera activities into the private event queue. Set `event_cursor_file` to persistent writable storage; `event_pre_seconds` and `event_post_seconds` control the evidence window. The backend activity producer must populate `activity_records.camera_id`; rows without a camera association are intentionally ignored. See `backend/README_PHASE_5_17.md` for deployment and security details.
+Not included: recognising products or a live picture in the app. Tests: `python3 -m unittest tests.test_agent`.

@@ -2,9 +2,43 @@ import json, os, tempfile, unittest, time
 from unittest.mock import patch
 from io import BytesIO
 from pathlib import Path
-from stockvision_gateway.agent import Camera, load_config, resolve_stream, upload_finalized_segments, prune_local_archive, create_event_clip, poll_activity_events
+from stockvision_gateway.agent import Camera, load_config, resolve_stream, upload_finalized_segments, prune_local_archive, create_event_clip, poll_activity_events, fetch_remote_config, run_once
 
 class GatewayTests(unittest.TestCase):
+    def test_cameras_come_from_the_server(self):
+        cam = '00000000-0000-0000-0000-000000000000'
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return json.dumps({'recordings': False, 'cameras': [{'camera_id': cam, 'protocol': 'rtsp', 'url': 'rtsp://u:p@cam/1'}, {'camera_id': cam, 'protocol': 'rtsp', 'url': 'file:///etc/passwd'}]}).encode()
+        with patch('stockvision_gateway.agent.urllib.request.urlopen', return_value=Response()):
+            cameras, streams, recordings = fetch_remote_config({'supabase_url': 'https://e', 'gateway_token': 't', 'gateway_id': 'gw-1'})
+        self.assertEqual([c.camera_id for c in cameras], [cam]); self.assertEqual(streams, {cam: 'rtsp://u:p@cam/1'}); self.assertFalse(recordings)
+
+    def test_reports_online_only_while_pictures_arrive(self):
+        cam = Camera('00000000-0000-0000-0000-000000000000', 'gw-1', '00000000-0000-0000-0000-000000000000', 'rtsp')
+        class Process:
+            stopped = False
+            def poll(self): return None
+            def terminate(self): self.stopped = True
+            def wait(self, timeout=None): return 0
+        with tempfile.TemporaryDirectory() as d:
+            config, states, started, processes = {'recording_dir': d}, [], [], {}
+            def start(*a): started.append(Process()); return started[-1]
+            with patch('stockvision_gateway.agent.post_heartbeat', side_effect=lambda c, k, state, err=None: states.append((state, err))), patch('stockvision_gateway.agent.start_recording', side_effect=start):
+                now = time.time(); streams = {cam.camera_id: 'rtsp://a'}
+                run_once(config, [cam], streams, False, processes, now)
+                folder = Path(d) / cam.camera_id; folder.mkdir(); (folder / 'a.ts').write_bytes(b'x')
+                run_once(config, [cam], streams, False, processes, now + 15)
+                run_once(config, [cam], streams, False, processes, now + 300)
+                self.assertEqual(states, [('connecting', None), ('online', None), ('offline', 'NO_PICTURES')])
+                self.assertTrue(started[0].stopped)
+                run_once(config, [cam], streams, False, processes, now + 315)
+                run_once(config, [cam], {cam.camera_id: 'rtsp://b'}, False, processes, now + 316)
+                self.assertEqual(len(started), 3, 'a new address restarts the recorder'); self.assertTrue(started[1].stopped)
+                run_once(config, [], {}, False, processes, now + 330)
+                self.assertTrue(started[2].stopped); self.assertEqual(processes, {})
+
     def test_load_and_secret_resolution(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'config.json'

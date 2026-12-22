@@ -37,7 +37,7 @@ struct WorkerPINLoginView: View {
                 Button { Task { await signIn() } } label: { HStack { Spacer(); if working { ProgressView() }; Text(tr("Sign in")).fontWeight(.semibold); Spacer() } }
                     .disabled(working || venueId.isEmpty || !(4...8).contains(pin.count) || !pin.allSatisfy(\.isNumber))
             }
-            .navigationTitle(tr("Worker sign-in")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("Employee sign-in")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
         .presentationDetents([.medium]).preferredColorScheme(.dark)

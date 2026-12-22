@@ -121,7 +121,7 @@ struct GoDashboardView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(here) { item in
-                        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id) { Task { await store.refresh() } } } label: { ActivityRowView(item: item).padding(.vertical, 11) }
+                        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item).padding(.vertical, 11) }
                             .buttonStyle(.plain)
                         if item.id != here.last?.id { Divider().overlay(SV.stroke) }
                     }

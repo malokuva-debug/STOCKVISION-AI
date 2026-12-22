@@ -61,7 +61,7 @@ final class GoNotifier: NSObject, ObservableObject, UNUserNotificationCenterDele
     }
 
     func checkInBackground() async {
-        guard AuthStore.shared.session != nil else { return }
+        guard let user = AuthStore.shared.session?.userId, AccountInfo.cached(user)?.role != .superAdmin else { return }
         scheduleCheck()
         await refreshStatus()
         guard isAllowed else { return }

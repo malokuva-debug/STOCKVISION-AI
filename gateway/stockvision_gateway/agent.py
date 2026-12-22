@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 @dataclass(frozen=True)
 class Camera:
@@ -20,12 +20,13 @@ def load_config(path: Path) -> tuple[dict[str, Any], list[Camera]]:
     if os.name != "nt" and path.stat().st_mode & 0o077:
         raise PermissionError("gateway config must be private (chmod 600)")
     raw = json.loads(path.read_text())
-    required = ("supabase_url", "gateway_id", "secret_store", "recording_dir", "cameras")
+    # Cameras normally come from the server, where the Super Admin sets them up. A local "cameras" list replaces that.
+    required = ("supabase_url", "gateway_id", "recording_dir") + (("secret_store",) if raw.get("cameras") else ())
     raw["gateway_token"] = os.environ.get("STOCKVISION_GATEWAY_TOKEN", raw.get("gateway_token", ""))
     if any(not raw.get(k) for k in required) or not raw["gateway_token"]:
         raise ValueError("missing required gateway configuration")
     cameras = []
-    for item in raw["cameras"]:
+    for item in raw.get("cameras", []):
         if item.get("protocol") not in ("rtsp", "onvif"):
             raise ValueError("unsupported camera protocol")
         if item.get("gateway_id") != raw["gateway_id"]:
@@ -34,9 +35,38 @@ def load_config(path: Path) -> tuple[dict[str, Any], list[Camera]]:
     return raw, cameras
 
 
+def fetch_remote_config(config: dict[str, Any]) -> tuple[list[Camera], dict[str, str], bool]:
+    """Cameras and their addresses from the server. The addresses stay in memory and are never written to disk or logged."""
+    url = config["supabase_url"].rstrip("/") + "/functions/v1/gateway-config"
+    request = urllib.request.Request(url, headers={"x-camera-gateway-token": config["gateway_token"], "x-gateway-id": config["gateway_id"], "x-gateway-version": VERSION})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    cameras, streams = [], {}
+    for item in payload["cameras"]:
+        camera_id = str(uuid.UUID(str(item["camera_id"])))
+        if not str(item["url"]).startswith(("rtsp://", "rtsps://")):
+            continue
+        cameras.append(Camera(camera_id, config["gateway_id"], camera_id, str(item["protocol"]), int(config.get("segment_seconds", 60))))
+        streams[camera_id] = str(item["url"])
+    return cameras, streams, payload.get("recordings") is True
+
+
+def receiving(config: dict[str, Any], camera: Camera, now: float | None = None) -> bool:
+    """True while pictures really arrive: the newest segment file is still growing."""
+    root = Path(config["recording_dir"]) / camera.camera_id
+    newest = max((p.stat().st_mtime for p in root.glob("*.ts")), default=0) if root.exists() else 0
+    return (time.time() if now is None else now) - newest < 45
+
+
+def stop(process: subprocess.Popen) -> None:
+    process.terminate()
+    try: process.wait(timeout=10)
+    except subprocess.TimeoutExpired: process.kill()
+
+
 def resolve_stream(camera: Camera, secret_store: dict[str, str]) -> str:
     value = secret_store.get(camera.credential_ref)
-    if not value or not value.startswith("rtsp://"):
+    if not value or not value.startswith(("rtsp://", "rtsps://")):
         raise ValueError("credential reference missing or invalid")
     return value
 
@@ -284,7 +314,7 @@ def process_event_queue(config: dict[str, Any], cameras: list[Camera]) -> int:
 
 def prune_local_archive(config: dict[str, Any], now: float | None = None) -> int:
     """Bound local archive retention; cloud copy is authoritative after upload acknowledgement."""
-    hours = max(1, min(int(config.get("local_archive_retention_hours", 48)), 168))
+    hours = max(1, min(int(config.get("local_archive_retention_hours", 48)), 48))     # never longer than 48 hours, also not at the venue
     cutoff = (time.time() if now is None else now) - hours * 3600
     root = Path(config.get("archive_dir", str(Path(config.get("recording_dir", ".")) / "uploaded-archive")))
     removed = 0
@@ -329,33 +359,61 @@ def start_recording(config: dict[str, Any], camera: Camera, stream_url: str) -> 
     return subprocess.Popen(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp", "-i", stream_url, "-an", "-c", "copy", "-f", "segment", "-segment_time", str(camera.segment_seconds), "-reset_timestamps", "1", "-strftime", "1", output], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def run_once(config: dict[str, Any], cameras: list[Camera], streams: dict[str, str], recordings: bool,
+             processes: dict[str, tuple[str, float, subprocess.Popen]], now: float | None = None) -> None:
+    """One round: start, restart or stop recorders, report the real state of every camera, upload finished files."""
+    current = time.time() if now is None else now
+    wanted = {camera.camera_id: camera for camera in cameras}
+    for camera_id, (url, _, process) in list(processes.items()):
+        if camera_id not in wanted or streams.get(camera_id) != url:
+            stop(process); del processes[camera_id]
+    for camera in cameras:
+        state, error = "connecting", None
+        entry = processes.get(camera.camera_id)
+        try:
+            if entry is None or entry[2].poll() is not None:
+                if entry is not None: state, error = "error", "STREAM_ENDED"
+                stream = resolve_stream(camera, streams)
+                processes[camera.camera_id] = (stream, current, start_recording(config, camera, stream))
+            elif receiving(config, camera, current): state = "online"
+            elif current - entry[1] > 60:
+                state, error = "offline", "NO_PICTURES"
+                stop(entry[2]); del processes[camera.camera_id]          # started again in the next round
+        except (OSError, ValueError, RuntimeError):
+            state, error = "error", "STREAM_START_FAILED"
+        try: post_heartbeat(config, camera, state, error)
+        except (OSError, ValueError, RuntimeError): pass
+        if recordings: upload_finalized_segments(config, camera)
+    if recordings:
+        poll_activity_events(config, cameras)
+        process_event_queue(config, cameras)
+    prune_local_archive(config)
+    prune_unsent(config, current - (48 * 3600 if recordings else 600))
+
+
+def prune_unsent(config: dict[str, Any], cutoff: float) -> None:
+    """Files that could not be uploaded do not stay longer than 48 hours either; without the recordings service, 10 minutes."""
+    for item in Path(config["recording_dir"]).glob("*/*.ts"):
+        try:
+            if item.stat().st_mtime < cutoff: item.unlink()
+        except OSError: pass
+
+
 def run(config_path: Path) -> None:
     config, cameras = load_config(config_path)
-    secrets = json.loads(Path(config["secret_store"]).read_text())
-    processes: dict[str, subprocess.Popen] = {}
+    remote = not cameras
+    streams: dict[str, str] = {} if remote else json.loads(Path(config["secret_store"]).read_text())
+    recordings, fetched = True, 0.0
+    processes: dict[str, tuple[str, float, subprocess.Popen]] = {}
     while True:
-        for camera in cameras:
-            try:
-                upload_finalized_segments(config, camera)
-            except Exception:
-                pass
-            process = processes.get(camera.camera_id)
-            if process is None or process.poll() is not None:
-                try:
-                    post_heartbeat(config, camera, "connecting")
-                    stream = resolve_stream(camera, secrets)
-                    processes[camera.camera_id] = start_recording(config, camera, stream)
-                    post_heartbeat(config, camera, "online")
-                except Exception as exc:
-                    code = "STREAM_START_FAILED" if isinstance(exc, (OSError, ValueError, RuntimeError)) else "GATEWAY_ERROR"
-                    try: post_heartbeat(config, camera, "error", code)
-                    except Exception: pass
         try:
-            poll_activity_events(config, cameras)
-            process_event_queue(config, cameras)
-            prune_local_archive(config)
-        except Exception:
-            pass
+            if remote and time.time() - fetched >= 60:
+                cameras, streams, recordings = fetch_remote_config(config)
+                fetched = time.time()
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print("configuration not loaded:", type(error).__name__, flush=True)      # keep working with the last one
+        try: run_once(config, cameras, streams, recordings, processes)
+        except Exception as error: print("round failed:", type(error).__name__, flush=True)
         time.sleep(15)
 
 if __name__ == "__main__":

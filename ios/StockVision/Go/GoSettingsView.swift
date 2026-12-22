@@ -11,6 +11,7 @@ struct GoSettingsView: View {
     let onSignOut: () -> Void
     @EnvironmentObject private var language: LanguageStore
     @ObservedObject private var notifier = GoNotifier.shared
+    @Environment(\.services) private var services
     @State private var confirmSignOut = false
     @State private var changingPin = false
     @State private var pinChanged = false
@@ -33,10 +34,14 @@ struct GoSettingsView: View {
                     venueCard
                     SettingsGroup(title: tr("Venue")) {
                         NavigationLink { products() } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products")) }
+                        if services.contains("recognition") {
                         SettingsDivider()
                         Button { showSchedule = true } label: { SettingsRow(icon: "clock.fill", color: SV.accent, title: tr("Recognition hours"), value: store.venue?.recognitionEnabled == false ? tr("Off") : tr("On")) }
+                        }
+                        if services.contains("workers") {
                         SettingsDivider()
                         NavigationLink { WorkerManagementView(workspace: workspace) } label: { SettingsRow(icon: "person.2.fill", color: .green, title: tr("Workers and join codes")) }
+                        }
                         SettingsDivider()
                         Button { changingPin = true } label: { SettingsRow(icon: "lock.fill", color: .indigo, title: tr("Venue PIN"), value: tr("Change")) }
                     }
@@ -170,7 +175,7 @@ private struct ProfileScreen: View {
     }
 }
 
-private struct PasswordScreen: View {
+struct PasswordScreen: View {
     let api: BackendAPI
     @State private var one = ""
     @State private var two = ""
