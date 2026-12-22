@@ -218,6 +218,11 @@ jobs:
           plutil -p "$APP/Info.plist" | grep -E \
             "CFBundleIdentifier|NSCameraUsageDescription|CFBundleShortVersionString|CFBundleVersion" || true
 
+          if [ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$APP/Info.plist")" != "AppIcon" ] || ! ls "$APP"/AppIcon*.png; then
+            echo "::error::The app icon is missing."
+            exit 1
+          fi
+
       - name: Report Supabase / detector configuration
         if: steps.ipa.outputs.found == '0'
         run: |
