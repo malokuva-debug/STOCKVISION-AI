@@ -45,7 +45,7 @@ async function answer(route) {
 let failed = 0; const ok = (c, what) => { if (!c) { failed++; console.log('FAILED:', what); } };
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(f)] ?? 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0);
-  const base = `http://localhost:${web.address().port}/`, browser = await chromium.launch();
+  const base = `http://localhost:${web.address().port}/`, browser = await chromium.launch({ channel: process.env.WEB_BROWSER || undefined });
   const open = async (o = {}) => { const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'en-GB', ...o }); await c.route('https://aafxwbtkhfisxgjtbdpy.supabase.co/**', answer); const p = await c.newPage(); p.problems = []; p.on('pageerror', (e) => p.problems.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.problems.push(m.text()); }); return p; };
   const settle = async (p) => { await p.waitForTimeout(60); await p.waitForFunction(() => !document.querySelector('.spinner'), null, { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(40); };
   const visit = async (p, to, shot) => {

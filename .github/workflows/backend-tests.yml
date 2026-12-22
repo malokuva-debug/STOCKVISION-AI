@@ -68,8 +68,8 @@ jobs:
         with: { node-version: "22" }
       - run: python3 web/build_i18n.py --check
       - run: |
-          cd "$RUNNER_TEMP" && npm init -y > /dev/null && npm install --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps --only-shell chromium
-          NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/web/tests/run.cjs"
+          cd "$RUNNER_TEMP" && npm init -y > /dev/null && npm install --no-audit --no-fund playwright@1.56.1
+          WEB_BROWSER=chrome NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/web/tests/run.cjs"
 
   supabase:
     name: Migrations on a real Supabase stack
