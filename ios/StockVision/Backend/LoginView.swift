@@ -20,15 +20,15 @@ struct LoginView: View {
                     Button { sheet = .languages } label: { Label(languageName, systemImage: "globe").font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7).background(SV.surface, in: Capsule()).overlay(Capsule().stroke(SV.stroke, lineWidth: 1)) }.tint(SV.accent)
                 }
                 VStack(spacing: 14) {
-                    SVLogo(size: 84)
-                    (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(SV.display(30)).tracking(1.2)
+                    SVLogo(size: 118)
+                    SVWordmark(size: 36, centered: true)
                     Text(tr("Your venues, cameras and sales in one place.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
                 }.padding(.top, 8)
                 if SupabaseConfig.isConfigured {
                     VStack(spacing: 12) {
                         TextField(tr("Email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).loginField()
                         SecureField(tr("Password"), text: $password).textContentType(.password).loginField()
-                        Button { Task { await auth.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password) } } label: { if auth.isWorking { ProgressView().tint(.white) } else { Text(tr("Sign in")) } }
+                        Button { Task { await auth.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password) } } label: { if auth.isWorking { ProgressView().tint(SV.onAccent) } else { Text(tr("Sign in")) } }
                             .buttonStyle(SVPrimaryButtonStyle()).disabled(!canSubmit).padding(.top, 4)
                         if let message = auth.errorMessage { Text(message).font(.footnote).foregroundStyle(SV.danger).multilineTextAlignment(.center) }
                         HStack { Button(tr("Forgot password?")) { sheet = .forgot }; Spacer(); Button(tr("I have a code")) { sheet = .code } }.font(.footnote.weight(.semibold)).tint(SV.accent).padding(.top, 4)
@@ -43,7 +43,9 @@ struct LoginView: View {
                 } else { Label(tr("Online sign-in is not set up in this build"), systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(SV.warn).svCard() }
             }.padding(24).frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively).svBackdrop()
+        .scrollDismissesKeyboard(.interactively)
+        .background(alignment: .top) { RadialGradient(colors: [SV.accent.opacity(0.20), .clear], center: .top, startRadius: 0, endRadius: 420).frame(height: 520).ignoresSafeArea() }
+        .svBackdrop()
         .sheet(item: $sheet) { s in
             switch s {
             case .languages: NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { sheet = nil }).navigationBarTitleDisplayMode(.inline) }.modalRoot()

@@ -94,8 +94,8 @@ struct VenueGateView: View {
 
     private var topBar: some View {
         HStack(spacing: 9) {
-            SVLogo(size: 28)
-            (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(.subheadline.weight(.bold))
+            SVLogo(size: 38)
+            SVWordmark(size: 17)
             Spacer()
             Menu {
                 if let email = auth.session?.email { Text(email) }
@@ -135,7 +135,7 @@ struct VenueCard: View {
                 HStack(spacing: 6) {
                     GoPill(text: venue.isActive ? tr("Active") : tr("Inactive"), color: venue.isActive ? SV.ok : SV.textSecondary, dot: true).background(.black.opacity(0.5), in: Capsule())
                     if let notice { GoPill(text: notice, color: SV.warn).background(.black.opacity(0.5), in: Capsule()) }
-                    if isOpen { GoPill(text: tr("Open now"), color: .white).background(SV.accent, in: Capsule()) }
+                    if isOpen { GoPill(text: tr("Open now"), color: SV.onAccent).background(SV.accent, in: Capsule()) }
                     if venue.openRisks > 0 { GoPill(text: tr("%d to review", venue.openRisks), color: SV.warn).background(.black.opacity(0.5), in: Capsule()) }
                 }.padding(12)
             }

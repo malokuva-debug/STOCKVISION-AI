@@ -1,6 +1,8 @@
 // The owner's screens: the same as in the iPhone app.
 import { Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
-import { reportPage } from './report.js';
+import { svg } from './glass.js';
+import { kindOf } from './kinds.js';
+import { reportPage, trendCard } from './report.js';
 import { isSealed, seal, vault } from './vault.js';
 import { activitiesPage, activityList, activityPage, cameraState, CLASSES, isOnline, noActivities, title } from './activities.js';
 
@@ -119,6 +121,12 @@ export function venueGate(root, opened, signOut) {
   draw();
 }
 
+/** Sales of this month and of the last 7 days, for the dashboard. Without the reports of migration 0025 it simply stays away. */
+async function recentSales(api, id) {
+  const n = new Date(), day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, first = day(new Date(n.getFullYear(), n.getMonth(), 1)), week = day(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6));
+  try { const r = await api.rpc('owner_report', { p_from: first < week ? first : week, p_to: day(n), p_location: id }); return { month: r.days.filter((d) => d.day >= first).reduce((a, d) => a + d.total, 0), week: r.days.filter((d) => d.day >= week) }; } catch { return { month: null, week: null }; }
+}
+
 /** One open venue. */
 export function ownerApp(root, account, switchVenue, signOut) {
   const api = new Api(), open = store.get('venue', sessionStorage), id = open.id, has = (s) => account.services.includes(s), filter = {}, activities = (f) => { for (const k of ['venue', 'cls', 'status', 'camera', 'query', 'period']) filter[k] = f[k] ?? ''; go('activities'); };
@@ -145,18 +153,21 @@ export function ownerApp(root, account, switchVenue, signOut) {
 
   const pages = {
     async dashboard() {
-      const [v, s, recent, subs, profile] = await Promise.all([loadVenues(), api.rpc('dashboard_summary', { p_location: id }), api.activities({ venue: id }, 5), api.rpc('my_subscriptions'), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner })]);
+      const [v, s, recent, subs, profile, { month, week }] = await Promise.all([loadVenues(), api.rpc('dashboard_summary', { p_location: id }), api.activities({ venue: id }, 5), api.rpc('my_subscriptions'), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner }), recentSales(api, id)]);
       const sub = subs.venues.find((x) => x.location_id === id); if (sub && sub.state !== 'active') { switchVenue(); return ''; }
       currency = s.currency; const off = s.cameras_total - s.cameras_online, a = change(s.sales_today, s.sales_yesterday), b = change(s.sales_48h, s.sales_previous_48h);
-      return [head(fmt.greeting(profile[0]?.display_name), tr('Here is what is happening at your venue')), sub?.open_amount > 0 && h('a', { href: '#/subscription' }, due(sub)), v && cover(api, v, { to: 'venue/' + id }),
-        h('div', { cls: 'stats' }, tile(tr('Sales Today'), fmt.money(s.sales_today, s.currency), 'cash', a ? tr('%@ vs yesterday', a[0]) : tr('%d sales', s.sales_today_count), a ? (a[1] ? 'green' : 'orange') : '', () => activities({ venue: id, cls: 'confirmed_sale', period: 'today' })),
+      return [head(tr('Dashboard'), fmt.greeting(profile[0]?.display_name), h('button', { cls: 'round bell', 'aria-label': tr('Risk Activities') + ': ' + s.open_risks, onclick: () => activities({ venue: id, status: 'unresolved' }) }, icon('bell'), s.open_risks > 0 && h('i', null, s.open_risks > 99 ? '99+' : s.open_risks))),
+        h('button', { cls: 'venuebar', 'aria-label': tr('Switch venue') + ': ' + (v?.name ?? open.name), onclick: switchVenue }, picture(api, id + '/venue.jpg'), h('span', { cls: 'grow' }, v?.name ?? open.name), icon('right', 'chev')), sub?.open_amount > 0 && h('a', { href: '#/subscription' }, due(sub)),
+        h('button', { cls: 'money', onclick: () => activities({ venue: id, cls: 'confirmed_sale', period: 'today' }) }, h('span', null, tr('Sales Today')), h('b', null, fmt.money(s.sales_today, s.currency)), h('small', null, a ? (a[1] ? '↑ ' : '↓ ') + tr('%@ vs yesterday', a[0]) : tr('%d sales', s.sales_today_count)), svg('svg', { viewBox: '0 0 58 52', 'aria-hidden': 'true' }, ...[[0, 32], [21, 19], [42, 0]].map(([x, y]) => svg('rect', { x, y, width: 16, height: 52 - y, rx: 4 })))),
+        h('div', { cls: 'stats' }, tile(tr('Month total'), month === null ? '—' : fmt.money(month, s.currency), 'cash', tr('Sales report'), '', () => go('report')),
           tile(tr('Cameras Active'), `${s.cameras_online} / ${s.cameras_total}`, 'video', s.cameras_total === 0 ? tr('No cameras yet') : off > 0 ? tr('%d offline', off) : tr('All online'), s.cameras_total === 0 ? '' : off > 0 ? 'orange' : 'green', () => go('camera')),
           tile(tr('48 Hours Sales'), fmt.money(s.sales_48h, s.currency), 'clock', b ? tr('%@ vs previous 48h', b[0]) : tr('%d sales', s.sales_48h_count), b ? (b[1] ? 'green' : 'orange') : '', () => activities({ venue: id, cls: 'confirmed_sale' })),
           tile(tr('Risk Activities'), String(s.open_risks), 'shield', s.open_risks > 0 ? tr('Needs attention') : tr('All clear'), s.open_risks > 0 ? 'orange' : 'green', () => activities({ venue: id, status: 'unresolved' }))),
+        week && trendCard(week, s.currency),
         h('a', { cls: 'feature', href: '#/report' }, icon('chart'), h('span', { cls: 'grow' }, h('b', null, tr('Sales report')), h('small', null, tr('Revenue, products and venues, also as PDF'))), icon('right', 'chev')),
         h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: id }) }, tr('View All'))), recent.length ? activityList(recent) : noActivities()];
     },
-    async activities() { if (!venues.length) await loadVenues(); return activitiesPage(api, filter, () => venues)(); },
+    async activities() { if (!venues.length) await loadVenues(); return activitiesPage(api, filter, () => venues, back('dashboard', tr('Dashboard')))(); },
     activity: activityPage(api),
     async camera() {
       if (!has('cameras')) return [head(tr('Camera'), open.name), empty('lock', tr('Not part of your plan'), tr('Contact Gastro Smart to switch on venue cameras.'))];
@@ -173,7 +184,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
     async venues() {
       await loadVenues(); const need = venues.filter((v) => v.open_risks > 0).length, sum = (k) => venues.reduce((n, v) => n + v[k], 0), n = (t, v, c = '') => h('div', null, h('small', null, t), h('b', { cls: c }, v));
       return [head(tr('Venues'), tr('Manage your business locations'), h('button', { cls: 'button small', onclick: () => venueForm(tr('New venue'), {}, async (x) => { await createVenue(api)(x); go('venues'); }) }, icon('plus'), tr('Add venue'))),
-        card(h('div', { cls: 'totals' }, n(tr('Venues'), venues.length), n(tr('Online cameras'), `${sum('cameras_online')} / ${sum('cameras_total')}`), n(tr('Need attention'), need, need ? 'orange' : 'green'))), h('div', { cls: 'covers' }, venues.map((v) => cover(api, v, { to: 'venue/' + v.id, open: v.id === id })))];
+        card(h('div', { cls: 'totals' }, n(tr('Venues'), venues.length), n(tr('Online cameras'), `${sum('cameras_online')} / ${sum('cameras_total')}`), n(tr('Need attention'), need, need ? 'orange' : 'green'))), h('div', { cls: 'rows' }, venues.map((v) => h('a', { cls: 'row place', href: '#/venue/' + v.id }, picture(api, v.id + '/venue.jpg'), h('span', { cls: 'grow' }, h('b', null, v.name), h('small', null, v.cameras_total === 0 ? tr('No cameras yet') : tr('%d of %d cameras online', v.cameras_online, v.cameras_total)), h('span', { cls: 'pills' }, pill(v.is_active ? tr('Active') : tr('Inactive'), v.is_active ? 'green' : ''), v.id === id && pill(tr('Open now'), 'blue'), v.open_risks > 0 && pill(tr('%d to review', v.open_risks), 'orange'))), icon('right', 'chev'))))];
     },
     async venue(vid) {
       await loadVenues(); const v = venues.find((x) => x.id === vid); if (!v) return [back('venues', tr('Venues'))];
@@ -191,7 +202,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
       const [v, profile, subs] = await Promise.all([loadVenues(), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner }), api.rpc('my_subscriptions'), loadPrefs()]), sub = subs.venues.find((s) => s.location_id === id);
       return [h('h1', null, tr('Settings')), h('a', { cls: 'row boxed', href: '#/profile' }, picture(api, 'profile.jpg', 'circle', 'person'), h('span', { cls: 'grow' }, h('b', null, profile[0]?.display_name || tr('Add your name')), h('small', null, auth.session?.email), pill(tr('Business owner'), 'blue')), icon('right', 'chev')),
         h('button', { cls: 'row boxed', onclick: switchVenue }, picture(api, id + '/venue.jpg', 'square'), h('span', { cls: 'grow' }, h('small', null, tr('Open now')), h('b', null, v?.name ?? open.name)), pill(tr('Switch venue'), 'blue')),
-        group(tr('Venue'), null, row({ ic: 'chart', title: tr('Sales report'), value: 'PDF', to: 'report' }), row({ ic: 'cash', color: 'green', title: tr('Subscription'), value: sub && subState(sub), valueColor: sub?.open_amount > 0 ? 'orange' : '', to: 'subscription' }), row({ ic: 'cup', color: 'orange', title: tr('Products'), to: 'products' }),
+        group(tr('Venue'), null, row({ ic: 'chart', title: tr('Sales report'), value: 'PDF', to: 'report' }), row({ ic: 'cash', color: 'green', title: tr('Subscription'), value: sub && subState(sub), valueColor: sub?.open_amount > 0 ? 'orange' : '', to: 'subscription' }),
           has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), value: v?.recognition_enabled === false ? tr('Off') : tr('On'), to: 'schedule/' + id }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Workers and join codes'), to: 'workers' }),
           row({ ic: 'lock', color: 'purple', title: tr('Venue PIN'), value: tr('Change'), run: () => { const d = dialog(tr('Venue PIN'), pinPad(api, { id, name: v?.name ?? open.name }, true, () => { d.close(); toast(tr('The venue PIN was changed.'), { color: 'green' }); })); } })),
         group(tr('General'), null, row({ ic: 'bell', color: 'red', title: tr('Notifications'), value: !prefs.enabled ? tr('Off') : globalThis.Notification?.permission === 'denied' ? tr('Blocked') : tr('On'), to: 'notifications' }), row({ ic: 'globe', color: 'green', title: tr('Language'), value: LANGUAGES.find(([c]) => c === lang())[1], to: 'language' })),
@@ -204,7 +215,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
     },
     async products() {
       const list = await api.rpc('owner_products', { p_location: id }), s = await api.rpc('dashboard_summary', { p_location: id });
-      return productsPage(list, s.currency, { save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, back('settings', tr('Settings')), tr('Products'));
+      return productsPage(list, s.currency, { save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
     },
     async subscription() { return [back('settings', tr('Settings')), h('h1', null, tr('Subscription')), ...await subscriptionCards(api)]; },
     async schedule(vid = id) { return schedulePage(api, venues.find((v) => v.id === vid) ?? (await loadVenues(), venues.find((v) => v.id === vid))); },
@@ -219,10 +230,10 @@ export function ownerApp(root, account, switchVenue, signOut) {
     language: languagePage('settings', tr('Settings')),
     async password() { return [back('settings', tr('Settings')), h('h1', null, tr('Change password')), card(passwordForm(async (password) => { vault.password = password; try { await vault.ready(api); } catch { vault.password = null; toast(tr('The password was changed, but your private data still opens with the old one. Sign out and in again.')); return; } toast(tr('Password changed.'), { color: 'green' }); if (vault.code) showRecoveryCode(); }))]; },
     async private() { return privatePage(api); },
-    async report() { if (!venues.length) await loadVenues(); return reportPage(api, 'owner', back('settings', tr('Settings')), venues); },
+    async report() { if (!venues.length) await loadVenues(); return reportPage(api, 'owner', back('dashboard', tr('Dashboard')), venues); },
   };
-  for (const [p, t] of Object.entries({ activity: 'activities', venue: 'venues', profile: 'settings', products: 'settings', subscription: 'settings', private: 'settings', report: 'settings', schedule: 'settings', workers: 'settings', notifications: 'settings', language: 'settings', password: 'settings' })) pages[p].tab = t;
-  return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['activities', tr('Activities'), 'pulse'], ['camera', tr('Camera'), 'video'], ['venues', tr('Venues'), 'venue'], ['settings', tr('Settings'), 'gear']] });
+  for (const [p, t] of Object.entries({ activities: 'dashboard', activity: 'dashboard', venue: 'venues', profile: 'settings', subscription: 'settings', private: 'settings', report: 'dashboard', schedule: 'settings', workers: 'settings', notifications: 'settings', language: 'settings', password: 'settings' })) pages[p].tab = t;
+  return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['camera', tr('Camera'), 'video'], ['products', tr('Products'), 'goods'], ['venues', tr('Venues'), 'venue'], ['settings', tr('More'), 'more']] });
 }
 
 /** Name and price, nothing else. Also used by the Super Admin. */
@@ -234,7 +245,14 @@ export function productsPage(list, currency, on, top, name) {
       p && action(tr('Delete product'), async () => { d.close(); confirm(tr('Delete this product?'), `${p.name}. ${tr('It disappears from all your venues. Past sales stay.')}`, tr('Delete'), async () => { await on.remove(p.id); on.again(); }); }, { cls: 'quiet red' }));
     n.focus();
   };
-  return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length ? h('div', { cls: 'rows' }, list.map((p) => row({ title: p.name, value: p.price === null ? '—' : currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2), run: () => edit(p) }))) : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
+  let kind = '', words = ''; const goods = h('div', { cls: 'goods' }), chips = h('div', { cls: 'chips' }), all = list.map((p) => ({ ...p, kind: kindOf(p.name) })), kinds = [['drink', tr('Drinks')], ['food', tr('Food')], ['other', tr('Other')]].filter(([k]) => all.some((p) => p.kind[0] === k));
+  const draw = () => {
+    chips.replaceChildren(...[['', tr('All')], ...kinds].map(([k, t]) => h('button', { cls: 'chip blue' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); } }, t)));
+    const shown = all.filter((p) => (!kind || p.kind[0] === kind) && p.name.toLowerCase().includes(words.trim().toLowerCase()));
+    goods.replaceChildren(...(shown.length ? shown.map((p) => h('button', { cls: 'good', onclick: () => edit(p) }, h('span', { cls: 'art' }, icon(p.kind[1])), h('b', null, p.name), p.price === null ? h('span', { cls: 'orange' }, tr('Add price')) : h('span', null, currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2)))) : [note(tr('Nothing found'))]));
+  };
+  draw();
+  return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length > 6 && h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search products'), 'aria-label': tr('Search products'), oninput: (e) => { words = e.target.value; draw(); } })), kinds.length > 1 && chips, list.length ? goods : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
 }
 
 /** Encrypted employee names and notes: what it is, and the way back after a forgotten password. */

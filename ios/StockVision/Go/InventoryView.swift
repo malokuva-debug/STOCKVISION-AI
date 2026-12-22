@@ -1,6 +1,7 @@
 import SwiftUI
 
-enum AppTab: Hashable { case dashboard, activities, camera, venues, settings }
+/// `activities` has no place in the bar: it opens from the dashboard and goes back to it.
+enum AppTab: Hashable { case dashboard, activities, camera, products, venues, settings }
 
 private func formatQuantity(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(0...2)))

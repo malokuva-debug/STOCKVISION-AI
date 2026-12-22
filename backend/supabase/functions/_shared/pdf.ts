@@ -30,7 +30,7 @@ export class Pdf {
     this.put(`${rgb(color)} rg ${n(x + r)} ${n(low)} m ${n(x + w - r)} ${n(low)} l ${n(x + w - r + k)} ${n(low)} ${n(x + w)} ${n(low + r - k)} ${n(x + w)} ${n(low + r)} c ${n(x + w)} ${n(top - r)} l ${n(x + w)} ${n(top - r + k)} ${n(x + w - r + k)} ${n(top)} ${n(x + w - r)} ${n(top)} c ${n(x + r)} ${n(top)} l ${n(x + r - k)} ${n(top)} ${n(x)} ${n(top - r + k)} ${n(x)} ${n(top - r)} c ${n(x)} ${n(low + r)} l ${n(x)} ${n(low + r - k)} ${n(x + r - k)} ${n(low)} ${n(x + r)} ${n(low)} c f`);
   }
   /** `y` is the baseline. Text longer than `max` points ends with an ellipsis. */
-  text(s: string, x: number, y: number, { size = 9, font = 'regular', color = '#14213d', align = 'left', max }: TextStyle = {}, page?: number) {
+  text(s: string, x: number, y: number, { size = 9, font = 'regular', color = '#1b1c20', align = 'left', max }: TextStyle = {}, page?: number) {
     if (max && widthOf(s, size, font) > max) { let c = [...s]; while (c.length && widthOf(c.join('') + '…', size, font) > max) c = c.slice(0, -1); s = c.join('').trimEnd() + '…'; }
     const left = align === 'left' ? x : x - widthOf(s, size, font) / (align === 'right' ? 1 : 2), hex = glyphs(s, font).map((g) => g[0].toString(16).padStart(4, '0')).join('');
     this.put(`BT /${font === 'bold' ? 'B' : 'R'} ${n(size)} Tf ${rgb(color)} rg ${n(left)} ${n(Pdf.height - y)} Td <${hex}> Tj ET`, page);

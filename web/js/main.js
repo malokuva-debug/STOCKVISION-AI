@@ -53,7 +53,7 @@ function openLink(q) {
 function login() {
   const email = h('input', { type: 'email', autocomplete: 'username', autocapitalize: 'off', required: true }), pass = h('input', { type: 'password', autocomplete: 'current-password', required: true }), problem = h('div'), known = store.get('workerVenues') ?? [];
   const b = action(tr('Sign in'), async () => { if (!email.value.includes('@') || !pass.value) return; await auth.signIn(email.value.trim(), pass.value); vault.password = pass.value; store.set('venue', null, sessionStorage); location.hash = ''; start(); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e instanceof ApiError && e.status === 400 ? tr('Wrong email or password.') : e)) });
-  page(languages(), h('h1', null, tr('Sign in')), h('p', null, tr('Your venues, cameras and sales in one place.')),
+  page(h('div', { cls: 'between' }, h('span'), select(LANGUAGES, lang(), (c) => { setLanguage(c); location.reload(); })), h('div', { cls: 'welcome' }, logo(true), h('p', null, tr('Your venues, cameras and sales in one place.'))),
     h('form', { cls: 'card', onsubmit: (e) => { e.preventDefault(); b.click(); } }, field(tr('Email'), email), field(tr('Password'), pass), problem, b, h('button', { type: 'submit', cls: 'hidden' }), h('div', { cls: 'between' }, h('button', { type: 'button', cls: 'link', onclick: () => forgot(email.value) }, tr('Forgot password?')), h('button', { type: 'button', cls: 'link', onclick: () => code(email.value) }, tr('I have a code')))),
     card(h('h2', null, tr('Employees')), h('div', { cls: 'buttons' }, known.length > 0 && h('button', { cls: 'button quiet', onclick: () => pin(known) }, tr('Employee sign-in')), h('button', { cls: 'button quiet', onclick: join }, tr('I have a join code')))));
 }

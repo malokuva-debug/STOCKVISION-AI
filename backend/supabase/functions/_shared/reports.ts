@@ -19,7 +19,7 @@ const words = {
     incomeMonth: 'Pranuar sipas muajve', customers: 'Klientët', customer: 'Klienti', toCollect: 'Për t’u arkëtuar me para në dorë', list: 'Të gjitha pagesat', date: 'Data', what: 'Për', amount: 'Shuma', due: 'Afati', kinds: { month: 'Muaj', cameras: 'Kamera shtesë', gift: 'Kohë falas' } as Record<string, string>, paid: 'Paguar', waived: 'Falas', deleted: 'Klient i fshirë', noPayments: 'Nuk ka pagesa në këtë periudhë.', openCol: 'Hapur',
     note: 'Pasqyrë e brendshme. Nuk është faturë dhe as dokument fiskal.', created: 'Krijuar', page: (a: number, b: number) => `Faqja ${a} nga ${b}`, months12: ['Janar', 'Shkurt', 'Mars', 'Prill', 'Maj', 'Qershor', 'Korrik', 'Gusht', 'Shtator', 'Tetor', 'Nëntor', 'Dhjetor'], weekdays: ['Die', 'Hën', 'Mar', 'Mër', 'Enj', 'Pre', 'Sht'] },
 };
-const C = { navy: '#0a1a3f', blue: '#1678ed', light: '#eaf2fe', ink: '#14213d', dim: '#66758c', line: '#e3e9f2', soft: '#f6f9fd', green: '#1e8e55', orange: '#c26a05', red: '#c93838' };
+const C = { navy: '#17181d', blue: '#f0b024', light: '#fdf3da', ink: '#1b1c20', dim: '#6b6e76', line: '#e6e6e9', soft: '#f6f6f7', green: '#1e8e55', orange: '#c26a05', red: '#c93838' };
 const M = 40, W = Pdf.width - 2 * M, BOTTOM = Pdf.height - 52;
 
 function number(v: number, l: Language, digits: number) {
@@ -43,8 +43,8 @@ class Page {
     this.pdf.addPage();
     if (this.pdf.count === 1) {
       this.pdf.rect(0, 0, Pdf.width, 118, C.navy); this.pdf.rect(0, 118, Pdf.width, 3, C.blue); this.pdf.logo(M, 32, 52);
-      this.pdf.text('Gastro', M + 66, 65, { size: 21, font: 'bold', color: '#ffffff' }); this.pdf.text('Smart', M + 66 + widthOf('Gastro ', 21, 'bold'), 65, { size: 21, font: 'bold', color: '#54a5ff' });
-      this.pdf.text(this.title, Pdf.width - M, 55, { size: 15, font: 'bold', color: '#ffffff', align: 'right' }); this.pdf.text(this.period, Pdf.width - M, 76, { size: 10.5, color: '#b9d2f8', align: 'right' });
+      this.pdf.text('Gastro', M + 66, 65, { size: 21, font: 'bold', color: '#ffffff' }); this.pdf.text('Smart', M + 66 + widthOf('Gastro ', 21, 'bold'), 65, { size: 21, font: 'bold', color: '#f5b82e' });
+      this.pdf.text(this.title, Pdf.width - M, 55, { size: 15, font: 'bold', color: '#ffffff', align: 'right' }); this.pdf.text(this.period, Pdf.width - M, 76, { size: 10.5, color: '#d3d4d8', align: 'right' });
       this.pdf.text(this.subject, M, 157, { size: 20, font: 'bold', max: W }); this.y = 178;
     } else { this.pdf.rect(0, 0, Pdf.width, 5, C.blue); this.pdf.text(this.title, M, 32, { size: 9, font: 'bold', color: C.dim }); this.pdf.text(`${this.subject} · ${this.period}`, Pdf.width - M, 32, { size: 9, color: C.dim, align: 'right', max: 330 }); this.y = 50; }
   }
@@ -52,11 +52,11 @@ class Page {
   tiles(list: { name: string; value: string; under?: string; color?: string; main?: boolean }[]) {
     const gap = 10, w = (W - gap * (list.length - 1)) / list.length;
     list.forEach((t, i) => {
-      const x = M + i * (w + gap); this.pdf.rect(x, this.y, w, 74, t.main ? C.blue : C.soft, 9);
-      this.pdf.text(t.name, x + 12, this.y + 20, { size: 8.5, color: t.main ? '#dbeaff' : C.dim, max: w - 24 });
+      const x = M + i * (w + gap); this.pdf.rect(x, this.y, w, 74, t.main ? '#0f9d50' : C.soft, 9);
+      this.pdf.text(t.name, x + 12, this.y + 20, { size: 8.5, color: t.main ? '#e4fff0' : C.dim, max: w - 24 });
       let size = 17; while (size > 9 && widthOf(t.value, size, 'bold') > w - 24) size -= 0.5;
       this.pdf.text(t.value, x + 12, this.y + 43, { size, font: 'bold', color: t.main ? '#ffffff' : C.ink });
-      if (t.under) { let u = 7.5; while (u > 5.5 && widthOf(t.under, u) > w - 24) u -= 0.25; this.pdf.text(t.under, x + 12, this.y + 61, { size: u, color: t.main ? '#dbeaff' : t.color ?? C.dim, max: w - 24 }); }
+      if (t.under) { let u = 7.5; while (u > 5.5 && widthOf(t.under, u) > w - 24) u -= 0.25; this.pdf.text(t.under, x + 12, this.y + 61, { size: u, color: t.main ? '#e4fff0' : t.color ?? C.dim, max: w - 24 }); }
     });
     this.y += 74 + 26;
   }
@@ -66,7 +66,7 @@ class Page {
     const step = 10 ** Math.floor(Math.log10(top)), max = [1, 1.5, 2, 3, 4, 5, 7.5, 10].map((k) => k * step).find((x) => x >= top)!, left = Math.max(...[0, 0.5, 1].map((k) => widthOf(show(max * k), 7))) + 8, w = (W - left) / list.length, every = Math.max(1, Math.ceil(Math.max(...list.map((x) => widthOf(x.name, 7))) * 1.35 / w));
     this.heading(title, h + 30);
     for (const k of [0, 0.5, 1]) { const y = this.y + h - h * k; this.pdf.rect(M + left, y, W - left, 0.6, C.line); this.pdf.text(show(max * k), M + left - 6, y + 2.5, { size: 7, color: C.dim, align: 'right' }); }
-    list.forEach((x, i) => { const b = h * x.value / max, bw = Math.min(w * 0.68, 34), bx = M + left + i * w + (w - bw) / 2; this.pdf.rect(bx, this.y + h - b, bw, b, x.value === top ? C.blue : '#8fc0fa', Math.min(2.5, b / 2)); if (i % every === 0) this.pdf.text(x.name, bx + bw / 2, this.y + h + 12, { size: 7, color: C.dim, align: 'center' }); });
+    list.forEach((x, i) => { const b = h * x.value / max, bw = Math.min(w * 0.68, 34), bx = M + left + i * w + (w - bw) / 2; this.pdf.rect(bx, this.y + h - b, bw, b, x.value === top ? C.blue : '#f4d793', Math.min(2.5, b / 2)); if (i % every === 0) this.pdf.text(x.name, bx + bw / 2, this.y + h + 12, { size: 7, color: C.dim, align: 'center' }); });
     this.y += h + 34;
   }
   table(title: string, columns: Column[], rows: Cell[][], total?: string[]) {

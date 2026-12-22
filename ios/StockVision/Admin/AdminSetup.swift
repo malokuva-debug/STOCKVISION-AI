@@ -307,7 +307,7 @@ struct AdminProductList: View {
             HStack(spacing: 10) {
                 TextField(tr("Name"), text: $name).focused($nameFocused).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 TextField(tr("Price"), text: $price).keyboardType(.decimalPad).frame(width: 84).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                Button { save() } label: { Image(systemName: editing == nil ? "plus" : "checkmark").font(.headline).foregroundStyle(.white).frame(width: 48, height: 48).background(SV.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
+                Button { save() } label: { Image(systemName: editing == nil ? "plus" : "checkmark").font(.headline).foregroundStyle(SV.onAccent).frame(width: 48, height: 48).background(SV.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
                     .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || ProductEditor.price(price) == nil).accessibilityLabel(editing == nil ? tr("Add product") : tr("Save product"))
             }.foregroundStyle(.white)
             if editing != nil { Button(tr("Cancel editing")) { clear() }.font(.footnote).foregroundStyle(SV.accent) }

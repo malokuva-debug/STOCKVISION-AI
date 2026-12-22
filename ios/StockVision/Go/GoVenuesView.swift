@@ -13,14 +13,17 @@ struct GoVenuesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     GoHeader(title: tr("Venues"), subtitle: tr("Manage your business locations")) {
-                        Button { adding = true } label: { Label(tr("Add venue"), systemImage: "plus").font(.footnote.weight(.semibold)) }
+                        Button { adding = true } label: { Label(tr("Add venue"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.tint(SV.accent)
                             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     if store.loaded { totals }
-                    ForEach(store.venues) { v in
-                        NavigationLink(value: v.id) { VenueCard(api: store.api, venue: v, isOpen: v.id == store.venueId) }.buttonStyle(SVPressStyle())
-                    }
+                    VStack(spacing: 0) {
+                        ForEach(store.venues) { v in
+                            NavigationLink(value: v.id) { place(v) }.buttonStyle(SVPressStyle())
+                            if v.id != store.venues.last?.id { Rectangle().fill(SV.stroke).frame(height: 1) }
+                        }
+                    }.background(SV.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(SV.stroke, lineWidth: 1))
                     if !store.loaded && store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 }
                 .padding(16)
@@ -38,6 +41,23 @@ struct GoVenuesView: View {
                 } catch { return goMessage(error) }
             } }
         }
+    }
+
+    private func place(_ v: VenueOverview) -> some View {
+        HStack(spacing: 13) {
+            GoImage(api: store.api, name: "\(v.id)/venue.jpg", fallbackIcon: "building.2").frame(width: 78, height: 66).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(v.name).font(.body.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(v.camerasTotal == 0 ? tr("No cameras yet") : tr("%d of %d cameras online", v.camerasOnline, v.camerasTotal)).font(.caption).foregroundStyle(SV.textSecondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    GoPill(text: v.isActive ? tr("Active") : tr("Inactive"), color: v.isActive ? SV.ok : SV.textSecondary)
+                    if v.id == store.venueId { GoPill(text: tr("Open now"), color: SV.accent) }
+                    if v.openRisks > 0 { GoPill(text: "\(v.openRisks)", color: SV.warn, dot: true) }
+                }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(SV.accent)
+        }.padding(10).padding(.trailing, 4).contentShape(Rectangle())
     }
 
     private var totals: some View {

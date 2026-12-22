@@ -286,7 +286,7 @@ enum Translations {
         "Good Evening": "Mirëmbrëma",
         "Here is what is happening at your venue": "Ja çfarë po ndodh në lokalin tuaj",
         "Inactive": "Joaktiv",
-        "Sales Today": "Shitjet sot",
+        "Sales Today": "Pazari i sotëm",
         "%@ vs yesterday": "%@ ndaj djeshme",
         "%d sales": "%d shitje",
         "Cameras Active": "Kamerat aktive",
@@ -1019,5 +1019,10 @@ enum Translations {
         "Your recovery code": "Kodi juaj i rikuperimit",
         "tenant: deleted": "klienti: u fshi",
         "Names of employees, internal notes and labels of join codes are encrypted with your own key. Gastro Smart stores them, but cannot open them.": "Emrat e punonjësve, shënimet e brendshme dhe emërtimet e kodeve të ftesës enkriptohen me çelësin tuaj. Gastro Smart i ruan, por nuk mund t’i hapë.",
+        "Month total": "Totali i muajit",
+        "Last 7 days": "Trendi 7 ditëve",
+        "Drinks": "Pije",
+        "Food": "Ushqim",
+        "Other": "Të tjera",
     ]
 }

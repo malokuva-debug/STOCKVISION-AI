@@ -16,7 +16,7 @@ export function h(tag, props, ...kids) {
   return e;
 }
 const shapes = {
-  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', pulse: 'M3 12h4l3-8 4 16 3-8h4', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3z', venue: 'M4 21V4h10v17M14 9h6v12M7 8h4M7 12h4M7 16h4M3 21h18', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  bottle: 'M10 2h4v4l2 4v11H8V10l2-4zM8 13h8M8 17h8', food: 'M7 3v7a2 2 0 004 0V3M9 3v18M17 21V3c-3 1-4 5-4 9h4', goods: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9', more: 'M4 7h16M4 12h16M4 17h16', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', pulse: 'M3 12h4l3-8 4 16 3-8h4', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3z', venue: 'M4 21V4h10v17M14 9h6v12M7 8h4M7 12h4M7 16h4M3 21h18', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   cash: 'M3 7h18v10H3zM12 10a2 2 0 100 4 2 2 0 000-4z', brain: 'M12 5a3 3 0 00-6 1 4 4 0 00-1 7 3 3 0 003 5 3 3 0 004 1zM12 5a3 3 0 016 1 4 4 0 011 7 3 3 0 01-3 5 3 3 0 01-4 1z', person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-5 4-7 8-7s8 2 8 7', people: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2 20c0-4 3-6 7-6s7 2 7 6M16 5.5a3 3 0 010 6M18 14.5c2.5.8 4 2.5 4 5.5',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l9-9M17 6l3 3', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', check: 'M5 13l4 4L19 7', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', stop: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16v.5', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   megaphone: 'M4 10v4h3l9 5V5L7 10zM19 9c1.5 2 1.5 4 0 6', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2', cup: 'M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M8 3v2M12 3v2', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z',
@@ -26,7 +26,7 @@ export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
 }
-export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.png', alt: '', width: 30, height: 30 }), h('b', null, 'Gastro ', h('i', null, 'Smart')));
+export const logo = (large) => h('span', { cls: 'logo' + (large ? ' large' : '') }, h('img', { src: 'logo.png', alt: '', width: 34, height: 34 }), h('b', null, h('span', null, 'Gastro ', h('i', null, 'Smart')), h('small', null, 'by qpotoku')));
 
 // ----- languages -----
 export const LANGUAGES = [['sq', 'Shqip'], ['en', 'English']];

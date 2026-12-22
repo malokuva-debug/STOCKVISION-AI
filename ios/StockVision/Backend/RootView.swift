@@ -35,7 +35,7 @@ struct RootView: View {
         .environmentObject(language)
         .environment(\.layoutDirection, language.layoutDirection)
         .environment(\.locale, language.locale)
-        .tint(SV.accent)
+        .tint(SV.accent).toggleStyle(SwitchToggleStyle(tint: SV.ok))
         .svBackdrop()
         .onOpenURL { url in          // here, so an invitation also works when the app was never opened before
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
