@@ -11,6 +11,7 @@ struct GoSettingsView: View {
     let onSignOut: () -> Void
     @EnvironmentObject private var language: LanguageStore
     @ObservedObject private var notifier = GoNotifier.shared
+    @ObservedObject private var privateData = PrivateData.shared
     @Environment(\.services) private var services
     @State private var confirmSignOut = false
     @State private var changingPin = false
@@ -33,6 +34,8 @@ struct GoSettingsView: View {
                     NavigationLink { ProfileScreen(store: store, email: email) } label: { profileCard }.buttonStyle(SVPressStyle())
                     venueCard
                     SettingsGroup(title: tr("Venue")) {
+                        NavigationLink { ReportView(api: store.api, kind: .owner(venues: store.venues.map { VenueRef(id: $0.id, name: $0.name) })) } label: { SettingsRow(icon: "chart.bar.fill", color: SV.accent, title: tr("Sales report"), value: "PDF") }
+                        SettingsDivider()
                         NavigationLink { OwnerSubscriptionScreen(api: store.api, onChange: { await store.refresh() }) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Subscription"), value: store.subscription.map { SubscriptionText.state($0) }, valueColor: (store.subscription?.openAmount ?? 0) > 0 ? SV.warn : SV.textSecondary) }
                         SettingsDivider()
                         NavigationLink { products() } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products")) }
@@ -55,6 +58,7 @@ struct GoSettingsView: View {
                         }
                     }
                     SettingsGroup(title: tr("Security"), footer: tr("Recordings and activities are deleted automatically after 48 hours. This cannot be extended.")) {
+                        if privateData.state != .off { NavigationLink { PrivateDataScreen(api: store.api) } label: { SettingsRow(icon: "lock.shield.fill", color: .purple, title: tr("Private data"), value: privateData.state == .open ? tr("Encrypted") : (privateData.state == .locked ? tr("Locked") : tr("Not encrypted yet")), valueColor: privateData.state == .open ? SV.ok : SV.warn) }; SettingsDivider() }
                         NavigationLink { PasswordScreen(api: store.api) } label: { SettingsRow(icon: "key.fill", color: .gray, title: tr("Change password")) }
                         SettingsDivider()
                         Button { confirmSignOut = true } label: { SettingsRow(icon: "rectangle.portrait.and.arrow.right", color: SV.danger, title: tr("Sign out"), titleColor: SV.danger, chevron: false) }
@@ -187,9 +191,17 @@ struct PasswordScreen: View {
         SVForm {
             Section { SecureField(tr("New password"), text: $one).textContentType(.newPassword); SecureField(tr("Repeat the password"), text: $two).textContentType(.newPassword) }
                 footer: { Text(!two.isEmpty && one != two ? tr("The passwords do not match.") : tr("At least 8 characters.")) }
-            Button(tr("Change password")) { Task { busy = true; do { try await api.changePassword(one); one = ""; two = ""; message = tr("Password changed.") } catch { message = goMessage(error) }; busy = false } }.disabled(busy || one.count < 8 || one != two)
+            Button(tr("Change password")) { Task { busy = true; await change(); busy = false } }.disabled(busy || one.count < 8 || one != two)
             if let message { Text(message).font(.footnote) }
         }.svScreen().navigationTitle(tr("Change password")).navigationBarTitleDisplayMode(.inline)
+    }
+    private func change() async {
+        do { try await api.changePassword(one) } catch { message = goMessage(error); return }
+        let new = one; one = ""; two = ""; message = tr("Password changed.")
+        // the private data is locked with the password, so it gets the new one too; the Super Admin has none
+        guard PrivateData.shared.state != .off else { return }
+        PrivateData.shared.password = new
+        do { try await PrivateData.shared.ready(api) } catch { PrivateData.shared.password = nil; message = tr("The password was changed, but your private data still opens with the old one. Sign out and in again.") }
     }
 }
 

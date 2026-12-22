@@ -12,6 +12,19 @@ function temporaryPassword(): string {       // 14 characters without look-alike
   while (out.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 256 - 256 % abc.length && out.length < 14) out.push(abc[b % abc.length]);
   return out.join('');
 }
+/** Removes every file below a folder. Throws when something is left. */
+// deno-lint-ignore no-explicit-any
+async function emptyFolder(admin: any, bucket: string, folder: string): Promise<void> {
+  for (;;) {
+    const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 100 });
+    if (error) throw new Error(`${bucket}: ${error.message}`);
+    if (!data?.length) return;
+    const files = data.filter((f: { id: string | null }) => f.id).map((f: { name: string }) => `${folder}/${f.name}`), folders = data.filter((f: { id: string | null }) => !f.id);
+    for (const f of folders) await emptyFolder(admin, bucket, `${folder}/${f.name}`);
+    if (files.length) { const { data: gone, error: removeError } = await admin.storage.from(bucket).remove(files); if (removeError || !gone?.length) throw new Error(`${bucket}: ${removeError?.message ?? 'nothing removed'}`); }
+    else if (data.length < 100) return;       // only folders, and they are empty now
+  }
+}
 serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const authorization = req.headers.get('authorization') ?? '';
@@ -85,6 +98,24 @@ serve(async (req) => {
       await sendOne(config, p.email, resetMail(p, link));
     } catch (e) { return json(problem(e), 502); }
     await log(id, 'tenant.password_email');
+    return json({ ok: true });
+  }
+
+  // Deletes a customer for good. The caller has to send the email address again, so a wrong id alone deletes nobody.
+  if (body.action === 'delete_tenant') {
+    const id = String(body.ownerId ?? '');
+    if (!UUID.test(id)) return json({ error: 'invalid tenant' }, 400);
+    const { data: target } = await admin.auth.admin.getUserById(id);
+    if (!target?.user || target.user.app_metadata?.platform_role === 'super_admin') return json({ error: 'not a tenant' }, 404);
+    if (String(body.email ?? '').trim().toLowerCase() !== (target.user.email ?? '').toLowerCase()) return json({ error: 'email does not match' }, 409);
+    // first nobody can add anything any more, then the files, then the account with everything in the database at once
+    const { error: stopError } = await admin.from('tenant_accounts').update({ status: 'suspended' }).eq('owner_id', id);
+    if (stopError) return json({ error: 'not deleted' }, 503);
+    await admin.rpc('end_user_sessions', { p_user: id });
+    try { for (const bucket of ['event-recordings', 'reference-images']) await emptyFolder(admin, bucket, id); }
+    catch (e) { console.error('files not deleted:', e instanceof Error ? e.message : 'failed'); return json({ error: 'files not deleted' }, 503); }
+    const { error } = await admin.rpc('delete_tenant', { p_owner: id, p_admin: user.id });
+    if (error) { console.error('delete_tenant', error.message); return json({ error: 'not deleted' }, 503); }
     return json({ ok: true });
   }
 

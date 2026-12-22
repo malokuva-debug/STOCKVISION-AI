@@ -2,7 +2,8 @@
 import { action, Api, ApiError, applyLanguage, auth, card, dialog, empty, errorBar, field, h, icon, LANGUAGES, lang, logo, message, note, publicFn, select, setLanguage, spinner, store, tr } from './core.js';
 import { adminApp } from './admin.js';
 import { employeeApp } from './employee.js';
-import { ownerApp, passwordForm, venueGate } from './owner.js';
+import { ownerApp, passwordForm, showRecoveryCode, venueGate } from './owner.js';
+import { vault } from './vault.js';
 
 const root = document.getElementById('app');
 let shell = null, drawn = 0;
@@ -20,11 +21,20 @@ async function start() {
   try { account = await new Api().rpc('my_account'); }
   catch (e) { if (mine !== drawn) return; if (e instanceof ApiError && e.status === 401) { signOut(); return; } page(logo(), errorBar(e, start), h('button', { cls: 'button quiet', onclick: signOut }, tr('Sign out'))); return; }
   if (mine !== drawn) return;
+  if (store.get('choosePassword') || account.must_change_password || account.role === 'super_admin' || account.status !== 'active') vault.password = null;
   if (store.get('choosePassword') || account.must_change_password) {
-    page(languages(), h('h1', null, account.invited ? tr('Create your password') : tr('Choose a new password')), h('p', null, account.invited ? tr('Welcome! Create the password you will sign in with.') : tr('Choose your own password to continue.')), card(passwordForm(async () => { store.set('choosePassword', null); location.hash = ''; start(); }, tr('Save'))), h('button', { cls: 'link', onclick: signOut }, tr('Sign out')));
+    page(languages(), h('h1', null, account.invited ? tr('Create your password') : tr('Choose a new password')), h('p', null, account.invited ? tr('Welcome! Create the password you will sign in with.') : tr('Choose your own password to continue.')), card(passwordForm(async (password) => { vault.password = password; store.set('choosePassword', null); location.hash = ''; start(); }, tr('Save'))), h('button', { cls: 'link', onclick: signOut }, tr('Sign out')));
   } else if (account.role === 'super_admin') shell = adminApp(root, signOut);
   else if (account.status !== 'active') page(logo(), empty('lock', account.status === 'pending' ? tr('Your account is being activated') : tr('Your account is paused'), account.status === 'pending' ? tr('Gastro Smart has to approve your account. You can come back later.') : tr('Contact Gastro Smart to switch it on again. Your data is kept.')), h('button', { cls: 'button wide', onclick: start }, tr('Check again')), h('button', { cls: 'button quiet wide', onclick: signOut }, tr('Sign out')));
-  else if (store.get('venue', sessionStorage)) shell = ownerApp(root, account, () => { store.set('venue', null, sessionStorage); location.hash = ''; start(); }, signOut);
+  else {
+    // Personal data is opened with the password of this sign-in. Without it everything else still works.
+    try { await vault.ready(new Api()); } catch (e) { console.warn('private data:', e.message); }
+    if (mine !== drawn) return;
+    openOwner(account); if (vault.code) showRecoveryCode();
+  }
+}
+function openOwner(account) {
+  if (store.get('venue', sessionStorage)) shell = ownerApp(root, account, () => { store.set('venue', null, sessionStorage); location.hash = ''; start(); }, signOut);
   else venueGate(root, () => { location.hash = '/dashboard'; start(); }, signOut);
 }
 
@@ -42,7 +52,7 @@ function openLink(q) {
 
 function login() {
   const email = h('input', { type: 'email', autocomplete: 'username', autocapitalize: 'off', required: true }), pass = h('input', { type: 'password', autocomplete: 'current-password', required: true }), problem = h('div'), known = store.get('workerVenues') ?? [];
-  const b = action(tr('Sign in'), async () => { if (!email.value.includes('@') || !pass.value) return; await auth.signIn(email.value.trim(), pass.value); store.set('venue', null, sessionStorage); location.hash = ''; start(); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e instanceof ApiError && e.status === 400 ? tr('Wrong email or password.') : e)) });
+  const b = action(tr('Sign in'), async () => { if (!email.value.includes('@') || !pass.value) return; await auth.signIn(email.value.trim(), pass.value); vault.password = pass.value; store.set('venue', null, sessionStorage); location.hash = ''; start(); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e instanceof ApiError && e.status === 400 ? tr('Wrong email or password.') : e)) });
   page(languages(), h('h1', null, tr('Sign in')), h('p', null, tr('Your venues, cameras and sales in one place.')),
     h('form', { cls: 'card', onsubmit: (e) => { e.preventDefault(); b.click(); } }, field(tr('Email'), email), field(tr('Password'), pass), problem, b, h('button', { type: 'submit', cls: 'hidden' }), h('div', { cls: 'between' }, h('button', { type: 'button', cls: 'link', onclick: () => forgot(email.value) }, tr('Forgot password?')), h('button', { type: 'button', cls: 'link', onclick: () => code(email.value) }, tr('I have a code')))),
     card(h('h2', null, tr('Employees')), h('div', { cls: 'buttons' }, known.length > 0 && h('button', { cls: 'button quiet', onclick: () => pin(known) }, tr('Employee sign-in')), h('button', { cls: 'button quiet', onclick: join }, tr('I have a join code')))));
@@ -65,7 +75,7 @@ async function employeeSignIn(venue, value) {
   let device = store.get('device'); if (!device) { device = crypto.randomUUID(); store.set('device', device); }
   const r = await publicFn('employee-pin-login', { locationId: venue, pin: value, deviceId: device });
   // sessionStorage: on a shared computer the sign-in ends with the browser
-  store.set('employee', { token: r.token, until: Date.now() + r.expiresInSeconds * 1000, location: r.location, permissions: r.permissions, employee: r.employee }, sessionStorage); location.hash = ''; start();
+  store.set('employee', { token: r.token, until: Date.now() + r.expiresInSeconds * 1000, location: r.location, permissions: r.permissions, employee: r.employee && { ...r.employee, name: r.employee.name ?? store.get('workerNames')?.[r.employee.id] ?? null } }, sessionStorage); location.hash = ''; start();
 }
 const pinInput = (o) => h('input', { type: 'password', inputmode: 'numeric', maxlength: 8, autocomplete: 'off', ...o });
 function pin(known) {
@@ -78,6 +88,7 @@ function join() {
     if (!c.value.trim() || !name.value.trim() || !/^\d{4,8}$/.test(one.value)) return; if (one.value !== two.value) { problem.replaceChildren(errorBar(tr('The PINs do not match. Start again.'))); return; }
     let r; try { r = await publicFn('join-code-redeem', { code: c.value, displayName: name.value.trim(), pin: one.value }); }
     catch (e) { const t = { 401: tr('This code is wrong, expired or already used. Ask the owner for a new one.'), 400: tr('This PIN is too easy to guess. Choose another one.'), 409: tr('This PIN is already used at this venue. Choose another one.') }[e.status]; problem.replaceChildren(errorBar(t ?? pinMessage(e))); return; }
+    store.set('workerNames', { ...store.get('workerNames'), ...Object.fromEntries((r.employeeIds ?? []).map((id) => [id, name.value.trim()])) });       // the server keeps it encrypted for the owner
     const ids = new Set(r.venues.map((v) => v.id)); store.set('workerVenues', [...(store.get('workerVenues') ?? []).filter((v) => !ids.has(v.id)), ...r.venues]);
     await employeeSignIn(r.venues[0].id, one.value);
   }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(pinMessage(e))) }));

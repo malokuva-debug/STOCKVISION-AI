@@ -4,11 +4,13 @@ import UIKit
 private struct ManagedWorker: Decodable, Identifiable {
     let employee_id: String
     let location_id: String
-    let display_name: String
+    var display_name: String
     let role: String
     let permissions: [String]?
     let active: Bool
     var id: String { employee_id + ":" + location_id }
+    /// nil when it is encrypted and this iPhone has no key.
+    @MainActor var name: String? { PrivateData.shared.read(display_name) }
 }
 
 private struct JoinInvitation: Decodable, Identifiable {
@@ -66,11 +68,15 @@ struct WorkerManagementView: View {
 
     @State private var editing: ManagedWorker?
     @State private var editPermissions: Set<String> = []
+    @State private var renaming: ManagedWorker?
+    @State private var newName = ""
+    @ObservedObject private var privateData = PrivateData.shared
     private var api: BackendAPI? { workspace.api }
     private var ownerID: String? { api?.auth.session?.userId }
 
     var body: some View {
         SVForm {
+            if privateData.state == .locked, let api { Section { NavigationLink { PrivateDataScreen(api: api) } label: { Label { VStack(alignment: .leading, spacing: 2) { Text(tr("Names are locked")); Text(tr("Open them with your recovery code")).font(.caption).foregroundStyle(SV.textSecondary) } } icon: { Image(systemName: "lock.fill").foregroundStyle(SV.warn) } } } }
             Section(tr("New invitation")) {
                 TextField(tr("Invitation label"), text: $label)
                 Picker(tr("Maximum uses"), selection: $maxUses) { ForEach([1, 3, 5, 10, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) } }
@@ -99,7 +105,7 @@ struct WorkerManagementView: View {
                 if invitations.isEmpty { Text(tr("No active invitations.")).foregroundStyle(SV.textSecondary) }
                 ForEach(invitations) { invite in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(invite.label).font(.headline)
+                        Text(PrivateData.shared.read(invite.label) ?? tr("Encrypted")).font(.headline)
                         Text(invite.location_ids.map(venueName).joined(separator: ", ")).font(.caption).foregroundStyle(SV.textSecondary)
                         Text("\(tr("%d of %d used", invite.uses, invite.max_uses)) · \(tr("Expires %@", invite.displayExpiry))").font(.caption).foregroundStyle(SV.textSecondary)
                     }
@@ -112,10 +118,11 @@ struct WorkerManagementView: View {
                 if workers.isEmpty { Text(tr("No workers yet.")).foregroundStyle(SV.textSecondary) }
                 ForEach(workers) { worker in
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack { Text(worker.display_name).font(.headline); Spacer(); GoPill(text: worker.active ? tr("Active") : tr("Access removed"), color: worker.active ? SV.ok : SV.textSecondary) }
+                        HStack { Text(worker.name ?? tr("Encrypted")).font(.headline); Spacer(); GoPill(text: worker.active ? tr("Active") : tr("Access removed"), color: worker.active ? SV.ok : SV.textSecondary) }
                         Text(venueName(worker.location_id)).font(.caption).foregroundStyle(SV.textSecondary)
                         Text((worker.permissions ?? []).map(WorkerPermission.label).joined(separator: " · ")).font(.caption).foregroundStyle(SV.textSecondary)
                     }.padding(.vertical, 2)
+                    if privateData.state == .open { Button(tr("Change name")) { newName = worker.name ?? ""; renaming = worker }.font(.footnote) }
                     if worker.active { Button(tr("Change permissions")) { editPermissions = Set(worker.permissions ?? []); editing = worker }.font(.footnote) }
                     Button(worker.active ? tr("Remove access") : tr("Restore access"), role: worker.active ? .destructive : nil) { Task { await setWorker(worker, active: !worker.active) } }.font(.footnote)
                 }
@@ -127,12 +134,17 @@ struct WorkerManagementView: View {
         .sheet(item: $editing) { worker in
             NavigationStack {
                 SVForm { Section { PermissionToggles(selection: $editPermissions) } footer: { Text(tr("The worker signs in again after a change.")) } }
-                    .svScreen().navigationTitle(worker.display_name).navigationBarTitleDisplayMode(.inline)
+                    .svScreen().navigationTitle(worker.name ?? tr("Encrypted")).navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { editing = nil } }
                         ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { Task { await savePermissions(worker) } } }
                     }
             }.preferredColorScheme(.dark)
+        }
+        .alert(tr("Change name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { worker in
+            TextField(tr("Name"), text: $newName)
+            Button(tr("Save")) { Task { await rename(worker) } }
+            Button(tr("Cancel"), role: .cancel) {}
         }
         .alert(tr("Workers and join codes"), isPresented: Binding(get: { error != nil || notice != nil }, set: { if !$0 { error = nil; notice = nil } })) {
             Button(tr("OK"), role: .cancel) { error = nil; notice = nil }
@@ -140,6 +152,12 @@ struct WorkerManagementView: View {
     }
 
     private func venueName(_ id: String) -> String { venues.first { $0.id == id }?.name ?? "—" }
+
+    @MainActor private func rename(_ worker: ManagedWorker) async {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let api, !name.isEmpty else { return }
+        do { try await privateData.rename(api, employee: worker.employee_id, to: String(name.prefix(80))); await load() } catch { self.error = goMessage(error) }
+    }
 
     @MainActor private func savePermissions(_ worker: ManagedWorker) async {
         do {

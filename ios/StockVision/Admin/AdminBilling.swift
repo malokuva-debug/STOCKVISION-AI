@@ -42,6 +42,7 @@ struct AdminBillingView: View {
                             GridRow { tile(tr("Every month"), d.monthlyTotal, d.settings.currency, .white); tile(tr("Received this month"), d.receivedThisMonth, d.settings.currency, SV.ok) }
                             GridRow { tile(tr("To collect"), open, d.settings.currency, open > 0 ? SV.warn : .white).gridCellColumns(2) }
                         }
+                        NavigationLink { ReportView(api: api, kind: .admin) } label: { ReportBanner(title: tr("Revenue"), text: tr("What you received, per month and customer, also as PDF")) }
                         SettingsGroup(title: tr("Venues")) {
                             if d.venues.isEmpty { Text(tr("No venues yet")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16) }
                             let list = sorted(d.venues)

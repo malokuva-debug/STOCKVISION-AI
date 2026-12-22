@@ -99,6 +99,7 @@ serve(async (req) => {
     owner_id: loc.owner_id, location_id: loc.id, actor_type: 'employee', actor_id: employee?.id ?? null,
     action: 'employee.login', details: { personal_pin: employee !== null },
   });
+  // an encrypted name can only be read by the owner; the employee's own device remembers it
   return json({ token, expiresInSeconds: SESSION_SECONDS, location: { id: loc.id, name: loc.name }, permissions,
-                employee: employee ? { id: employee.id, name: employee.display_name, role: employee.role } : null });
+                employee: employee ? { id: employee.id, name: employee.display_name.startsWith('enc1:') ? null : employee.display_name, role: employee.role } : null });
 });

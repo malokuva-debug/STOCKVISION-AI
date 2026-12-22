@@ -200,7 +200,9 @@ struct ActivityDetailScreen: View {
         if !d.notes.isEmpty {
             section(tr("Internal notes")) {
                 ForEach(Array(d.notes.enumerated()), id: \.offset) { _, n in
-                    VStack(alignment: .leading, spacing: 2) { Text(n.text).font(.footnote).foregroundStyle(.white); Text(GoFormat.dateTime(n.at)).font(.caption2).foregroundStyle(SV.textSecondary) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let text = PrivateData.shared.read(n.text) { Text(text).font(.footnote).foregroundStyle(.white) } else { Label(tr("Encrypted. Only the owner can read it."), systemImage: "lock.fill").font(.footnote).foregroundStyle(SV.textSecondary) }
+                        Text(GoFormat.dateTime(n.at)).font(.caption2).foregroundStyle(SV.textSecondary) }
                 }
             }
         }

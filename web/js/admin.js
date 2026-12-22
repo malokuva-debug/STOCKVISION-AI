@@ -1,6 +1,7 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
 import { action, Api, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
+import { reportPage } from './report.js';
 
 const LANGS = LANGUAGES, NAMES = Object.fromEntries(LANGUAGES), cameraCount = (n) => n === 1 ? tr('1 camera') : tr('%@ cameras', n);
 const LOG = (a) => tr(a.replaceAll('_', ' ').replaceAll('.', ': '));
@@ -32,6 +33,15 @@ export function adminApp(root, signOut) {
       } else box.replaceChildren(h('h2', null, r?.emailed ? tr('Email sent to %@', email) : tr('Waiting for %@', email)), note(tr('In %@. The customer opens the email, confirms and chooses a password.', NAMES[language] ?? NAMES.sq)), h('div', { cls: 'buttons' }, again(false), again(true)));
     };
     draw(first); return box;
+  }
+
+  // ----- deleting a customer: only after typing the name -----
+  function removeTenant(t) {
+    const name = (t.name || t.email).trim(), typed = input({ autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: name, oninput: () => { b.disabled = typed.value.trim().toLowerCase() !== name.toLowerCase(); } }), problem = h('div'), cams = t.venues.reduce((n, v) => n + v.cameras.length, 0), line = (ic, text) => h('li', null, icon(ic), h('span', null, text));
+    const b = action(tr('Delete for ever'), async () => { await fn({ action: 'delete_tenant', ownerId: t.id, email: t.email }); d.close(); go('tenants'); toast(tr('%@ was deleted.', name), { color: 'green' }); }, { cls: 'wide danger', ic: 'trash', fail: (e) => problem.replaceChildren(errorBar(e.status === 503 ? tr('Not everything could be deleted. The account is suspended. Please try again.') : e)) });
+    const d = dialog(tr('Delete %@?', name), h('div', { cls: 'safe red' }, icon('trash')), h('ul', { cls: 'gone' }, line('person', tr('The account of %@, signed out at once', t.email)), line('venue', tr('Venues: %@, cameras: %@, with their links', t.venues.length, cams)), line('people', tr('Employees: %@, with their access', t.workers.length)), line('video', tr('All videos, activities, products and sales'))),
+      note(tr('Payments you already received stay in your own revenue, without the customer\'s name.')), field(tr('Type “%@” to confirm', name), typed), problem, b);
+    b.disabled = true; typed.focus();
   }
 
   // ----- cameras of a venue -----
@@ -142,8 +152,9 @@ export function adminApp(root, signOut) {
         h('div', { cls: 'stack' }, group(tr('Emails'), tr('Invitation, password emails and announcements use this language.'), h('div', { cls: 'row' }, h('span', { cls: 'grow' }, tr('Language')), select(LANGS, t.language, (l) => mail(l, t.announcements))), toggle(tr('Gets announcements'), t.announcements, (on) => mail(t.language, on))),
           group(tr('Account'), null, row({ ic: 'brain', color: 'purple', title: tr('AI rules'), value: t.ai_custom ? tr('Own rules') : tr('Platform default'), to: 'rules/' + id }), t.confirmed && row({ ic: 'mail', title: tr('Email a password link'), run: () => fn({ action: 'email_password_link', ownerId: id }).then(() => toast(tr('Sent. The link works for 60 minutes.'), { color: 'green' }), (e) => toast(mailText(e))) }),
             row({ ic: 'key', color: 'orange', title: tr('Reset password'), run: () => confirm(tr('Reset the password?'), tr('The owner is signed out and needs the new temporary password. They choose their own at the next sign-in.'), tr('Reset password'), async () => { const r = await fn({ action: 'reset_password', ownerId: id }); setTimeout(() => secret(tr('New temporary password'), tr('Give it to the owner, in person or by phone.'), [[tr('Temporary password'), r.password]]), 50); }) })),
-          group(tr('Employees (%@)', t.workers.length), null, t.workers.length ? t.workers.map((w) => row({ title: w.name, sub: w.venue, end: pill(w.active ? tr('Active') : tr('Removed'), w.active ? 'green' : '') })) : note(tr('None'))),
-          card(h('h2', null, tr('Internal')), field(tr('Venue limit'), max), field(tr('Note, only visible here'), memo), action(tr('Save'), () => save({ p_max_venues: Math.min(100, Math.max(1, Math.trunc(Number(max.value)) || 1)), p_note: memo.value })))))];
+          group(tr('Employees'), t.encrypted ? tr('Names and notes are encrypted with the customer\'s own key. Nobody at Gastro Smart can read them.') : tr('Names are not shown here. They are encrypted at the customer\'s next sign-in.'), t.workers.length ? t.venues.map((v) => [v, t.workers.filter((w) => w.venue === v.name && w.active).length]).filter(([, n]) => n).map(([v, n]) => row({ ic: t.encrypted ? 'lock' : 'people', color: 'gray', title: v.name, value: n })) : note(tr('None'))),
+          card(h('h2', null, tr('Internal')), field(tr('Venue limit'), max), field(tr('Note, only visible here'), memo), action(tr('Save'), () => save({ p_max_venues: Math.min(100, Math.max(1, Math.trunc(Number(max.value)) || 1)), p_note: memo.value }))))),
+        h('section', { cls: 'dangerous' }, icon('trash'), h('div', { cls: 'grow' }, h('b', null, tr('Delete this customer')), h('small', null, tr('Account, venues, cameras, employees, sales and videos. This cannot be undone.'))), h('button', { cls: 'button small danger', onclick: () => removeTenant(t) }, tr('Delete…')))];
     },
     setup,
     async location(tid, vid) {
@@ -156,6 +167,7 @@ export function adminApp(root, signOut) {
     async billing() {
       const d = await api.rpc('admin_billing'), c = d.settings.currency, open = d.venues.reduce((n, s) => n + s.open_amount, 0), rank = (s) => s.open_amount > 0 ? (s.state === 'unpaid' ? 0 : 1) : s.state === 'none' ? 2 : s.state === 'active' ? 3 : 4, stat = (t, v, k = '') => h('div', { cls: 'stat' }, h('span', null, t), h('b', { cls: k }, fmt.money(v, c)));
       return [head(tr('Billing'), tr('Cash, one subscription per venue')), h('div', { cls: 'stats three' }, stat(tr('Every month'), d.monthly_total), stat(tr('Received this month'), d.received_this_month, 'green'), stat(tr('To collect'), open, open > 0 ? 'orange' : '')),
+        h('a', { cls: 'feature', href: '#/report' }, icon('chart'), h('span', { cls: 'grow' }, h('b', null, tr('Revenue')), h('small', null, tr('What you received, per month and customer, also as PDF'))), icon('right', 'chev')),
         group(tr('Venues'), null, d.venues.length ? [...d.venues].sort((a, b) => rank(a) - rank(b)).map((s) => row({ dot: color(s) || 'gray', title: s.venue, sub: [s.tenant, s.until && (s.auto_renew ? tr('renews %@', fmt.day(s.until)) : tr('ends %@', fmt.day(s.until)))].filter(Boolean).join(' · '), to: 'subscription/' + s.location_id, end: h('span', { cls: 'end' }, h('b', null, fmt.money(s.open_amount > 0 ? s.open_amount : s.monthly, s.currency)), h('small', { cls: color(s) }, state(s))) })) : note(tr('No venues yet'))),
         group(tr('Prices'), tr('New prices count from the next month of each venue.'), row({ ic: 'cash', color: 'green', title: tr('Prices and rules'), value: `${fmt.money(d.settings.base, c)} + ${fmt.money(d.settings.camera, c)}`, to: 'prices' }))];
     },
@@ -171,6 +183,7 @@ export function adminApp(root, signOut) {
           row({ ic: 'gift', color: 'purple', title: tr('Give free months'), run: () => { const x = dialog(tr('How many free months?'), h('p', null, tr('Added at the end of the current time. A closed venue opens now. Money that is still owed stays owed.')), h('div', { cls: 'buttons' }, [1, 2, 3, 6, 12].map((n) => action(String(n), async () => { x.close(); await act('gift', n); }, { cls: 'quiet' })))); } })),
         closed.length > 0 && group(tr('History'), null, closed.map((x) => row({ title: kind(x), sub: `${fmt.day(x.from)} – ${fmt.day(x.to)}`, end: h('span', { cls: 'end' }, fmt.money(x.amount, x.currency), h('small', { cls: 'green' }, x.status === 'paid' ? tr('Paid') : tr('Free')), x.kind !== 'gift' && h('button', { cls: 'link', onclick: () => confirm(tr('Not received?'), tr('The payment is open again.'), tr('Reopen'), () => pay(x, 'open')) }, tr('Undo'))) })))];
     },
+    async report() { return reportPage(api, 'admin', back('billing', tr('Billing'))); },
     async prices() {
       const { settings: s } = await api.rpc('admin_billing'), num = (v, step = 1) => input({ type: 'number', min: 0, step, value: v }), a = num(s.base, 0.01), b = num(s.camera, 0.01), g = num(s.grace_days), t = num(s.trial_days), c = input({ value: s.contact, maxlength: 200 });
       return [back('billing', tr('Billing')), h('h1', null, tr('Prices and rules')), h('div', { cls: 'narrow' }, card(field(tr('Per venue and month (%@)', s.currency), a, tr('%@ camera and all services are included.', s.included)), field(tr('Each further camera (%@)', s.currency), b), field(tr('Days to pay'), g, tr('After that the venue closes by itself. It opens the moment you confirm the cash.')), field(tr('Free trial days for new venues'), t, tr('Without a trial a new venue stays closed until you start its subscription.')), field(tr('Contact shown to owners'), c),
@@ -210,6 +223,6 @@ export function adminApp(root, signOut) {
     },
     write,
   };
-  for (const [p, t] of Object.entries({ tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
+  for (const [p, t] of Object.entries({ tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
   return shell(root, { title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
 }

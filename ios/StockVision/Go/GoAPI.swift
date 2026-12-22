@@ -54,7 +54,9 @@ extension BackendAPI {
     // MARK: Changes
 
     func review(id: String, action: String, note: String?) async throws {
-        _ = try await rpc("review_activity", ["p_activity_id": id, "p_action": action, "p_note": note])
+        var text = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let plain = text, !plain.isEmpty { text = try await sealed(String(plain.prefix(2000))) }
+        _ = try await rpc("review_activity", ["p_activity_id": id, "p_action": action, "p_note": text])
     }
 
     func addCamera(venueId: String, name: String, kind: String) async throws {

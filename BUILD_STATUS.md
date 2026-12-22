@@ -471,3 +471,11 @@ Same areas and languages as the app, see `web/README.md`. Functions called from 
 ## Languages
 
 Albanian first, then English, everywhere: app, web version, emails and Super Admin (migration 0024). English is the key in the code, Albanian is in `Translations.swift`. Announcement texts are written by the team in each language.
+
+## Private data, reports, deleting a customer (migration 0025)
+
+- **Encrypted for the owner only:** employee names, internal notes and labels of join codes. Key pair per owner; the private key is locked with the owner's password and with a recovery code, on the owner's device. Formats: `_shared/seal.ts`, `web/js/vault.js`, `ios/StockVision/Privacy/PrivateText.swift`; the builds check them against each other (`ios/Checks`).
+- **Not end-to-end encrypted**, because the server works with it: account email and business name, venue names and addresses, products, prices, sales, activities, photos and videos (48 hours). Sales are refused for the Super Admin role; whoever holds the Supabase project itself could still open them. Names typed when joining pass through the join function once before they are stored encrypted.
+- **Lost password and lost recovery code:** the old names and notes are gone for good.
+- **Reports:** `owner_report` / `admin_report`, PDF by the function `report` with an own small PDF writer (`_shared/pdf.ts`, Inter font, SIL OFL).
+- **Deleting a customer:** files first, then everything in one database transaction. Paid and waived amounts stay without the customer's name (the venue name stays).

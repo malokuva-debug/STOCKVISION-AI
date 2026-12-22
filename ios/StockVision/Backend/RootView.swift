@@ -4,6 +4,7 @@ struct RootView: View {
     @StateObject private var auth: AuthStore
     @StateObject private var language = LanguageStore()
     @StateObject private var worker = WorkerSessionStore()
+    @ObservedObject private var privateData = PrivateData.shared
     private let api: BackendAPI
     @AppStorage("activeVenueId") private var activeVenueId = ""
     @AppStorage("activeVenueName") private var activeVenueName = ""
@@ -77,6 +78,7 @@ struct RootView: View {
                 .environment(\.layoutDirection, language.layoutDirection).environment(\.locale, language.locale).preferredColorScheme(.dark)
         }
         .task(id: auth.session?.userId) { await loadAccount() }
+        .sheet(item: $privateData.newCode) { RecoveryCodeView(code: $0.text).environment(\.locale, language.locale) }
         .onChange(of: phase) { _, p in if p == .active { Task { await loadAccount() } } }
         .task { restore() }
         .onChange(of: worker.session) { _, newValue in
@@ -117,6 +119,7 @@ struct RootView: View {
             guard auth.session?.userId == userId else { return }
             fresh.cache(userId); account = fresh; accountError = nil
             if fresh.role == .superAdmin || fresh.status != "active" { pinTarget = nil; closeWorkspace() } else { restore() }
+            if fresh.role == .owner, fresh.status == "active", !fresh.mustChangePassword, !auth.mustChoosePassword { try? await PrivateData.shared.ready(api) } else { PrivateData.shared.password = nil }
         } catch { accountError = goMessage(error) }
     }
 

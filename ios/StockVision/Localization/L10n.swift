@@ -35,7 +35,7 @@ final class LanguageStore: ObservableObject {
     }
 }
 
-private var currentLanguage: String { AppLanguage.valid(UserDefaults.standard.string(forKey: L10nKeys.language)) }
+var currentLanguage: String { AppLanguage.valid(UserDefaults.standard.string(forKey: L10nKeys.language)) }
 
 /// Translates an English UI string into the chosen language. Falls back to the English text,
 /// so a missing translation never shows a blank or a raw key.

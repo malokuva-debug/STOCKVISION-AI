@@ -68,7 +68,7 @@ struct NewPasswordView: View {
                     header: { Text(welcome ? tr("Welcome! Create the password you will sign in with.") : tr("Choose your own password to continue.")).textCase(nil).font(.subheadline).foregroundStyle(SV.textSecondary) }
                     footer: { Text(!two.isEmpty && one != two ? tr("The passwords do not match.") : tr("At least 8 characters.")) }
                 if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-                Button(tr("Save")) { Task { busy = true; do { try await api.changePassword(one); await onDone() } catch { self.error = goMessage(error) }; busy = false } }.disabled(busy || one.count < 8 || one != two)
+                Button(tr("Save")) { Task { busy = true; do { try await api.changePassword(one); PrivateData.shared.password = one; await onDone() } catch { self.error = goMessage(error) }; busy = false } }.disabled(busy || one.count < 8 || one != two)
                 Button(tr("Sign out"), role: .destructive, action: onSignOut)
             }.navigationTitle(welcome ? tr("Create your password") : tr("Choose a new password")).navigationBarTitleDisplayMode(.inline)
         }

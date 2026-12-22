@@ -1,5 +1,7 @@
 // The owner's screens: the same as in the iPhone app.
 import { Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
+import { reportPage } from './report.js';
+import { isSealed, seal, vault } from './vault.js';
 import { activitiesPage, activityList, activityPage, cameraState, CLASSES, isOnline, noActivities, title } from './activities.js';
 
 const CURRENCIES = ['EUR', 'ALL', 'MKD', 'RSD', 'BAM', 'CHF', 'GBP', 'USD', 'TRY', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'CAD', 'AUD', 'AED'];
@@ -28,10 +30,20 @@ async function subscriptionCards(api, only) {
 export function languagePage(to, title) { return async () => [to && back(to, title), h('h1', null, tr('Language')), h('div', { cls: 'rows' }, LANGUAGES.map(([c, n]) => row({ title: n, run: () => { setLanguage(c); location.reload(); }, end: c === lang() && icon('check', 'blue') })))]; }
 export function passwordForm(done, label = tr('Change password')) {
   const api = new Api(), one = h('input', { type: 'password', autocomplete: 'new-password' }), two = h('input', { type: 'password', autocomplete: 'new-password' }), info = h('small', null, tr('At least 8 characters.'));
-  const b = action(label, async () => { await api.send('PUT', '/auth/v1/user', { body: { password: one.value, data: { must_change_password: false, invited: false } } }); one.value = two.value = ''; await done(); });
+  const b = action(label, async () => { await api.send('PUT', '/auth/v1/user', { body: { password: one.value, data: { must_change_password: false, invited: false } } }); const password = one.value; one.value = two.value = ''; await done(password); });
   const f = () => { b.disabled = one.value.length < 8 || one.value !== two.value; info.textContent = two.value && one.value !== two.value ? tr('The passwords do not match.') : tr('At least 8 characters.'); };
   one.oninput = two.oninput = f; f();
   return h('form', { cls: 'stack', onsubmit: (e) => { e.preventDefault(); if (!b.disabled) b.click(); } }, field(tr('New password'), one), field(tr('Repeat the password'), two), info, b, h('button', { cls: 'hidden', type: 'submit' }));
+}
+
+/** The only moment this code can be seen. It has to be kept outside this app. */
+export function showRecoveryCode() {
+  const code = vault.code; vault.code = null; if (!code) return;
+  const copied = h('button', { cls: 'button quiet', onclick: async () => { await copy(code); copied.replaceChildren(icon('check'), tr('Copied')); } }, icon('copy'), tr('Copy code'));
+  const saved = h('input', { type: 'checkbox', onchange: () => { ok.disabled = !saved.checked; } }), ok = h('button', { cls: 'button wide', disabled: true, onclick: () => d.close() }, tr('Done'));
+  const save = h('button', { cls: 'button quiet', onclick: () => { const u = URL.createObjectURL(new Blob([`Gastro Smart\n${auth.session?.email ?? ''}\n\n${tr('Recovery code')}: ${code}\n\n${tr('You need it when you forget your password. Nobody else has it, not even Gastro Smart.')}\n`], { type: 'text/plain' })), a = h('a', { href: u, download: 'Gastro-Smart-recovery-code.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } }, icon('file'), tr('Save as file'));
+  const d = dialog(tr('Your recovery code'), h('div', { cls: 'safe' }, icon('shield')), h('p', null, tr('Employee names and notes are now encrypted. Only you can read them. You need this code when you forget your password. Nobody else has it, not even Gastro Smart.')), h('p', { cls: 'code' }, code), h('div', { cls: 'buttons' }, copied, save), h('label', { cls: 'row boxed' }, saved, h('span', { cls: 'grow' }, tr('I have written it down or saved it.')), h('span', { cls: 'switch' })), ok);
+  d.classList.add('must'); d.addEventListener('cancel', (e) => { if (!saved.checked) e.preventDefault(); });
 }
 
 const cover = (api, v, { to, run, open, notice, ic = 'right' }) => {
@@ -122,7 +134,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
       const fresh = known ? recent.filter((a) => !known.has(a.id)) : []; known = new Set([...(known ?? []), ...recent.map((a) => a.id)]);
       const online = new Set(cameras.filter(isOnline).map((c) => c.id)), lost = cameras.find((c) => wasOnline?.has(c.id) && !online.has(c.id)); wasOnline = online;
       const wanted = prefs.enabled ? fresh.filter((a) => prefs[a.classification] && !prefs.muted_location_ids.includes(a.location_id)) : [], a = wanted.find((x) => x.classification === 'action_required') ?? wanted[0];
-      const tell = (t, text, color, run) => { toast(text, { title: t, color, run }); if (document.hidden && globalThis.Notification?.permission === 'granted') { const n = new Notification(t, { body: text, icon: 'logo.svg' }); n.onclick = () => { focus(); run?.(); n.close(); }; } };
+      const tell = (t, text, color, run) => { toast(text, { title: t, color, run }); if (document.hidden && globalThis.Notification?.permission === 'granted') { const n = new Notification(t, { body: text, icon: 'icon-192.png' }); n.onclick = () => { focus(); run?.(); n.close(); }; } };
       if (a) tell(title(a), [a.product_name, a.venue_name].filter(Boolean).join(' · '), CLASSES[a.classification]?.[0], () => go('activity/' + a.id));
       else if (lost && prefs.enabled && prefs.camera_offline && !prefs.muted_location_ids.includes(id)) tell(tr('Camera offline'), `${lost.name} · ${open.name}`, 'red', () => go('camera'));
     } catch { /* the page itself shows problems */ }
@@ -141,6 +153,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
           tile(tr('Cameras Active'), `${s.cameras_online} / ${s.cameras_total}`, 'video', s.cameras_total === 0 ? tr('No cameras yet') : off > 0 ? tr('%d offline', off) : tr('All online'), s.cameras_total === 0 ? '' : off > 0 ? 'orange' : 'green', () => go('camera')),
           tile(tr('48 Hours Sales'), fmt.money(s.sales_48h, s.currency), 'clock', b ? tr('%@ vs previous 48h', b[0]) : tr('%d sales', s.sales_48h_count), b ? (b[1] ? 'green' : 'orange') : '', () => activities({ venue: id, cls: 'confirmed_sale' })),
           tile(tr('Risk Activities'), String(s.open_risks), 'shield', s.open_risks > 0 ? tr('Needs attention') : tr('All clear'), s.open_risks > 0 ? 'orange' : 'green', () => activities({ venue: id, status: 'unresolved' }))),
+        h('a', { cls: 'feature', href: '#/report' }, icon('chart'), h('span', { cls: 'grow' }, h('b', null, tr('Sales report')), h('small', null, tr('Revenue, products and venues, also as PDF'))), icon('right', 'chev')),
         h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: id }) }, tr('View All'))), recent.length ? activityList(recent) : noActivities()];
     },
     async activities() { if (!venues.length) await loadVenues(); return activitiesPage(api, filter, () => venues)(); },
@@ -178,11 +191,11 @@ export function ownerApp(root, account, switchVenue, signOut) {
       const [v, profile, subs] = await Promise.all([loadVenues(), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner }), api.rpc('my_subscriptions'), loadPrefs()]), sub = subs.venues.find((s) => s.location_id === id);
       return [h('h1', null, tr('Settings')), h('a', { cls: 'row boxed', href: '#/profile' }, picture(api, 'profile.jpg', 'circle', 'person'), h('span', { cls: 'grow' }, h('b', null, profile[0]?.display_name || tr('Add your name')), h('small', null, auth.session?.email), pill(tr('Business owner'), 'blue')), icon('right', 'chev')),
         h('button', { cls: 'row boxed', onclick: switchVenue }, picture(api, id + '/venue.jpg', 'square'), h('span', { cls: 'grow' }, h('small', null, tr('Open now')), h('b', null, v?.name ?? open.name)), pill(tr('Switch venue'), 'blue')),
-        group(tr('Venue'), null, row({ ic: 'cash', color: 'green', title: tr('Subscription'), value: sub && subState(sub), valueColor: sub?.open_amount > 0 ? 'orange' : '', to: 'subscription' }), row({ ic: 'cup', color: 'orange', title: tr('Products'), to: 'products' }),
+        group(tr('Venue'), null, row({ ic: 'chart', title: tr('Sales report'), value: 'PDF', to: 'report' }), row({ ic: 'cash', color: 'green', title: tr('Subscription'), value: sub && subState(sub), valueColor: sub?.open_amount > 0 ? 'orange' : '', to: 'subscription' }), row({ ic: 'cup', color: 'orange', title: tr('Products'), to: 'products' }),
           has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), value: v?.recognition_enabled === false ? tr('Off') : tr('On'), to: 'schedule/' + id }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Workers and join codes'), to: 'workers' }),
           row({ ic: 'lock', color: 'purple', title: tr('Venue PIN'), value: tr('Change'), run: () => { const d = dialog(tr('Venue PIN'), pinPad(api, { id, name: v?.name ?? open.name }, true, () => { d.close(); toast(tr('The venue PIN was changed.'), { color: 'green' }); })); } })),
         group(tr('General'), null, row({ ic: 'bell', color: 'red', title: tr('Notifications'), value: !prefs.enabled ? tr('Off') : globalThis.Notification?.permission === 'denied' ? tr('Blocked') : tr('On'), to: 'notifications' }), row({ ic: 'globe', color: 'green', title: tr('Language'), value: LANGUAGES.find(([c]) => c === lang())[1], to: 'language' })),
-        group(tr('Security'), tr('Recordings and activities are deleted automatically after 48 hours. This cannot be extended.'), row({ ic: 'key', color: 'gray', title: tr('Change password'), to: 'password' }), row({ ic: 'out', color: 'red', title: tr('Sign out'), danger: true, run: () => confirm(tr('Sign out?'), auth.session?.email ?? '', tr('Sign out'), async () => signOut()) }))];
+        group(tr('Security'), tr('Recordings and activities are deleted automatically after 48 hours. This cannot be extended.'), vault.state !== 'off' && row({ ic: 'shield', color: 'purple', title: tr('Private data'), value: vault.state === 'open' ? tr('Encrypted') : vault.state === 'locked' ? tr('Locked') : tr('Not encrypted yet'), valueColor: vault.state === 'open' ? 'green' : 'orange', to: 'private' }), row({ ic: 'key', color: 'gray', title: tr('Change password'), to: 'password' }), row({ ic: 'out', color: 'red', title: tr('Sign out'), danger: true, run: () => confirm(tr('Sign out?'), auth.session?.email ?? '', tr('Sign out'), async () => signOut()) }))];
     },
     async profile() {
       const p = (await api.rows('owners', { select: 'display_name,currency', id: 'eq.' + api.owner }))[0] ?? { display_name: '', currency: 'EUR' }, name = h('input', { value: p.display_name, maxlength: 80 }), money = select([...new Set([p.currency, ...CURRENCIES])].map((c) => [c, c]), p.currency);
@@ -204,9 +217,11 @@ export function ownerApp(root, account, switchVenue, signOut) {
         group(tr('Venues'), null, venues.map((v) => toggle(v.name, !prefs.muted_location_ids.includes(v.id), (on, i) => save('muted_location_ids', [...prefs.muted_location_ids.filter((x) => x !== v.id), ...(on ? [] : [v.id])], i), null, !prefs.enabled)))];
     },
     language: languagePage('settings', tr('Settings')),
-    async password() { return [back('settings', tr('Settings')), h('h1', null, tr('Change password')), card(passwordForm(async () => toast(tr('Password changed.'), { color: 'green' })))]; },
+    async password() { return [back('settings', tr('Settings')), h('h1', null, tr('Change password')), card(passwordForm(async (password) => { vault.password = password; try { await vault.ready(api); } catch { vault.password = null; toast(tr('The password was changed, but your private data still opens with the old one. Sign out and in again.')); return; } toast(tr('Password changed.'), { color: 'green' }); if (vault.code) showRecoveryCode(); }))]; },
+    async private() { return privatePage(api); },
+    async report() { if (!venues.length) await loadVenues(); return reportPage(api, 'owner', back('settings', tr('Settings')), venues); },
   };
-  for (const [p, t] of Object.entries({ activity: 'activities', venue: 'venues', profile: 'settings', products: 'settings', subscription: 'settings', schedule: 'settings', workers: 'settings', notifications: 'settings', language: 'settings', password: 'settings' })) pages[p].tab = t;
+  for (const [p, t] of Object.entries({ activity: 'activities', venue: 'venues', profile: 'settings', products: 'settings', subscription: 'settings', private: 'settings', report: 'settings', schedule: 'settings', workers: 'settings', notifications: 'settings', language: 'settings', password: 'settings' })) pages[p].tab = t;
   return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['activities', tr('Activities'), 'pulse'], ['camera', tr('Camera'), 'video'], ['venues', tr('Venues'), 'venue'], ['settings', tr('Settings'), 'gear']] });
 }
 
@@ -220,6 +235,18 @@ export function productsPage(list, currency, on, top, name) {
     n.focus();
   };
   return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length ? h('div', { cls: 'rows' }, list.map((p) => row({ title: p.name, value: p.price === null ? '—' : currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2), run: () => edit(p) }))) : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
+}
+
+/** Encrypted employee names and notes: what it is, and the way back after a forgotten password. */
+function privatePage(api) {
+  const again = () => { go('private'); if (vault.code) showRecoveryCode(); }, pass = () => h('input', { type: 'password', autocomplete: 'current-password' }), problem = h('div'), wrong = (e) => problem.replaceChildren(errorBar(e.status === 400 ? tr('Wrong password.') : e)), check = (p) => auth.signIn(auth.session.email, p.value);
+  const top = [back('settings', tr('Settings')), h('h1', null, tr('Private data'))], about = card(h('div', { cls: 'safe ' + (vault.state === 'open' ? 'on' : '') }, icon(vault.state === 'open' ? 'shield' : 'lock')), h('h2', { cls: 'middle' }, vault.state === 'open' ? tr('Only you can read it') : vault.state === 'locked' ? tr('Locked on this device') : tr('Not encrypted yet')),
+    h('p', { cls: 'middle' }, tr('Names of employees, internal notes and labels of join codes are encrypted with your own key. Gastro Smart stores them, but cannot open them.')));
+  if (vault.state === 'open') return [...top, h('div', { cls: 'narrow stack' }, about, group(tr('Recovery code'), tr('It opens your private data when you forget your password. A new code replaces the old one.'), row({ ic: 'key', color: 'orange', title: tr('Make a new recovery code'), run: () => confirm(tr('Make a new recovery code?'), tr('The old one stops working.'), tr('New code'), async () => { await vault.newRecovery(api); setTimeout(showRecoveryCode, 50); }, false) })))];
+  if (vault.state === 'none') { const p = pass(); return [...top, h('div', { cls: 'narrow stack' }, about, card(field(tr('Your password'), p), problem, action(tr('Encrypt now'), async () => { if (!p.value) return p.focus(); await check(p); vault.password = p.value; await vault.ready(api); again(); }, { cls: 'wide', fail: wrong })))]; }
+  const c = h('input', { cls: 'mono', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX' }), p = pass();
+  return [...top, h('div', { cls: 'narrow stack' }, about, card(h('h2', null, tr('Open with the recovery code')), note(tr('Your password was reset, so it no longer opens the encrypted names and notes.')), field(tr('Recovery code'), c), field(tr('Your password'), p), problem, action(tr('Open'), async () => { if (!c.value.trim() || !p.value) return; await check(p); if (await vault.recover(api, c.value, p.value)) again(); else problem.replaceChildren(errorBar(tr('This recovery code is wrong.'))); }, { cls: 'wide', fail: wrong })),
+    h('button', { cls: 'link', onclick: () => { const q = pass(), bad = h('div'), d = dialog(tr('Start again without the code?'), h('p', null, tr('The old names and notes can never be read again, by nobody. You give your employees their names again. Everything else stays.')), field(tr('Your password'), q), bad, action(tr('Start again'), async () => { if (!q.value) return q.focus(); await check(q); await vault.create(api, q.value, true); d.close(); again(); }, { cls: 'wide danger', fail: (e) => bad.replaceChildren(errorBar(e.status === 400 ? tr('Wrong password.') : e)) })); } }, tr('I no longer have the code')))];
 }
 
 async function schedulePage(api, v) {
@@ -237,7 +264,9 @@ async function schedulePage(api, v) {
 }
 
 async function workersPage(api, venues, current) {
-  const [invites, workers] = await Promise.all([api.rows('join_codes', { select: 'id,label,location_ids,permissions,expires_at,max_uses,uses', owner_id: 'eq.' + api.owner, revoked_at: 'is.null', expires_at: 'gt.' + new Date().toISOString(), order: 'created_at.desc' }), api.rpc('owner_list_workers')]);
+  const hidden = tr('Encrypted'), clear = async (list, k) => Promise.all(list.map(async (x) => ({ ...x, [k]: await vault.read(x[k]) ?? hidden, unread: isSealed(x[k]) && await vault.read(x[k]) === null })));
+  const [invites, workers] = await Promise.all([api.rows('join_codes', { select: 'id,label,location_ids,permissions,expires_at,max_uses,uses', owner_id: 'eq.' + api.owner, revoked_at: 'is.null', expires_at: 'gt.' + new Date().toISOString(), order: 'created_at.desc' }).then((l) => clear(l, 'label')), api.rpc('owner_list_workers').then((l) => clear(l, 'display_name'))]);
+  const rename = (w) => { const n = h('input', { value: w.unread ? '' : w.display_name, maxlength: 80 }), d = dialog(tr('Change name'), field(tr('Name'), n), action(tr('Save'), async () => { if (!n.value.trim()) return n.focus(); await api.rpc('seal_my_texts', { p: [{ kind: 'employee', id: w.employee_id, text: await seal(vault.key.pub, n.value.trim()) }] }); d.close(); again(); }, { cls: 'wide' })); n.focus(); };
   const nameOf = (x) => venues.find((v) => v.id === x)?.name ?? '—', again = () => go('workers'), checks = (set) => PERMISSIONS.map((p) => toggle(permissionName(p), set.has(p), (on) => on ? set.add(p) : set.delete(p)));
   const invite = () => {
     const places = new Set([current]), rights = new Set(['activities.view']), label = h('input', { maxlength: 100 }), uses = select([1, 3, 5, 10, 25, 50, 100].map((n) => [n, n]), 1), days = select([1, 3, 7, 14, 30, 60, 90].map((n) => [n, tr('%d days', n)]), 7), problem = h('div');
@@ -248,9 +277,9 @@ async function workersPage(api, venues, current) {
         const b = h('button', { cls: 'button wide', onclick: () => copy(r.code, b) }, icon('copy'), tr('Copy code')); setTimeout(() => dialog(tr('Join code'), note(tr('Copy this code now. It will not be shown again.')), h('p', { cls: 'code' }, r.code), b), 50);
       }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e)) }));
   };
-  return [back('settings', tr('Settings')), head(tr('Workers and join codes'), null, h('button', { cls: 'button small', onclick: invite }, icon('plus'), tr('New invitation'))),
+  return [back('settings', tr('Settings')), head(tr('Workers and join codes'), null, h('button', { cls: 'button small', onclick: invite }, icon('plus'), tr('New invitation'))), vault.state === 'locked' && h('a', { cls: 'feature orange', href: '#/private' }, icon('lock'), h('span', { cls: 'grow' }, h('b', null, tr('Names are locked')), h('small', null, tr('Open them with your recovery code'))), icon('right', 'chev')),
     group(tr('Active invitations'), null, invites.length ? invites.map((i) => row({ title: i.label, sub: `${i.location_ids.map(nameOf).join(', ')} · ${tr('%d of %d used', i.uses, i.max_uses)} · ${tr('Expires %@', fmt.day(i.expires_at))}`, end: action(tr('Revoke'), async () => { await api.fn('join-code-revoke', { id: i.id }); toast(tr('Invitation revoked')); again(); }, { cls: 'small quiet red' }) })) : note(tr('No active invitations.'))),
-    group(tr('Team members'), null, workers.length ? workers.map((w) => h('div', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, w.display_name), h('small', null, nameOf(w.location_id)), h('small', null, (w.permissions ?? []).map(permissionName).join(' · '))), h('span', { cls: 'end' }, pill(w.active ? tr('Active') : tr('Access removed'), w.active ? 'green' : ''), h('span', { cls: 'buttons' },
+    group(tr('Team members'), null, workers.length ? workers.map((w) => h('div', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, w.display_name), h('small', null, nameOf(w.location_id)), h('small', null, (w.permissions ?? []).map(permissionName).join(' · '))), h('span', { cls: 'end' }, pill(w.active ? tr('Active') : tr('Access removed'), w.active ? 'green' : ''), h('span', { cls: 'buttons' }, vault.state === 'open' && h('button', { cls: 'link', onclick: () => rename(w) }, tr('Change name')),
       w.active && h('button', { cls: 'link', onclick: () => { const set = new Set(w.permissions ?? []), d = dialog(w.display_name, h('div', { cls: 'rows' }, checks(set)), note(tr('The worker signs in again after a change.')), action(tr('Save'), async () => { await api.rpc('owner_update_worker_permissions', { p_employee_id: w.employee_id, p_location_id: w.location_id, p_permissions: [...set].sort() }); d.close(); again(); }, { cls: 'wide' })); } }, tr('Change permissions')),
       h('button', { cls: 'link ' + (w.active ? 'red' : ''), onclick: () => confirm(w.active ? tr('Remove access') : tr('Restore access'), w.display_name, w.active ? tr('Remove access') : tr('Restore access'), async () => { await api.rpc('owner_set_worker_active', { p_employee_id: w.employee_id, p_active: !w.active }); again(); }, w.active) }, w.active ? tr('Remove access') : tr('Restore access')))))) : note(tr('No workers yet.')))];
 }

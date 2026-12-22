@@ -59,8 +59,15 @@ final class AuthStore: NSObject, ObservableObject {
         do {
             let json = try await authRequest(path: "auth/v1/token?grant_type=password",
                                              body: ["email": email, "password": password])
+            PrivateData.shared.password = password          // opens the owner's private data, then it is forgotten
             try applyTokenResponse(json)
         } catch BackendError.http(let code, _) where code == 400 { errorMessage = tr("Wrong email or password.") } catch { errorMessage = goMessage(error) }
+    }
+
+    /// Whether this is the password of the person who is signed in. Error 400 when it is not.
+    func check(password: String) async throws {
+        guard let email = session?.email else { throw BackendError.notSignedIn }
+        try applyTokenResponse(try await authRequest(path: "auth/v1/token?grant_type=password", body: ["email": email, "password": password]))
     }
 
     func sendPasswordEmail(_ email: String) async throws { _ = try await authRequest(path: "functions/v1/account-link", body: ["action": "forgot", "email": email]) }
@@ -83,6 +90,7 @@ final class AuthStore: NSObject, ObservableObject {
 
     func signOut() {
         session = nil; mustChoosePassword = false
+        PrivateData.shared.forget()
         KeychainStore.delete(account: account)
     }
 

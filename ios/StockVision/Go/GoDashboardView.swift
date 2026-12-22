@@ -31,6 +31,7 @@ struct GoDashboardView: View {
                         Text(tr("Here is what is happening at your venue")).font(.footnote).foregroundStyle(SV.textSecondary)
                     }
                     tiles
+                    NavigationLink { ReportView(api: store.api, kind: .owner(venues: store.venues.map { VenueRef(id: $0.id, name: $0.name) })) } label: { ReportBanner(title: tr("Sales report"), text: tr("Revenue, products and venues, also as PDF")) }.buttonStyle(SVPressStyle())
                     recentSection
                     HStack(spacing: 10) {
                         NavigationLink { InventoryView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Inventory"), "shippingbox") }
