@@ -3,7 +3,7 @@ import UIKit
 
 /// The Super Admin app, for the STOCKVISION GO team only. In English on purpose: customers never see it.
 struct AdminShellView: View {
-    enum Tab: Hashable { case tenants, system, ai, account }
+    enum Tab: Hashable { case tenants, billing, system, ai, account }
     let api: BackendAPI
     let email: String?
     let onSignOut: () -> Void
@@ -16,13 +16,14 @@ struct AdminShellView: View {
         Group {
             switch tab {
             case .tenants: AdminTenantsView(api: api, path: $path)
+            case .billing: AdminBillingView(api: api)
             case .system: AdminSystemView(api: api) { path = [$0]; tab = .tenants }
             case .ai: AdminAIView(api: api)
             case .account: AdminAccountView(api: api, email: email, onSignOut: onSignOut)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 0) { item(.tenants, "Tenants", "building.2.fill"); item(.system, "System", "waveform.path.ecg"); item(.ai, "AI", "brain"); item(.account, "Account", "person.badge.shield.checkmark.fill") }
+            HStack(spacing: 0) { item(.tenants, "Tenants", "building.2.fill"); item(.billing, "Billing", "banknote.fill"); item(.system, "System", "waveform.path.ecg"); item(.ai, "AI", "brain"); item(.account, "Account", "person.badge.shield.checkmark.fill") }
                 .padding(.top, 9).padding(.bottom, 4).background(SV.surface.ignoresSafeArea(edges: .bottom)).overlay(alignment: .top) { Rectangle().fill(Color.purple.opacity(0.7)).frame(height: 2).allowsHitTesting(false) }
         }
         .preferredColorScheme(.dark)
@@ -268,7 +269,8 @@ struct AdminVenueView: View {
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 if let v = venue {
                     VStack(alignment: .leading, spacing: 3) { Text(v.name).font(.title2.bold()).foregroundStyle(.white); if let a = v.address, !a.isEmpty { Text(a).font(.footnote).foregroundStyle(SV.textSecondary) } }
-                    SettingsGroup(title: "1. Gateway", footer: "The small computer at the venue that reads the cameras. Setup steps are in gateway/README.md.") {
+                    SettingsGroup(title: "Subscription") { NavigationLink { AdminSubscriptionView(api: api, venueId: v.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: "Subscription and cameras paid for") } }
+                    SettingsGroup(title: "1. Gateway", footer: "The camera box at the venue. It keeps recording without internet and sends everything afterwards. Setup steps are in gateway/README.md.") {
                         ForEach(v.gateways) { g in
                             HStack(spacing: 12) {
                                 Circle().fill(g.online ? SV.ok : SV.danger).frame(width: 9, height: 9)
@@ -329,7 +331,7 @@ struct AdminVenueView: View {
         busy = true; defer { busy = false }
         do {
             let g = try await api.adminCreateGateway(venue: v.id, name: v.gateways.isEmpty ? "Main gateway" : "Gateway \(v.gateways.count + 1)")
-            secret = OneTimeSecret(title: "Gateway for \(v.name)", text: "Put both into config.json on the venue computer.", rows: [("Gateway id", g.id), ("Token", g.token)]); await load()
+            secret = OneTimeSecret(title: "Gateway for \(v.name)", text: "The installer on the venue computer asks for both.", rows: [("Gateway id", g.id), ("Token", g.token)]); await load()
         } catch { self.error = goMessage(error) }
     }
 }

@@ -442,4 +442,9 @@ Verification: Kotlin pure-domain compilation passed; Swift syntax parsing passed
 | Employee | invited with a join code | short-lived token from `employee-pin-login`, limited to one venue and the owner's permissions |
 
 Working on the server and tested in `backend/supabase/tests/platform_admin.sql`: tenant status, services, venue limit, gateways, camera addresses in Vault, AI rules, venue PIN reset, audit, no sales for Super Admin.
-Not built: live picture, product model (upload or training), subscriptions and payment, instant push. Never run with a real camera.
+Not built: live picture, product model (upload or training), online payment (cash only), instant push. Never run with a real camera.
+
+## Subscriptions and camera box (migration 0017)
+
+- One subscription per venue: 150 EUR a month with everything and 1 camera, each further camera 50 EUR. Cash, confirmed by the Super Admin. Renews hourly by `cron` job `stockvision-subscriptions`, closes by itself after 7 unpaid days, opens when the cash is confirmed. Enforced by restrictive row level security policies (`venue_subscription`) and `venue_allows`.
+- Camera box 0.6 (`gateway/`): records and analyses offline, sends afterwards. Tested with ffmpeg test pictures through a power cut, a wrong clock, missing internet and lost answers; not with a real camera, and no analyser (product model) exists yet.

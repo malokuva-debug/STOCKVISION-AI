@@ -46,6 +46,9 @@ struct GoTabsView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { bannerActivity = nil } } }
             }.preferredColorScheme(.dark)
         }
+        .overlay {
+            if let s = store.subscription, !s.isOn { SubscriptionClosedView(api: store.api, venue: VenueRef(id: s.id, name: s.venue), onBack: onSwitchVenue, onRecheck: { await store.refresh() }) }
+        }
         .preferredColorScheme(.dark)
         .task { await store.run() }
         .task {

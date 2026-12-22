@@ -46,12 +46,13 @@ sweeper=$(openssl rand -hex 32); echo "::add-mask::$sweeper"
 supabase secrets set "$remote" SWEEPER_KEY="$sweeper" > /dev/null
 supabase functions deploy "$remote" --use-api
 
-# every 5 minutes: delete expired recordings and activities
+# every 5 minutes: delete expired recordings and activities; every hour: start the next month of subscriptions with auto-renew
 q "create extension if not exists pg_cron; create extension if not exists pg_net;
    delete from vault.secrets where name = 'sweeper_key';
    select vault.create_secret('$sweeper', 'sweeper_key');
    select cron.schedule('stockvision-retention', '*/5 * * * *', \$cron\$
      select net.http_post(url := 'https://$PROJECT_REF.supabase.co/functions/v1/retention-sweeper', body := '{}'::jsonb,
        headers := jsonb_build_object('Content-Type', 'application/json', 'x-sweeper-key', (select decrypted_secret from vault.decrypted_secrets where name = 'sweeper_key')))
-   \$cron\$);" > /dev/null
+   \$cron\$);
+   select cron.schedule('stockvision-subscriptions', '17 * * * *', 'select private.renew_subscriptions()');" > /dev/null
 echo "Done: database, functions and the 48-hour cleanup are live."

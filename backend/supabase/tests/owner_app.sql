@@ -23,6 +23,7 @@ insert into public.locations (id, owner_id, code, name) values
   ('a1a1a1a1-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '1', 'Cafe One'),
   ('a2a2a2a2-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '2', 'Cafe Two'),
   ('b1b1b1b1-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', '1', 'Other');
+update public.venue_subscriptions set cameras = 10;
 insert into public.products (id, owner_id, name) values
   ('11111111-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001', 'Cola'), ('11111111-0000-0000-0000-00000000000b', 'bbbbbbbb-0000-0000-0000-000000000001', 'Theirs');
 do $$ begin                                             -- the catalogue item is a variant on the unified base, a product otherwise

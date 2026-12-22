@@ -1,145 +1,124 @@
-import json, os, tempfile, unittest, time
-from unittest.mock import patch
-from io import BytesIO
+import json, os, signal, sqlite3, subprocess, sys, tempfile, threading, time, unittest
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from stockvision_gateway.agent import Camera, load_config, resolve_stream, upload_finalized_segments, prune_local_archive, create_event_clip, poll_activity_events, fetch_remote_config, run_once
+from stockvision_gateway import agent
+from stockvision_gateway.agent import Box, Clock, Store
 
-class GatewayTests(unittest.TestCase):
-    def test_cameras_come_from_the_server(self):
-        cam = '00000000-0000-0000-0000-000000000000'
-        class Response:
-            def __enter__(self): return self
-            def __exit__(self, *args): return False
-            def read(self): return json.dumps({'recordings': False, 'cameras': [{'camera_id': cam, 'protocol': 'rtsp', 'url': 'rtsp://u:p@cam/1'}, {'camera_id': cam, 'protocol': 'rtsp', 'url': 'file:///etc/passwd'}]}).encode()
-        with patch('stockvision_gateway.agent.urllib.request.urlopen', return_value=Response()):
-            cameras, streams, recordings = fetch_remote_config({'supabase_url': 'https://e', 'gateway_token': 't', 'gateway_id': 'gw-1'})
-        self.assertEqual([c.camera_id for c in cameras], [cam]); self.assertEqual(streams, {cam: 'rtsp://u:p@cam/1'}); self.assertFalse(recordings)
+CAM = "00000000-0000-4000-8000-000000000001"
 
-    def test_reports_online_only_while_pictures_arrive(self):
-        cam = Camera('00000000-0000-0000-0000-000000000000', 'gw-1', '00000000-0000-0000-0000-000000000000', 'rtsp')
-        class Process:
-            stopped = False
-            def poll(self): return None
-            def terminate(self): self.stopped = True
-            def wait(self, timeout=None): return 0
+
+class Server:
+    """Stands in for the STOCKVISION GO server. Remembers by event id, and loses some answers after it has stored the data."""
+    def __init__(self, port=0, lose=0):
+        me = self; self.events, self.received, self.outages, self.clips, self.states, self.lose, self.allowed = {}, 0, {}, {}, [], lose, True
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["content-length"]))
+                if not me.allowed: self.send_response(401); self.end_headers(); return
+                answer = {}
+                if self.path.endswith("gateway-sync"):
+                    data = json.loads(body); events = data.get("events", []); me.received += len(events)
+                    results = [{"id": e["id"], "outcome": "duplicate" if e["id"] in me.events else "suspicious"} for e in events]
+                    for e in events: me.events.setdefault(e["id"], e)
+                    for o in data.get("outages", []): me.outages[o["id"]] = o
+                    me.states += data.get("cameras", [])
+                    if events and me.lose > 0: me.lose -= 1; self.connection.close(); return
+                    answer = {"server_time": time.time(), "recordings": True, "cameras": [{"camera_id": CAM, "url": "rtsp://u:p@cam/1"}], "results": results}
+                else: me.clips[self.headers["x-activity-record-id"]] = body
+                out = json.dumps(answer).encode(); self.send_response(200); self.send_header("content-length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler); self.port = self.http.server_port
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+    def close(self): self.http.shutdown(); self.http.server_close()
+
+
+def config(folder, port, **more):
+    path = Path(folder) / "config.json"
+    agent.write_private(path, json.dumps({"supabase_url": f"http://127.0.0.1:{port}", "gateway_id": "gw-1", "gateway_token": "t" * 40, "data_dir": str(Path(folder) / "data"), "segment_seconds": 2, "clip_seconds_around": 1, "min_free_gb": 0, **more}))
+    return path
+
+
+class PowerAndNetwork(unittest.TestCase):
+    def test_nothing_is_lost_when_power_and_internet_fail(self):
+        """Records and analyses offline, is killed like in a power cut, starts again with a clock that is three days wrong and still no internet,
+        then the internet returns but the first answers get lost. Every file must have been analysed and every event must arrive once, with the right time."""
         with tempfile.TemporaryDirectory() as d:
-            config, states, started, processes = {'recording_dir': d}, [], [], {}
-            def start(*a): started.append(Process()); return started[-1]
-            with patch('stockvision_gateway.agent.post_heartbeat', side_effect=lambda c, k, state, err=None: states.append((state, err))), patch('stockvision_gateway.agent.start_recording', side_effect=start):
-                now = time.time(); streams = {cam.camera_id: 'rtsp://a'}
-                run_once(config, [cam], streams, False, processes, now)
-                folder = Path(d) / cam.camera_id; folder.mkdir(); (folder / 'a.ts').write_bytes(b'x')
-                run_once(config, [cam], streams, False, processes, now + 15)
-                run_once(config, [cam], streams, False, processes, now + 300)
-                self.assertEqual(states, [('connecting', None), ('online', None), ('offline', 'NO_PICTURES')])
-                self.assertTrue(started[0].stopped)
-                run_once(config, [cam], streams, False, processes, now + 315)
-                run_once(config, [cam], {cam.camera_id: 'rtsp://b'}, False, processes, now + 316)
-                self.assertEqual(len(started), 3, 'a new address restarts the recorder'); self.assertTrue(started[1].stopped)
-                run_once(config, [], {}, False, processes, now + 330)
-                self.assertTrue(started[2].stopped); self.assertEqual(processes, {})
+            finder = Path(d) / "analyser.py"; finder.write_text('import json\nprint(json.dumps([{"type":"removed_unverified","offset_seconds":0.5,"confidence":0.9}]))')
+            probe = Server(); port = probe.port; probe.close()                      # a port where nobody answers
+            path = config(d, port, analyzer_command=[sys.executable, str(finder)]); data = Path(d) / "data"; data.mkdir()
+            agent.write_private(data / "cameras.json", json.dumps({"cameras": {CAM: "rtsp://u:p@cam/1"}, "recordings": True}))
+            def start(boot, shift=0): return subprocess.Popen([sys.executable, "-m", "tests.run_box", str(path)], env={**os.environ, "BOOT": boot, "SHIFT": str(shift)}, start_new_session=True, stdout=subprocess.DEVNULL)
+            def cut(p): os.killpg(p.pid, signal.SIGKILL); p.wait()
+            began = time.time(); box = start("aaaaaaaaaaaa"); time.sleep(12); cut(box); dark_from = time.time(); time.sleep(4)
+            dark_to = time.time(); box = start("bbbbbbbbbbbb", -3 * 86400)
+            try:
+                time.sleep(10); offline = [json.loads(b) for b, in sqlite3.connect(data / "state.sqlite").execute("select body from events")]
+                self.assertGreaterEqual(len(offline), 6, "analysed without internet, before and after the cut")
+                server = Server(port, lose=2); deadline = time.time() + 60
+                try:
+                    while time.time() < deadline and (len(server.clips) < 6 or len(server.outages) < 2): time.sleep(0.5)
+                    seen = dict(server.events)
+                    self.assertGreaterEqual(len(seen), len(offline)); self.assertGreater(server.received, len(seen), "answers were lost, so some were sent twice")
+                    times = sorted(datetime.fromisoformat(e["at"]).timestamp() for e in seen.values())
+                    self.assertTrue(all(began - 1 < t < time.time() for t in times), "real times, although the clock was wrong")
+                    before = [t for t in times if t < dark_from + 1]; after = [t for t in times if t > dark_to - 1]
+                    self.assertEqual(len(before) + len(after), len(times), "nothing is dated into the dark minutes")
+                    self.assertGreaterEqual(len(before), 3); self.assertGreaterEqual(len(after), 3)
+                    self.assertLess(max(b - a for a, b in zip(after, after[1:])), 3.5, "no gaps while the box had power")
+                    self.assertEqual({o["kind"] for o in server.outages.values()}, {"power", "network"})
+                    power = next(o for o in server.outages.values() if o["kind"] == "power")
+                    self.assertAlmostEqual(datetime.fromisoformat(power["from"]).timestamp(), dark_from, delta=4); self.assertAlmostEqual(datetime.fromisoformat(power["to"]).timestamp(), dark_to, delta=6.5)
+                    self.assertGreaterEqual(len(server.clips), 6)
+                    clip = Path(d) / "x.mp4"; clip.write_bytes(next(iter(server.clips.values()))); self.assertGreater(agent.length_of(clip), 0.5)
+                    self.assertIn("online", {s["state"] for s in server.states})
+                finally: server.close()
+            finally: cut(box)
 
-    def test_load_and_secret_resolution(self):
+
+class Parts(unittest.TestCase):
+    def box(self, d, port=9, **more): b = Box(agent.load_config(config(d, port, **more))); b.video.mkdir(parents=True, exist_ok=True); return b
+
+    def segment(self, box, age, name="a", analysed=1):
+        folder = box.video / CAM; folder.mkdir(exist_ok=True); f = folder / f"{box.clock.boot}-{name}.ts"; f.write_bytes(b"x")
+        at = box.clock.since_boot() - age; box.store.run("insert into segments(path,camera,boot,begun,ended,analysed) values(?,?,?,?,?,?)", str(f), CAM, box.clock.boot, at - 20, at, analysed); return f
+
+    def test_48_hours_are_the_limit(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / 'config.json'
-            p.write_text(json.dumps({'supabase_url':'https://example.supabase.co','gateway_token':'x','gateway_id':'gw-1','secret_store':'secrets.json','recording_dir':'clips','cameras':[{'camera_id':'00000000-0000-0000-0000-000000000000','gateway_id':'gw-1','credential_ref':'cam-a','protocol':'rtsp'}]}))
-            os.chmod(p, 0o600)
-            cfg, cams = load_config(p)
-            self.assertEqual(cams[0].protocol, 'rtsp')
-            self.assertEqual(resolve_stream(cams[0], {'cam-a':'rtsp://camera.local/live'}), 'rtsp://camera.local/live')
-    def test_upload_deletes_only_after_server_ack(self):
+            box = self.box(d); box.clock.synced(time.time()); old, new = self.segment(box, 48 * 3600 + 5, "a"), self.segment(box, 47 * 3600, "b")
+            box.store.run("insert into events values('e',?,?,?,'{}')", CAM, box.clock.boot, box.clock.since_boot() - 49 * 3600)
+            box.clean(); self.assertFalse(old.exists()); self.assertTrue(new.exists()); self.assertEqual(box.store.all("select * from events"), [])
+
+    def test_a_clock_in_the_future_deletes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d) / '00000000-0000-0000-0000-000000000000'; root.mkdir()
-            clip = root / 'segment.ts'; clip.write_bytes(b'fake-ts')
-            old = time.time() - 120; os.utime(clip, (old, old))
-            camera = Camera('00000000-0000-0000-0000-000000000000', 'gw-1', 'ref', 'rtsp', 60)
-            config = {'recording_dir': d, 'supabase_url': 'https://example.supabase.co', 'gateway_token': 'secret', 'upload_stability_seconds': 4}
-            class Response:
-                status = 201
-                def __enter__(self): return self
-                def __exit__(self, *args): return False
-                def read(self): return b'{"accepted":true}'
-            with patch('stockvision_gateway.agent.urllib.request.urlopen', return_value=Response()):
-                self.assertEqual(upload_finalized_segments(config, camera), 1)
-            self.assertFalse(clip.exists())
-            archived = Path(d) / 'uploaded-archive' / '00000000-0000-0000-0000-000000000000' / 'segment.ts'
-            self.assertTrue(archived.exists())
+            store = Store(Path(d)); Clock(store, "a", lambda: 100.0, lambda: 1_000_000.0)
+            wrong = Clock(store, "b", lambda: 5.0, lambda: 9_000_000.0); self.assertFalse(wrong.trusted())
+            wrong.synced(1_000_300.0); self.assertTrue(wrong.trusted()); self.assertAlmostEqual(wrong.now(), 1_000_300.0)
+            past = Clock(store, "c", lambda: 5.0, lambda: 10.0); self.assertGreaterEqual(past.now(), 1_000_300.0, "time never goes back")
 
-    def test_upload_keeps_segment_on_failure(self):
+    def test_full_disk_drops_analysed_files_first(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d) / '00000000-0000-0000-0000-000000000000'; root.mkdir()
-            clip = root / 'segment.ts'; clip.write_bytes(b'fake-ts')
-            old = time.time() - 120; os.utime(clip, (old, old))
-            camera = Camera('00000000-0000-0000-0000-000000000000', 'gw-1', 'ref', 'rtsp', 60)
-            config = {'recording_dir': d, 'supabase_url': 'https://example.supabase.co', 'gateway_token': 'secret', 'upload_stability_seconds': 4}
-            with patch('stockvision_gateway.agent.urllib.request.urlopen', side_effect=OSError('network down')):
-                self.assertEqual(upload_finalized_segments(config, camera), 0)
-            self.assertTrue(clip.exists())
+            box = self.box(d, min_free_gb=1); waiting, done = self.segment(box, 900, "a", 0), self.segment(box, 100, "b", 1); free = iter([0, 5e9, 5e9])
+            real, agent.shutil.disk_usage = agent.shutil.disk_usage, lambda p: type("U", (), {"free": next(free)})
+            try: box.clean()
+            finally: agent.shutil.disk_usage = real
+            self.assertTrue(waiting.exists()); self.assertFalse(done.exists())
 
-
-    def test_event_clip_is_bounded_and_uses_ffmpeg(self):
+    def test_a_removed_box_stops_and_forgets_the_camera_passwords(self):
         with tempfile.TemporaryDirectory() as d:
-            cam_id = '00000000-0000-0000-0000-000000000000'
-            root = Path(d) / 'archive' / cam_id; root.mkdir(parents=True)
-            seg = root / 'seg.ts'; seg.write_bytes(b'fake-ts')
-            # Event at segment mtime; segment is treated as the preceding 60-second interval.
-            occurred = time.time() - 200
-            os.utime(seg, (occurred+20, occurred+20))
-            camera = Camera(cam_id, 'gw-1', 'ref', 'rtsp', 60)
-            config = {'archive_dir':str(Path(d)/'archive'), 'event_clip_dir':str(Path(d)/'clips'), 'recording_dir':str(Path(d)/'live')}
-            event = {'activity_record_id':'11111111-1111-1111-1111-111111111111','camera_id':cam_id,
-                     'occurred_at':__import__('datetime').datetime.fromtimestamp(occurred, __import__('datetime').timezone.utc).isoformat(),
-                     'pre_seconds':10,'post_seconds':10}
-            def fake_run(command, **kwargs):
-                Path(command[-1]).write_bytes(b'fake-mp4')
-            with patch('stockvision_gateway.agent.subprocess.run', side_effect=fake_run) as mocked:
-                result = create_event_clip(config, camera, event)
-            self.assertTrue(result and result.exists())
-            self.assertIn('20', mocked.call_args.args[0])
+            server = Server(); box = self.box(d, server.port); box.send_step(); self.assertTrue(box.cache.exists()); self.assertEqual(box.cache.stat().st_mode & 0o077, 0)
+            server.allowed = False; box.synced_at = 0; box.stopping.wait = lambda s: box.stopping.set(); box.loop("send", lambda: box.sync(), lambda _: 0)
+            self.assertEqual(box.cameras, {}); self.assertFalse(box.cache.exists()); server.close()
 
-    def test_archive_retention_prunes_old_files(self):
+    def test_a_broken_analyser_never_stops_the_box(self):
         with tempfile.TemporaryDirectory() as d:
-            root = Path(d) / 'archive' / 'cam'; root.mkdir(parents=True)
-            old = root / 'old.ts'; old.write_bytes(b'x')
-            os.utime(old, (100,100))
-            removed = prune_local_archive({'archive_dir':str(Path(d)/'archive'),'local_archive_retention_hours':48}, now=100+49*3600)
-            self.assertEqual(removed, 1)
-            self.assertFalse(old.exists())
+            box = self.box(d, analyzer_command=["false"]); self.segment(box, 10, analysed=0)
+            for _ in range(3): self.assertFalse(box.analyse_step())
+            self.assertEqual(box.store.all("select analysed from segments"), [(2,)])
 
-
-    def test_poll_activity_events_spools_and_persists_cursor(self):
+    def test_a_damaged_database_is_replaced(self):
         with tempfile.TemporaryDirectory() as d:
-            cam_id = '00000000-0000-0000-0000-000000000000'
-            activity_id = '11111111-1111-1111-1111-111111111111'
-            camera = Camera(cam_id, 'gw-1', 'ref', 'rtsp', 60)
-            cursor = 'eyJhdCI6IjIwMjYtMTItMjFUMTI6MDA6MDBaIiwiaWQiOiIxMTExMTExMS0xMTExLTExMTEtMTExMS0xMTExMTExMTExMTEifQ=='
-            payload = {'events':[{'activity_record_id':activity_id,'camera_id':cam_id,'occurred_at':'2026-12-21T12:00:00+00:00'}], 'nextCursor':cursor}
-            class Response:
-                def __enter__(self): return self
-                def __exit__(self, *args): return False
-                def read(self): return json.dumps(payload).encode()
-            config = {'recording_dir':d,'event_queue_dir':str(Path(d)/'queue'),'event_cursor_file':str(Path(d)/'cursor.json'),
-                      'supabase_url':'https://example.supabase.co','gateway_token':'secret','gateway_id':'gw-1'}
-            with patch('stockvision_gateway.agent.urllib.request.urlopen', return_value=Response()):
-                self.assertEqual(poll_activity_events(config, [camera]), 1)
-            queued = json.loads((Path(d)/'queue'/f'{activity_id}.json').read_text())
-            self.assertEqual(queued['camera_id'], cam_id)
-            self.assertEqual(json.loads((Path(d)/'cursor.json').read_text())['cursor'], cursor)
+            (Path(d) / "state.sqlite").write_bytes(b"not a database" * 500); self.assertIsNone(Store(Path(d)).get("x"))
 
-    def test_poll_failure_does_not_advance_cursor(self):
-        with tempfile.TemporaryDirectory() as d:
-            camera = Camera('00000000-0000-0000-0000-000000000000', 'gw-1', 'ref', 'rtsp', 60)
-            config = {'recording_dir':d,'event_queue_dir':str(Path(d)/'queue'),'event_cursor_file':str(Path(d)/'cursor.json'),
-                      'supabase_url':'https://example.supabase.co','gateway_token':'secret','gateway_id':'gw-1'}
-            with patch('stockvision_gateway.agent.urllib.request.urlopen', side_effect=OSError('offline')):
-                self.assertEqual(poll_activity_events(config, [camera]), 0)
-            self.assertFalse((Path(d)/'cursor.json').exists())
 
-    def test_rejects_gateway_mismatch(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / 'config.json'
-            p.write_text(json.dumps({'supabase_url':'x','gateway_token':'x','gateway_id':'gw-a','secret_store':'s','recording_dir':'r','cameras':[{'camera_id':'x','gateway_id':'gw-b','credential_ref':'x','protocol':'rtsp'}]}))
-            os.chmod(p, 0o600)
-            with self.assertRaises(ValueError): load_config(p)
-
-if __name__ == '__main__': unittest.main()
+if __name__ == "__main__": unittest.main()

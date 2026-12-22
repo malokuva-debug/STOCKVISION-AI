@@ -35,6 +35,8 @@ struct VenueGateView: View {
     let onSignOut: () -> Void
     @EnvironmentObject private var language: LanguageStore
     @State private var venues: [VenueOverview] = []
+    @State private var subscriptions: [String: VenueSubscription] = [:]
+    @State private var closed: VenueRef?
     @State private var name = ""
     @State private var loaded = false
     @State private var error: String?
@@ -51,7 +53,7 @@ struct VenueGateView: View {
                 }.padding(.top, 10)
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 ForEach(venues) { v in
-                    Button { onOpen(VenueRef(id: v.id, name: v.name)) } label: { VenueCard(api: api, venue: v, icon: "lock.fill") }.buttonStyle(SVPressStyle())
+                    Button { choose(VenueRef(id: v.id, name: v.name)) } label: { VenueCard(api: api, venue: v, icon: isClosed(v.id) ? "banknote" : "lock.fill", notice: isClosed(v.id) ? subscriptions[v.id].map { SubscriptionText.state($0) } : nil) }.buttonStyle(SVPressStyle())
                 }
                 if loaded && venues.isEmpty {
                     GoEmpty(icon: "building.2", title: tr("No venues yet"), text: tr("Create your bar or restaurant to get started."))
@@ -76,15 +78,19 @@ struct VenueGateView: View {
                     let id = try await api.createVenue(name: name, address: address, timezone: zone)
                     await load()
                     // open it once the form has closed: two sheets cannot swap in the same moment
-                    Task { try? await Task.sleep(nanoseconds: 600_000_000); onOpen(VenueRef(id: id, name: name)) }
+                    Task { try? await Task.sleep(nanoseconds: 600_000_000); choose(VenueRef(id: id, name: name)) }
                     return nil
                 } catch { return goMessage(error) }
             }
         }
+        .fullScreenCover(item: $closed) { v in SubscriptionClosedView(api: api, venue: v, onBack: { closed = nil }, onRecheck: load) }
         .sheet(isPresented: $showLanguages) {
             NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false }).navigationBarTitleDisplayMode(.inline) }.preferredColorScheme(.dark)
         }
     }
+
+    private func isClosed(_ id: String) -> Bool { subscriptions[id].map { !$0.isOn } ?? false }
+    private func choose(_ v: VenueRef) { if isClosed(v.id) { closed = v } else { onOpen(v) } }
 
     private var topBar: some View {
         HStack(spacing: 9) {
@@ -103,7 +109,12 @@ struct VenueGateView: View {
 
     private func load() async {
         do {
-            venues = try await api.venues(); loaded = true; error = nil
+            async let v = api.venues()
+            async let s = api.subscriptions()
+            let (list, subs) = try await (v, s)
+            subscriptions = Dictionary((subs?.venues ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            venues = list; loaded = true; error = nil
+            if let c = closed, !isClosed(c.id) { closed = nil }
             if let p = try? await api.profile() { name = p.displayName }
         } catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { self.error = goMessage(error) } }
     }
@@ -115,6 +126,7 @@ struct VenueCard: View {
     let venue: VenueOverview
     var isOpen = false
     var icon = "chevron.right"
+    var notice: String?
     var body: some View {
         GoImage(api: api, name: "\(venue.id)/venue.jpg", fallbackIcon: "building.2")
             .frame(height: 168)
@@ -122,6 +134,7 @@ struct VenueCard: View {
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 6) {
                     GoPill(text: venue.isActive ? tr("Active") : tr("Inactive"), color: venue.isActive ? SV.ok : SV.textSecondary, dot: true).background(.black.opacity(0.5), in: Capsule())
+                    if let notice { GoPill(text: notice, color: SV.warn).background(.black.opacity(0.5), in: Capsule()) }
                     if isOpen { GoPill(text: tr("Open now"), color: .white).background(SV.accent, in: Capsule()) }
                     if venue.openRisks > 0 { GoPill(text: tr("%d to review", venue.openRisks), color: SV.warn).background(.black.opacity(0.5), in: Capsule()) }
                 }.padding(12)
@@ -293,6 +306,7 @@ struct VenuePinView: View {
     private func answer(_ r: VenuePinResult) {
         switch r.status {
         case "not_set": go(.create)
+        case "no_subscription": step = .enter; refuse(tr("The subscription of this venue is not running."))
         case "locked": step = .enter; refuse(nil); lockedUntil = Date().addingTimeInterval(Double(r.retryAfter ?? 60))
         case "weak": step = .create; refuse(tr("This PIN is too easy to guess. Choose another one."))
         case "sign_in_again":

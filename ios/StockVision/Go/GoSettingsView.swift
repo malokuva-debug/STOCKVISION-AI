@@ -33,6 +33,8 @@ struct GoSettingsView: View {
                     NavigationLink { ProfileScreen(store: store, email: email) } label: { profileCard }.buttonStyle(SVPressStyle())
                     venueCard
                     SettingsGroup(title: tr("Venue")) {
+                        NavigationLink { OwnerSubscriptionScreen(api: store.api, onChange: { await store.refresh() }) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Subscription"), value: store.subscription.map { SubscriptionText.state($0) }, valueColor: (store.subscription?.openAmount ?? 0) > 0 ? SV.warn : SV.textSecondary) }
+                        SettingsDivider()
                         NavigationLink { products() } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products")) }
                         if services.contains("recognition") {
                         SettingsDivider()

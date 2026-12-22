@@ -33,7 +33,7 @@ jobs:
       - run: npm test
         working-directory: engine
       - run: |
-          pip install -r requirements.txt
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
           python -m unittest discover -s tests
         working-directory: gateway
 
