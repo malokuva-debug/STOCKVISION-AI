@@ -343,7 +343,11 @@ struct LiveAICameraView: View {
             }
         }
         if let api, let locationId {
-            phoneCameras = (try? await api.listPhoneCameras(locationId: locationId)) ?? []
+            let listed = try? await api.listPhoneCameras(locationId: locationId)
+            phoneCameras = listed ?? []
+            if let listed, listed.isEmpty, (try? await api.addCamera(venueId: locationId, name: UIDevice.current.name, kind: "phone")) != nil {
+                phoneCameras = (try? await api.listPhoneCameras(locationId: locationId)) ?? []
+            }
             if selectedCameraId == nil { selectedCameraId = phoneCameras.first?.id }
         }
         pipeline.onEvents = { [outbox] events in

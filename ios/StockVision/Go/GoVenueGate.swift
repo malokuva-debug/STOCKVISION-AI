@@ -56,7 +56,7 @@ struct VenueGateView: View {
                 if loaded && venues.isEmpty {
                     GoEmpty(icon: "building.2", title: tr("No venues yet"), text: tr("Create your bar or restaurant to get started."))
                 }
-                if loaded && venues.count < 14 {
+                if loaded {
                     Button { adding = true } label: {
                         Label(tr("Add venue"), systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(SV.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 18).contentShape(Rectangle())

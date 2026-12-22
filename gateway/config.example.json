@@ -1,28 +1,6 @@
 {
-  "supabase_url": "https://YOUR_PROJECT.supabase.co",
-  "gateway_token": "",
-  "upload_stability_seconds": 4,
-  "max_segment_bytes": 262144000,
-  "upload_timeout_seconds": 120,
-  "gateway_id": "venue-gateway-01",
-  "secret_store": "/etc/stockvision-gateway/camera-secrets.json",
-  "recording_dir": "/var/lib/stockvision-gateway/segments",
-  "cameras": [
-    {
-      "camera_id": "00000000-0000-0000-0000-000000000000",
-      "gateway_id": "venue-gateway-01",
-      "credential_ref": "camera-01",
-      "protocol": "rtsp",
-      "segment_seconds": 60
-    }
-  ],
-  "archive_dir": "/var/lib/stockvision-gateway/uploaded-archive",
-  "event_queue_dir": "/var/lib/stockvision-gateway/event-queue",
-  "event_clip_dir": "/var/lib/stockvision-gateway/event-clips",
-  "local_archive_retention_hours": 48,
-  "clip_timeout_seconds": 180,
-  "event_cursor_file": "/var/lib/stockvision-gateway/event-cursor.json",
-  "event_poll_timeout_seconds": 20,
-  "event_pre_seconds": 15,
-  "event_post_seconds": 15
+  "supabase_url": "https://aafxwbtkhfisxgjtbdpy.supabase.co",
+  "gateway_id": "gw-FROM-THE-SUPER-ADMIN-SCREEN",
+  "gateway_token": "TOKEN-FROM-THE-SUPER-ADMIN-SCREEN",
+  "recording_dir": "/var/lib/stockvision-gateway/segments"
 }

@@ -45,6 +45,11 @@ Deno.serve(async (req) => {
 
   const { data: loc } = await db.from('locations').select('id, owner_id, name, is_active, employee_permissions').eq('id', locationId).maybeSingle();
 
+  if (loc) {
+    const { data: allowed } = await db.rpc('tenant_allows', { p_owner: loc.owner_id, p_service: 'workers' });
+    if (allowed !== true) return json({ error: 'worker sign-in is switched off for this venue' }, 403);
+  }
+
   let ok = false;
   let employee: { id: string; display_name: string; role: string; extra_permissions: string[] } | null = null;
   if (loc && loc.is_active) {

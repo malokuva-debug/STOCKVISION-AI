@@ -114,7 +114,7 @@ select public.t_fail($$select public.ingest_camera_event(gen_random_uuid(), 'ccc
 select public.t_fail($$insert into public.inventory_events (id, owner_id, location_id, event_type, occurred_at, verification_status, activity_id) values
   (gen_random_uuid(), 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', 'sold', now(), 'confirmed', gen_random_uuid())$$, '42501');
 insert into public.cameras (id, owner_id, location_id, name, kind, connection_state, last_health_check_at, gateway_id) values
-  ('cccccccc-0000-0000-0000-000000000009', 'aaaaaaaa-0000-0000-0000-000000000001', 'a2a2a2a2-0000-0000-0000-000000000001', 'New', 'rtsp', 'online', now(), 'someone-elses-gateway');
+  ('cccccccc-0000-0000-0000-000000000009', 'aaaaaaaa-0000-0000-0000-000000000001', 'a2a2a2a2-0000-0000-0000-000000000001', 'New', 'phone', 'online', now(), 'someone-elses-gateway');
 select public.t_ok((select connection_state = 'unconfigured' and gateway_id is null from public.cameras where id = 'cccccccc-0000-0000-0000-000000000009'), 'a new camera cannot claim to be online or connected');
 update public.owners set display_name = 'Kafe Group', currency = 'EUR' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 insert into public.notification_prefs (owner_id, confirmed_sale) values ('aaaaaaaa-0000-0000-0000-000000000001', true);

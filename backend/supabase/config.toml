@@ -29,6 +29,12 @@ verify_jwt = false
 [functions.camera-recording-ingest]
 verify_jwt = false
 
+[functions.gateway-config]
+verify_jwt = false
+
+[functions.platform-admin]
+verify_jwt = true
+
 [functions.camera-event-poll]
 verify_jwt = false
 

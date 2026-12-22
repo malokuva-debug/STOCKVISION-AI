@@ -432,3 +432,14 @@ Verification: Kotlin pure-domain compilation passed; Swift syntax parsing passed
 | Super Admin screens | **Not built.** The database side (`platform_overview`, no sales) is ready and tested |
 | Worker screens | From the earlier phase, English only |
 | Physical iPhone, DVR/NVR | Not tested |
+
+## Three shells (migration 0016)
+
+| Shell | Who | Decided by |
+|---|---|---|
+| Super Admin | STOCKVISION GO team | `app_metadata.platform_role = super_admin`; granted by the database owner with `select private.make_super_admin('email')` |
+| Owner | customer (tenant) | every other account; closed on the server while pending or suspended |
+| Employee | invited with a join code | short-lived token from `employee-pin-login`, limited to one venue and the owner's permissions |
+
+Working on the server and tested in `backend/supabase/tests/platform_admin.sql`: tenant status, services, venue limit, gateways, camera addresses in Vault, AI rules, venue PIN reset, audit, no sales for Super Admin.
+Not built: live picture, product model (upload or training), subscriptions and payment, instant push. Never run with a real camera.

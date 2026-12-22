@@ -14,7 +14,7 @@ struct GoVenuesView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     GoHeader(title: tr("Venues"), subtitle: tr("Manage your business locations")) {
                         Button { adding = true } label: { Label(tr("Add venue"), systemImage: "plus").font(.footnote.weight(.semibold)) }
-                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(store.venues.count >= 14)
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     if store.loaded { totals }
@@ -59,6 +59,7 @@ struct VenueDetailScreen: View {
     let venueId: String
     let openWorkspace: (String, String) -> Void
     let openActivities: (ActivityFilter) -> Void
+    @Environment(\.services) private var services
     @State private var summary: DashboardSummary?
     @State private var cameras: [VenueCamera] = []
     @State private var recent: [ActivityItem] = []
@@ -90,12 +91,12 @@ struct VenueDetailScreen: View {
                     }
                     list(tr("Recent Activities")) {
                         if recent.isEmpty { Text(tr("No activities in the last 48 hours")).font(.footnote).foregroundStyle(SV.textSecondary) }
-                        ForEach(recent) { item in NavigationLink { ActivityDetailScreen(api: store.api, id: item.id) { Task { await load(); await store.refresh() } } } label: { ActivityRowView(item: item) }.buttonStyle(.plain) }
+                        ForEach(recent) { item in NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await load(); await store.refresh() } }) } label: { ActivityRowView(item: item) }.buttonStyle(.plain) }
                         if !recent.isEmpty { Button(tr("View All")) { openActivities(ActivityFilter(venueId: venueId)) }.font(.footnote.weight(.semibold)).tint(SV.accent) }
                     }
                     list(tr("Manage")) {
-                        NavigationLink { ScheduleScreen(store: store, venueId: venueId) } label: { link(tr("Recognition hours"), "clock") }
-                        NavigationLink { WorkerManagementView(workspace: workspace) } label: { link(tr("Workers and join codes"), "person.2.badge.key") }
+                        if services.contains("recognition") { NavigationLink { ScheduleScreen(store: store, venueId: venueId) } label: { link(tr("Recognition hours"), "clock") } }
+                        if services.contains("workers") { NavigationLink { WorkerManagementView(workspace: workspace) } label: { link(tr("Workers and join codes"), "person.2.badge.key") } }
                         Button { editing = true } label: { link(tr("Name, address and time zone"), "pencil") }
                         Button { Task { await setActive(!v.isActive) } } label: { link(v.isActive ? tr("Deactivate venue") : tr("Activate venue"), v.isActive ? "pause.circle" : "play.circle") }
                     }.buttonStyle(.plain)

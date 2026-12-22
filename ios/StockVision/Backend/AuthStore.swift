@@ -186,7 +186,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         if let data = try? JSONEncoder().encode(newSession) { KeychainStore.save(data, account: account) }
     }
 
-    private static func jwtClaims(_ token: String) -> [String: Any]? {
+    static func jwtClaims(_ token: String) -> [String: Any]? {
         let parts = token.split(separator: ".")
         guard parts.count >= 2 else { return nil }
         var b64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")

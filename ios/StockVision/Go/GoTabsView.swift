@@ -42,7 +42,7 @@ struct GoTabsView: View {
         .overlay(alignment: .top) { if let b = store.banner { bannerView(b).transition(.move(edge: .top).combined(with: .opacity)) } }
         .sheet(item: $bannerActivity) { target in
             NavigationStack {
-                ActivityDetailScreen(api: store.api, id: target.id) { Task { await store.refresh() } }
+                ActivityDetailScreen(api: store.api, id: target.id, onChange: { Task { await store.refresh() } })
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { bannerActivity = nil } } }
             }.preferredColorScheme(.dark)
         }

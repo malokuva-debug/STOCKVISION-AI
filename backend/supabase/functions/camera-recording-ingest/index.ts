@@ -1,18 +1,16 @@
 // Phase 5.15: gateway-only upload endpoint. Never expose Storage write credentials to iOS.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { gatewayAllowed } from '../_shared/gateway.ts';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function constantTimeEqual(a: string, b: string): boolean { let diff = a.length ^ b.length; for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a.charCodeAt(i)||0) ^ (b.charCodeAt(i)||0); return diff === 0; }
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const cameraId = req.headers.get('x-camera-id') ?? '', gatewayId = req.headers.get('x-gateway-id') ?? '', segmentId = req.headers.get('x-segment-id') ?? '';
   const activityRecordId = req.headers.get('x-activity-record-id');
   const recordingKind = req.headers.get('x-recording-kind') === 'event_clip' ? 'event_clip' : 'segment';
   if (activityRecordId && !UUID.test(activityRecordId)) return json({ error: 'invalid activity id' }, 400);
-  let tokenMap: Record<string, string> = {};
-  try { tokenMap = JSON.parse(Deno.env.get('CAMERA_GATEWAY_TOKENS_JSON') ?? '{}'); } catch { return json({ error: 'gateway token configuration invalid' }, 503); }
-  const expected = tokenMap[gatewayId] ?? Deno.env.get('CAMERA_GATEWAY_SHARED_TOKEN') ?? '';
-  if (!expected || !constantTimeEqual(req.headers.get('x-camera-gateway-token') ?? '', expected)) return json({ error: 'unauthorized' }, 401);
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  if (!await gatewayAllowed(admin, gatewayId, req.headers.get('x-camera-gateway-token') ?? '')) return json({ error: 'unauthorized' }, 401);
   const startedAt = req.headers.get('x-started-at') ?? '', endedAt = req.headers.get('x-ended-at') ?? '';
   const contentType = req.headers.get('content-type')?.split(';')[0] ?? '';
   if (!UUID.test(cameraId) || !UUID.test(segmentId) || gatewayId.length < 3 || gatewayId.length > 120 ||
@@ -23,10 +21,11 @@ Deno.serve(async (req) => {
   if (!Number.isFinite(length) || length <= 0 || length > 250*1024*1024) return json({ error: 'segment size limit exceeded' }, 413);
   const bytes = new Uint8Array(await req.arrayBuffer());
   if (!bytes.length || bytes.length > 250*1024*1024) return json({ error: 'segment size limit exceeded' }, 413);
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const { data: camera, error: cameraError } = await admin.from('cameras').select('id,owner_id,location_id,gateway_id,is_active').eq('id', cameraId).maybeSingle();
   if (cameraError) return json({ error: 'camera lookup failed' }, 503);
   if (!camera || !camera.is_active || camera.gateway_id !== gatewayId) return json({ error: 'camera not assigned to this gateway' }, 403);
+  const { data: allowed } = await admin.rpc('tenant_allows', { p_owner: camera.owner_id, p_service: 'recordings' });
+  if (allowed !== true) return json({ error: 'recordings are not part of this account' }, 403);
   if (recordingKind === 'event_clip') {
     if (!activityRecordId) return json({ error: 'event clip requires activity id' }, 400);
     const { data: activity, error: activityError } = await admin.from('activity_records')

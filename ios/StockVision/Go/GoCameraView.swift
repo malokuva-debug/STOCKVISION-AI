@@ -6,8 +6,7 @@ struct GoCameraView: View {
     let openActivities: (ActivityFilter) -> Void
     let openSchedule: () -> Void
     @State private var selectedId: String?
-    @State private var adding = false
-    @State private var error: String?
+    @Environment(\.services) private var services
 
     private var fixed: [VenueCamera] { store.cameras.filter { $0.kind != "phone" } }
     private var selected: VenueCamera? { fixed.first { $0.id == selectedId } ?? fixed.first { $0.isOnline } ?? fixed.first }
@@ -18,15 +17,14 @@ struct GoCameraView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    GoHeader(title: tr("Camera"), subtitle: store.venue?.name ?? "") {
-                        Button { adding = true } label: { Label(tr("Add"), systemImage: "plus").font(.footnote.weight(.semibold)) }
-                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    }
-                    if let message = error ?? store.error { GoErrorBar(message: message) { error = nil; Task { await store.refresh() } } }
-                    if let camera = selected {
+                    GoHeader(title: tr("Camera"), subtitle: store.venue?.name ?? "")
+                    if let message = store.error { GoErrorBar(message: message) { Task { await store.refresh() } } }
+                    if !services.contains("cameras") {
+                        GoEmpty(icon: "lock.fill", title: tr("Not part of your plan"), text: tr("Contact STOCKVISION GO to switch on venue cameras."))
+                    } else if let camera = selected {
                         GoPill(text: online == fixed.count ? tr("All cameras online") : tr("%d of %d cameras online", online, fixed.count), color: online == fixed.count ? SV.ok : SV.warn, dot: true)
                         stage(camera)
-                        scheduleCard
+                        if services.contains("recognition") { scheduleCard }
                         HStack(spacing: 10) {
                             fact(tr("Status"), camera.stateLabel, camera.stateColor)
                             fact(tr("Last picture"), camera.lastSeenAt.map { GoFormat.ago($0) } ?? tr("Never"), .white)
@@ -35,8 +33,8 @@ struct GoCameraView: View {
                         Text(tr("Available cameras")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                         ForEach(fixed) { cameraRow($0) }
                     } else if store.loaded {
-                        GoEmpty(icon: "video.badge.plus", title: tr("No cameras yet"), text: tr("Add the cameras of this venue. They come online once the STOCKVISION GO gateway at the venue is connected to your DVR or IP cameras."), action: (tr("Add a camera"), { adding = true }))
-                        scheduleCard
+                        GoEmpty(icon: "video.badge.plus", title: tr("No cameras yet"), text: tr("STOCKVISION GO connects your DVR or IP cameras for you. Contact us to add one."))
+                        if services.contains("recognition") { scheduleCard }
                     } else if store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     NavigationLink { LiveAICameraView(db: db, api: store.api, locationId: store.venueId) } label: {
                         HStack { Image(systemName: "iphone.gen3.radiowaves.left.and.right"); VStack(alignment: .leading) { Text(tr("Phone camera")).font(.subheadline.weight(.semibold)); Text(tr("Scan by hand. Does not replace venue monitoring.")).font(.caption).foregroundStyle(SV.textSecondary) }; Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(SV.textSecondary) }
@@ -48,9 +46,6 @@ struct GoCameraView: View {
             .refreshable { await store.refresh() }
             .svBackdrop()
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $adding) { AddCameraSheet { name, kind in
-                do { try await store.api.addCamera(venueId: store.venueId, name: name, kind: kind); await store.refresh(); return nil } catch { return goMessage(error) }
-            } }
         }
     }
 
@@ -87,7 +82,7 @@ struct GoCameraView: View {
     private func latestCard(_ item: ActivityItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack { Text(tr("Latest detection")).font(.caption).foregroundStyle(SV.textSecondary); Spacer(); Button(tr("See all")) { openActivities(ActivityFilter(venueId: store.venueId)) }.font(.caption.weight(.semibold)).tint(SV.accent) }
-            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id) { Task { await store.refresh() } } } label: { ActivityRowView(item: item) }.buttonStyle(.plain)
+            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item) }.buttonStyle(.plain)
         }.svCard(padding: 13)
     }
 
@@ -100,42 +95,10 @@ struct GoCameraView: View {
                     Spacer()
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            Menu {
-                Button(tr("Show its activities")) { openActivities(ActivityFilter(venueId: store.venueId, cameraId: c.id)) }
-                Button(tr("Remove camera"), role: .destructive) { Task { do { try await store.api.updateCamera(id: c.id, ["is_active": false]); await store.refresh() } catch { self.error = goMessage(error) } } }
-            } label: { Image(systemName: "ellipsis").frame(width: 34, height: 34).foregroundStyle(SV.textSecondary) }.accessibilityLabel(tr("More"))
+            Button { openActivities(ActivityFilter(venueId: store.venueId, cameraId: c.id)) } label: { Image(systemName: "list.bullet").frame(width: 38, height: 34).foregroundStyle(SV.textSecondary) }.accessibilityLabel(tr("Show its activities"))
         }
         .padding(.leading, 13).padding(.trailing, 6).padding(.vertical, 9)
         .background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(c.id == selected?.id ? SV.accent : SV.stroke, lineWidth: c.id == selected?.id ? 1.5 : 1))
-    }
-}
-
-private struct AddCameraSheet: View {
-    let save: (String, String) async -> String?
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var kind = "rtsp"
-    @State private var busy = false
-    @State private var error: String?
-    var body: some View {
-        NavigationStack {
-            SVForm {
-                Section { TextField(tr("Name, e.g. Counter camera"), text: $name) }
-                Section {
-                    Picker(tr("Connection"), selection: $kind) { Text("DVR / RTSP").tag("rtsp"); Text("ONVIF").tag("onvif"); Text(tr("This phone")).tag("phone") }
-                } footer: { Text(tr("Camera addresses and passwords are never typed into this app. They are stored only on the gateway at your venue.")) }
-                if let error { Text(error).foregroundStyle(SV.danger) }
-            }
-            .svScreen().navigationTitle(tr("Add a camera")).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) { Task { busy = true; error = await save(name.trimmingCharacters(in: .whitespaces), kind); busy = false; if error == nil { dismiss() } } }
-                        .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-        .presentationDetents([.medium]).preferredColorScheme(.dark)
     }
 }

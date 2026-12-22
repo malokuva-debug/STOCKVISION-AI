@@ -7,8 +7,9 @@ Deno.serve(async req=>{
  if(typeof b.code!=='string'||typeof b.displayName!=='string'||typeof b.pin!=='string'||validatePinFormat(b.pin)!==null||b.displayName.trim().length<1||b.displayName.trim().length>80) return json({error:'invalid invitation or worker details'},400);
  const pepper=Deno.env.get('PIN_PEPPER'); if(!pepper||pepper.length<32) return json({error:'service unavailable'},503);
  const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}}); const codeHash=await sha256(normalizeCode(b.code));
- const {data:invite}=await db.from('join_codes').select('location_ids,expires_at,revoked_at,uses,max_uses').eq('code_hash',codeHash).maybeSingle();
+ const {data:invite}=await db.from('join_codes').select('owner_id,location_ids,expires_at,revoked_at,uses,max_uses').eq('code_hash',codeHash).maybeSingle();
  if(!invite||invite.revoked_at||new Date(invite.expires_at)<=new Date()||invite.uses>=invite.max_uses) return json({error:'invitation is invalid, expired, revoked, or exhausted'},401);
+ const {data:allowed}=await db.rpc('tenant_allows',{p_owner:invite.owner_id,p_service:'workers'}); if(allowed!==true) return json({error:'workers are not part of this account'},403);
  const hashes:Record<string,string>={},lookups:Record<string,string>={}; for(const id of invite.location_ids){hashes[id]=await hashPin(b.pin);lookups[id]=await pinLookup(pepper,id,b.pin)}
  const {data,error}=await db.rpc('redeem_join_code',{p_code_hash:codeHash,p_display_name:b.displayName.trim(),p_pin_hashes:hashes,p_pin_lookups:lookups}); if(error) return json({error:'invitation could not be redeemed'},409);
  const {data:venues}=await db.from('locations').select('id,name').in('id',invite.location_ids);
