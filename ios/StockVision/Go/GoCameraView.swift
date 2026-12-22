@@ -52,13 +52,13 @@ struct GoCameraView: View {
         }
     }
 
-    /// Live viewing needs a stream relay that does not exist yet, and the app says so.
+    /// There is no picture here unless a gateway really delivers one. Live viewing needs a stream relay that does not exist yet, and the app says so.
     private func stage(_ camera: VenueCamera) -> some View {
         VStack(spacing: 10) {
             Image(systemName: camera.isOnline ? "video.fill" : "video.slash.fill").font(.system(size: 34, weight: .light)).foregroundStyle(camera.stateColor)
             Text(camera.name).font(.headline).foregroundStyle(.white)
-            Text(camera.isOnline ? tr("Recording. Live viewing in the app is not available yet; event recordings are in Activities.")
-                 : (camera.connectionState == "unconfigured" ? tr("Waiting for the first pictures. STOCKVISION GO connects this camera for you.") : tr("The camera is not sending pictures. Check its power and network.")))
+            Text(camera.isOnline ? tr("Recording at the venue. Live viewing in the app is not available yet; event recordings are in Activities.")
+                 : (camera.connectionState == "unconfigured" ? tr("Waiting for the gateway at the venue. STOCKVISION GO support finishes this connection with you.") : tr("The camera is not sending pictures. Check its power and network.")))
                 .font(.footnote).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
         }
         .padding(20).frame(maxWidth: .infinity, minHeight: 200)
@@ -67,7 +67,7 @@ struct GoCameraView: View {
         .overlay(alignment: .topTrailing) { GoPill(text: camera.stateLabel, color: camera.stateColor, dot: true).padding(24) }
     }
 
-    /// Reported by a recorder at the venue, if there is one, after it is back. Without internet nothing is missing; without power the cameras were off too.
+    /// Reported by the camera box after it is back. Without internet nothing is missing; without power the cameras were off too.
     private var interruptions: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("Interruptions in the last 48 hours")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)

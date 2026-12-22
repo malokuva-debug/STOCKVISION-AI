@@ -17,17 +17,20 @@ struct AdminTenant: Decodable, Identifiable, Equatable {
 }
 struct AdminCamera: Decodable, Identifiable, Equatable {
     let id: String, name: String, kind: String
+    let gatewayId: String?
     let hasAddress: Bool?
     let online: Bool
     let state: String
     let lastError: String?
     let lastSeenAt: Date?
 }
+struct AdminGateway: Decodable, Identifiable, Equatable { let id: String, name: String; let online: Bool; let lastSeenAt: Date?; let version: String? }
 struct AdminVenue: Decodable, Identifiable, Equatable {
     let id: String, name: String
     let address: String?
     let isActive: Bool, hasPin: Bool
     let products: Int?
+    let gateways: [AdminGateway]
     let cameras: [AdminCamera]
 }
 struct AdminWorker: Decodable, Identifiable, Equatable { let id: String, name: String, venue: String; let active: Bool }
@@ -59,8 +62,7 @@ struct AdminSystem: Decodable {
     let cameraProblems: [Problem]
     let log: [Entry]
 }
-/// Our one server that reads all camera links.
-struct CameraRecorder: Decodable, Equatable { let setUp: Bool, online: Bool; let lastSeenAt: Date? }
+struct GatewaySecret: Decodable { let id: String, token: String }
 
 extension BackendAPI {
     func adminTenants() async throws -> [AdminTenant] { try Self.goDecoder.decode([AdminTenant].self, from: await rpc("admin_tenants")) }
@@ -72,11 +74,10 @@ extension BackendAPI {
     func adminSetAI(_ owner: String?, _ rules: AIRules?) async throws {
         _ = try await rpc("admin_set_ai", ["p_owner": owner, "p_ai": rules?.json])
     }
-    /// The link goes into the encrypted store of the server. It is never sent back.
-    func adminSaveCamera(id: String?, venue: String, name: String, link: String?) async throws {
-        _ = try await rpc("admin_save_camera_link", ["p_location": venue, "p_name": name, "p_url": link, "p_id": id])
-    }
-    func adminRecorder() async throws -> CameraRecorder { try Self.goDecoder.decode(CameraRecorder.self, from: await rpc("admin_recorder"))
+    func adminCreateGateway(venue: String, name: String) async throws -> GatewaySecret { try JSONDecoder().decode(GatewaySecret.self, from: await rpc("admin_create_gateway", ["p_location": venue, "p_name": name])) }
+    func adminDeleteGateway(_ id: String) async throws { _ = try await rpc("admin_delete_gateway", ["p_id": id]) }
+    func adminSaveCamera(id: String?, venue: String, name: String, kind: String, gateway: String?, url: String?) async throws {
+        _ = try await rpc("admin_save_camera", ["p_location": venue, "p_name": name, "p_kind": kind, "p_gateway": gateway, "p_url": url, "p_id": id])
     }
     func adminRemoveCamera(_ id: String) async throws { _ = try await rpc("admin_remove_camera", ["p_id": id]) }
     func adminResetVenuePin(_ venue: String) async throws { _ = try await rpc("admin_reset_venue_pin", ["p_location": venue]) }
