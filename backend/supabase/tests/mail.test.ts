@@ -1,5 +1,5 @@
 // Run by .github/workflows/backend-tests.yml. The SMTP server below speaks just enough to receive a message.
-import { mailer, MailError } from '../functions/_shared/mail.ts';
+import { mailer, MailError, startsEncrypted } from '../functions/_shared/mail.ts';
 import { announcementMail, INVITE_MINUTES, inviteMail, languageOf, RESET_MINUTES, resetMail } from '../functions/_shared/mail-templates.ts';
 import { spans, texts } from '../functions/_shared/mail-texts.ts';
 
@@ -42,6 +42,7 @@ async function server(login: boolean, use: (port: number, got: string[]) => Prom
           if (data) { got.push(line); data = false; await say('250 ok'); }
           else if (/^EHLO/i.test(line)) await say('250-test\r\n250 AUTH PLAIN');
           else if (/^AUTH/i.test(line)) await say(login ? '235 ok' : '535 wrong');
+          else if (/^MAIL FROM:<other/i.test(line)) await say('550 The sender domain is not allowed for this SMTP user.');
           else if (/^RCPT TO:<gone/i.test(line)) await say('550 no such user');
           else if (/^DATA/i.test(line)) { data = true; await say('354 go'); }
           else if (/^QUIT/i.test(line)) { await say('221 bye'); c.close(); return; }
@@ -62,13 +63,15 @@ Deno.test({ name: 'sends over TLS, several with one connection, and names what w
     await box.send('b@example.com', announcementMail(person('ar'), news, 'me@example.com')); box.close();
     ok(got.length === 2, 'two arrived'); ok(/^From: "?Gastro Smart"? <me@example.com>/m.test(got[0]) && /multipart\/alternative/.test(got[0]) && /^To: a@example.com/m.test(got[0]), got[0].slice(0, 600));
   });
+  await server(true, async (port) => { const box = mailer({ ...config(port), from_email: 'other@example.org' }); let e: unknown; try { await box.send('a@example.com', inviteMail(person('en'), link)); } catch (x) { e = x; } ok(e instanceof MailError && e.reason === 'sender' && /not allowed/.test(e.said), 'sender of another domain'); box.close(); });
+  ok(startsEncrypted({ port: 465, security: 'starttls' }) && !startsEncrypted({ port: 2525, security: 'tls' }) && startsEncrypted({ port: 9999, security: 'tls' }), 'encryption by port');
   await server(false, async (port) => { const box = mailer(config(port)); ok(await reason(box.check()) === 'login', 'wrong password'); box.close(); });
   const box = mailer(config(1)); ok(await reason(box.check()) === 'connection', 'nothing there'); box.close();
 } });
 
 // a real mail server program (aiosmtpd), started by the workflow
 Deno.test({ name: 'STARTTLS on another port', ignore: !Deno.env.get('STARTTLS_PORT'), sanitizeOps: false, sanitizeResources: false, fn: async () => {
-  const c = { ...config(Number(Deno.env.get('STARTTLS_PORT'))), security: 'starttls' as const };
+  const c = { ...config(Number(Deno.env.get('STARTTLS_PORT'))), security: 'tls' as const };       // chosen wrongly: 2525 is STARTTLS anyway
   const box = mailer(c); await box.check(); await box.send('a@example.com', inviteMail(person('de'), link)); box.close();
   const wrong = mailer({ ...c, password: 'x' }); ok(await reason(wrong.check()) === 'login', 'wrong password'); wrong.close();
 } });

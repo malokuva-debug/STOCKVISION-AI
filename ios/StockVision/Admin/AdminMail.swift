@@ -52,7 +52,8 @@ func mailProblem(_ reason: String) -> String {
     case "not_set_up": return "No email sender is set up yet. Open Account → Email sender."
     case "login": return "The mail server refused the user name or password. Some providers need an app password."
     case "connection": return "The mail server cannot be reached. Check the server name, port and encryption. Ports 25 and 587 are blocked."
-    case "recipient": return "The mail server refused this address."
+    case "sender": return "The mail server does not allow this sender address. It has to belong to the domain of the SMTP user."
+    case "recipient": return "The mail server refused the recipient. On a trial account it often only sends to your own sign-up address."
     case "interrupted": return "Interrupted, it may have arrived."
     default: return "The mail server refused the email. Check that the sender address belongs to the account."
     }

@@ -26,6 +26,8 @@ serve(async (req) => {
 
   const failure = (e: unknown) => { const m = e instanceof MailError ? e : new MailError('refused', e instanceof Error ? e.message : ''); console.error('email:', m.message); return m.reason; };
 
+  const problem = (e: unknown) => ({ error: failure(e), said: e instanceof MailError ? e.said : '' });       // the mail server's own words, for the Super Admin only
+
   // An invitation by email, in the customer's language. When it cannot be sent, or on request, a link and a code to pass on by hand.
   const invite = async (email: string, name: string, language: string | null, byHand: boolean) => {
     const made = await admin.auth.admin.generateLink({ type: 'invite', email, options: { data: { name, invited: true, must_change_password: true } } });
@@ -80,7 +82,7 @@ serve(async (req) => {
       const config = await mailConfig(admin), p = await person(admin, id), link = p ? await newLink(admin, id, 'recovery', p.language) : null;
       if (!p || !link) return json({ error: 'refused' }, 503);
       await sendOne(config, p.email, resetMail(p, link));
-    } catch (e) { return json({ error: failure(e) }, 502); }
+    } catch (e) { return json(problem(e), 502); }
     await log(id, 'tenant.password_email');
     return json({ ok: true });
   }
@@ -89,7 +91,7 @@ serve(async (req) => {
   const me = async (language: string): Promise<Person> => ({ ...(await person(admin, user.id) ?? { name: 'Super Admin', email: user.email! }), language: languageOf(language) });
   if (body.action === 'test_email') {           // the invitation, so the sender and the design are checked together; its link does nothing
     try { const p = await me(String(body.language ?? 'en')); await sendOne(await mailConfig(admin), p.email, inviteMail(p, `${url}/functions/v1/open`)); return json({ ok: true, to: p.email }); }
-    catch (e) { return json({ error: failure(e) }, 502); }
+    catch (e) { return json(problem(e), 502); }
   }
   if (body.action === 'preview_announcement' || body.action === 'test_announcement') {
     const a = body.content as Announcement, language = String(body.language ?? 'en');
@@ -97,7 +99,7 @@ serve(async (req) => {
     const p = await me(language);
     if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html }); }
     try { const c = await mailConfig(admin); await sendOne(c, p.email, announcementMail(p, a, c.from_email)); return json({ ok: true, to: p.email }); }
-    catch (e) { return json({ error: failure(e) }, 502); }
+    catch (e) { return json(problem(e), 502); }
   }
   if (body.action === 'send_announcement') {    // a few recipients per call; the app calls again until nothing is left
     const id = String(body.id ?? '');
@@ -116,7 +118,7 @@ serve(async (req) => {
       }
       const { data: left } = await admin.rpc('announcement_left', { p_id: id });
       return json({ left: left ?? 0 });
-    } catch (e) { return json({ error: failure(e) }, 502); } finally { box?.close(); }
+    } catch (e) { return json(problem(e), 502); } finally { box?.close(); }
   }
   return json({ error: 'unknown action' }, 400);
 });

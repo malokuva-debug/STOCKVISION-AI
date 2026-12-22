@@ -63,7 +63,7 @@ export const fmt = {
 };
 
 // ----- server -----
-export class ApiError extends Error { constructor(status, text) { super(text); this.status = status; } }
+export class ApiError extends Error { constructor(status, text, said) { super(text); this.status = status; this.said = said; } }
 export function message(e) {
   if (!(e instanceof ApiError)) { if (!(e instanceof TypeError)) console.error(e); return e instanceof TypeError ? tr('No connection. Check your network and try again.') : tr('Something went wrong. Please try again.'); }
   const t = e.message;
@@ -82,7 +82,7 @@ async function request(method, path, { token, body, type = 'application/json', p
   if (prefer) headers.Prefer = prefer;
   if (upsert) headers['x-upsert'] = 'true';
   const r = await fetch(URL_BASE + path, { method, headers, body: body === undefined ? undefined : type === 'application/json' ? JSON.stringify(body) : body, cache: 'no-store', signal: AbortSignal.timeout?.(60000) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new ApiError(r.status, j.error_description ?? j.msg ?? j.message ?? (typeof j.error === 'string' ? j.error : '')); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new ApiError(r.status, j.error_description ?? j.msg ?? j.message ?? (typeof j.error === 'string' ? j.error : ''), j.said); }
   if (blob) return r.blob();
   const text = await r.text(); return text ? JSON.parse(text) : null;
 }
