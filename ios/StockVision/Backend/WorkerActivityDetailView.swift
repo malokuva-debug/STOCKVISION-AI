@@ -17,7 +17,7 @@ private final class WorkerActivityDetailModel: ObservableObject {
     @Published var evidenceLoading = false
     @Published var evidenceMessage: String?
     let activity: WorkerActivityDetailView.Activity
-    private let session: WorkerSession
+    let session: WorkerSession
     init(activity: WorkerActivityDetailView.Activity, session: WorkerSession) { self.activity = activity; self.session = session }
 
     func loadEvidence() async {

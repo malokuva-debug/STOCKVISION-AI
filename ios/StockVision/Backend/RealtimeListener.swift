@@ -48,7 +48,7 @@ final class RealtimeListener {
         task.resume()
 
         // Only tables in the supabase_realtime publication; catalogue edits are picked up by the 20 s poll.
-        let tables = ["stock_levels", "inventory_events"]
+        let tables = ["stock_levels", "inventory_events", "activity_records", "cameras"]
         let changes: [[String: String]] = tables.map { ["event": "*", "schema": "public", "table": $0, "filter": "location_id=eq." + locationId] }
         let config: [String: Any] = [
             "broadcast": ["ack": false, "self": false],

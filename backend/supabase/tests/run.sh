@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Runs the database tests on plain PostgreSQL 15+ (no Supabase needed), against BOTH ways a database can be set up:
+#   migrations  = migrations/0001 .. 00NN
+#   unified     = supabase/schema.sql + migrations/0002 .. 00NN     <- what the iOS app syncs with
+# Usage: PGHOST=... PGUSER=postgres backend/supabase/tests/run.sh
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; mig="$here/../migrations"; root="$here/../../.."
+export PGOPTIONS="-c client_min_messages=error"
+q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+for base in migrations unified; do
+  db="svtest_$base"
+  q -d postgres -c "drop database if exists $db" -c "create database $db"
+  q -d "$db" -f "$here/local/supabase_stub.sql"
+  for f in "$mig"/*.sql; do
+    if [[ $base == unified && $(basename "$f") == 0001_* ]]; then q -d "$db" -f "$root/supabase/schema.sql"; continue; fi
+    q -d "$db" --single-transaction -f "$f" || { echo "FAILED: $base $(basename "$f")"; exit 1; }
+  done
+  q -d "$db" --single-transaction -f "$mig/0014_owner_app.sql"          # must be safe to run twice
+  for t in isolation owner_app; do
+    [[ $base == unified && $t == isolation ]] && continue    # its fixtures predate product_variants; owner_app covers both
+    q -d "$db" -At -f "$here/$t.sql" > /tmp/svtest.out || { echo "FAILED: $base $t"; exit 1; }
+    echo "$base / $t: $(tail -1 /tmp/svtest.out)"
+  done
+done

@@ -1,12 +1,14 @@
 // Employee PIN login. Verifies a PIN server-side (hashed, rate limited, locked out after repeated failures),
 // then mints a short-lived JWT that Postgres row level security understands.
 //
-// Required secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET (HS256 legacy JWT secret),
+// Required secrets: EMPLOYEE_JWT_SECRET (the legacy HS256 JWT secret of the project),
 //                   PIN_PEPPER (random 32+ byte string, never leaves the server).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { SignJWT } from 'https://esm.sh/jose@5.9.6';
 import { verifyPin, pinLookup, lockoutState, clientPolicy, locationPolicy, validatePinFormat } from '../_shared/pin.ts';
 
+// Custom secrets may not start with SUPABASE_, so the project's legacy HS256 JWT secret is stored as EMPLOYEE_JWT_SECRET.
+const jwtSecret = Deno.env.get('EMPLOYEE_JWT_SECRET') ?? '';
 const SESSION_SECONDS = 8 * 3600;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -14,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (jwtSecret.length < 32 || !Deno.env.get('PIN_PEPPER')) return json({ error: 'worker sign-in is not configured' }, 503);
   let body: { locationId?: string; pin?: string; deviceId?: string };
   try { body = await req.json(); } catch { return json({ error: 'invalid json' }, 400); }
   const { locationId, pin } = body;
@@ -72,7 +75,7 @@ Deno.serve(async (req) => {
   const venueAllowed = new Set<string>(loc.employee_permissions ?? []);
   const permissions = employee
     ? [...new Set(employee.extra_permissions ?? [])].filter(p => venueAllowed.has(p))
-    : [...venueAllowed];
+    : [...venueAllowed].filter(p => !p.startsWith('activities.'));   // reviews need a person behind them, not a shared PIN
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
   const { error: sessionError } = await db.from('employee_sessions').insert({ id: sessionId, employee_id: employee?.id ?? null, owner_id: loc.owner_id, location_id: loc.id, expires_at: expiresAt });
@@ -84,7 +87,7 @@ Deno.serve(async (req) => {
   }).setProtectedHeader({ alg: 'HS256' })
     .setSubject(employee?.id ?? `location:${loc.id}`)
     .setIssuedAt().setExpirationTime(`${SESSION_SECONDS}s`)
-    .sign(new TextEncoder().encode(Deno.env.get('SUPABASE_JWT_SECRET')!));
+    .sign(new TextEncoder().encode(jwtSecret));
 
   await db.from('audit_log').insert({
     owner_id: loc.owner_id, location_id: loc.id, actor_type: 'employee', actor_id: employee?.id ?? null,

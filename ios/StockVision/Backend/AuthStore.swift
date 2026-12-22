@@ -44,6 +44,11 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         }
     }
 
+    #if DEBUG
+    /// Tests only: a signed-in store without a server.
+    init(testSession: AuthSession) { super.init(); session = testSession }
+    #endif
+
     // MARK: Google (browser OAuth – needs no Apple capability, works with sideloaded builds)
 
     func signInWithGoogle() async {

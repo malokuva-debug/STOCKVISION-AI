@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Deploys the database and server functions to one Supabase project. Used by .github/workflows/deploy-supabase.yml.
+# Needs: SUPABASE_ACCESS_TOKEN, PROJECT_REF. Optional: EMPLOYEE_JWT_SECRET.
+# The first run installs supabase/schema.sql, which DROPS existing tables, so it only runs when there is no
+# public.locations table. Later runs apply only migrations that were not applied yet.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+sql() {  # sql <file> : runs the file, prints the JSON result
+  local out code
+  out=$(mktemp)
+  code=$(jq -Rs '{query: .}' < "$1" | curl -sS -o "$out" -w '%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+    -H 'Content-Type: application/json' --data-binary @- "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query")
+  if [[ $code != 2* ]]; then echo "::error::SQL failed (HTTP $code): $(head -c 800 "$out")" >&2; return 1; fi
+  cat "$out"
+}
+q() { local f; f=$(mktemp); printf '%s' "$1" > "$f"; sql "$f"; }
+
+q "create schema if not exists deploy; revoke all on schema deploy from public;
+   create table if not exists deploy.applied (name text primary key, at timestamptz not null default now());" > /dev/null
+if [[ $(q "select to_regclass('public.locations') is null as empty" | jq -r '.[0].empty') == true ]]; then
+  echo "Empty database: installing the base schema"
+  sql "$root/supabase/schema.sql" > /dev/null
+  q "insert into deploy.applied (name) values ('0001_base') on conflict do nothing" > /dev/null
+elif [[ $(q "select count(*)::int as n from deploy.applied" | jq -r '.[0].n') == 0 ]]; then
+  echo "::error::This database already has tables that this script did not create. Nothing was changed."; exit 1
+fi
+for f in "$root"/backend/supabase/migrations/*.sql; do
+  name=$(basename "$f" .sql); [[ $name == 0001_* ]] && continue
+  if [[ $(q "select count(*)::int as n from deploy.applied where name = '$name'" | jq -r '.[0].n') != 0 ]]; then echo "already applied: $name"; continue; fi
+  t=$(mktemp); { echo 'begin;'; cat "$f"; printf "\ninsert into deploy.applied (name) values ('%s');\ncommit;\n" "$name"; } > "$t"
+  sql "$t" > /dev/null; echo "applied: $name"
+done
+
+cd "$root/backend"
+have=$(supabase secrets list --project-ref "$PROJECT_REF" -o json | jq -r '.[].name')
+# generated once and never replaced: a new PIN_PEPPER would invalidate every worker PIN
+grep -qx PIN_PEPPER <<< "$have" || supabase secrets set --project-ref "$PROJECT_REF" PIN_PEPPER="$(openssl rand -hex 32)" > /dev/null
+if [[ -n ${EMPLOYEE_JWT_SECRET:-} ]]; then supabase secrets set --project-ref "$PROJECT_REF" EMPLOYEE_JWT_SECRET="$EMPLOYEE_JWT_SECRET" > /dev/null
+elif ! grep -qx EMPLOYEE_JWT_SECRET <<< "$have"; then echo "::warning::EMPLOYEE_JWT_SECRET is not set: worker PIN sign-in stays off, everything else works."; fi
+sweeper=$(openssl rand -hex 32); echo "::add-mask::$sweeper"
+supabase secrets set --project-ref "$PROJECT_REF" SWEEPER_KEY="$sweeper" > /dev/null
+supabase functions deploy --project-ref "$PROJECT_REF" --use-api
+
+# every 5 minutes: delete expired recordings and activities
+q "create extension if not exists pg_cron; create extension if not exists pg_net;
+   delete from vault.secrets where name = 'sweeper_key';
+   select vault.create_secret('$sweeper', 'sweeper_key');
+   select cron.schedule('stockvision-retention', '*/5 * * * *', \$cron\$
+     select net.http_post(url := 'https://$PROJECT_REF.supabase.co/functions/v1/retention-sweeper', body := '{}'::jsonb,
+       headers := jsonb_build_object('Content-Type', 'application/json', 'x-sweeper-key', (select decrypted_secret from vault.decrypted_secrets where name = 'sweeper_key')))
+   \$cron\$);" > /dev/null
+echo "Done: database, functions and the 48-hour cleanup are live."

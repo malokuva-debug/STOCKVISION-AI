@@ -37,12 +37,13 @@ struct RootView: View {
         Group {
             if let workerSession = worker.session, !workerSession.isExpired {
                 WorkerHomeView(session: workerSession, onSignOut: { worker.signOut() })
+            } else if let workspace = workspace, let venueId = workspace.venueId, let venueApi = workspace.api {
+                GoTabsView(workspace: workspace, api: venueApi, venueId: venueId, email: auth.session?.email,
+                           onOpenVenue: { id, name in closeWorkspace(); open(venueId: id, name: name) },
+                           onSwitchVenue: switchVenue, onSignOut: signOut)
+                    .id(venueId)
             } else if let workspace = workspace {
-                MainTabView(workspace: workspace,
-                            userEmail: auth.session?.email,
-                            onSwitchVenue: switchVenue,
-                            onSignOut: signOut)
-                    .id(workspace.venueId ?? "offline")
+                MainTabView(workspace: workspace, userEmail: auth.session?.email, onSwitchVenue: switchVenue, onSignOut: signOut)
             } else if offlineMode {
                 ProgressView(tr("Opening…"))
             } else if auth.session == nil {

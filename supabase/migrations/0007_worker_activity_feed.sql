@@ -12,10 +12,35 @@ create table if not exists public.activity_records (
   confidence numeric(5,4) check (confidence is null or confidence between 0 and 1),
   resolution_status text not null default 'open' check (resolution_status in ('open','acknowledged','resolved')),
   resolved_at timestamptz,
-  expires_at timestamptz generated always as (occurred_at + interval '48 hours') stored,
+  expires_at timestamptz not null default (now() + interval '48 hours'),
   created_at timestamptz not null default now(),
   foreign key (location_id, owner_id) references public.locations(id, owner_id) on delete cascade
 );
+
+
+-- Compute the 48-hour expiry in UTC. PostgreSQL does not allow the original
+-- timestamptz generated expression because it is not immutable.
+create or replace function public.set_activity_record_expiry()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+set timezone = 'UTC'
+as $$
+begin
+  new.expires_at := new.occurred_at + interval '48 hours';
+  return new;
+end;
+$$;
+
+drop trigger if exists activity_records_set_expiry
+on public.activity_records;
+
+create trigger activity_records_set_expiry
+before insert or update of occurred_at
+on public.activity_records
+for each row
+execute function public.set_activity_record_expiry();
+
 create index if not exists activity_records_location_time on public.activity_records(location_id, occurred_at desc);
 create index if not exists activity_records_expiry on public.activity_records(expires_at);
 alter table public.activity_records enable row level security;
