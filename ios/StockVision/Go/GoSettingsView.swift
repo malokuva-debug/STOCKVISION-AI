@@ -59,7 +59,7 @@ struct GoSettingsView: View {
                         SettingsDivider()
                         Button { confirmSignOut = true } label: { SettingsRow(icon: "rectangle.portrait.and.arrow.right", color: SV.danger, title: tr("Sign out"), titleColor: SV.danger, chevron: false) }
                     }
-                    VStack(spacing: 3) { Text("STOCKVISION GO \(version)"); Text(sync.status) }.font(.caption).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity)
+                    VStack(spacing: 3) { Text("Gastro Smart \(version)"); Text(sync.status) }.font(.caption).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
@@ -206,7 +206,7 @@ private struct NotificationScreen: View {
                 case .denied:
                     VStack(alignment: .leading, spacing: 11) {
                         Label(tr("Notifications are blocked on this iPhone"), systemImage: "bell.slash.fill").font(.subheadline.weight(.semibold)).foregroundStyle(SV.warn)
-                        Text(tr("Open the iPhone settings, tap Notifications and switch them on for STOCKVISION GO.")).font(.footnote).foregroundStyle(SV.textSecondary)
+                        Text(tr("Open the iPhone settings, tap Notifications and switch them on for Gastro Smart.")).font(.footnote).foregroundStyle(SV.textSecondary)
                         Button(tr("Open iPhone settings")) { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) } }.buttonStyle(SVPrimaryButtonStyle())
                     }.padding(.vertical, 6)
                 case .notDetermined:

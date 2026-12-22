@@ -437,7 +437,7 @@ Verification: Kotlin pure-domain compilation passed; Swift syntax parsing passed
 
 | Shell | Who | Decided by |
 |---|---|---|
-| Super Admin | STOCKVISION GO team | `app_metadata.platform_role = super_admin`; granted by the database owner with `select private.make_super_admin('email')` |
+| Super Admin | Gastro Smart team | `app_metadata.platform_role = super_admin`; granted by the database owner with `select private.make_super_admin('email')` |
 | Owner | customer (tenant) | every other account; closed on the server while pending or suspended |
 | Employee | invited with a join code | short-lived token from `employee-pin-login`, limited to one venue and the owner's permissions |
 

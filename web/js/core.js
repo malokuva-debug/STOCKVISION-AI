@@ -25,7 +25,7 @@ export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
 }
-export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.svg', alt: '', width: 30, height: 30 }), h('b', null, 'STOCKVISION ', h('i', null, 'GO')));
+export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.png', alt: '', width: 30, height: 30 }), h('b', null, 'Gastro ', h('i', null, 'Smart')));
 
 // ----- languages -----
 export const LANGUAGES = [['sq', 'Shqip'], ['en', 'English']];
@@ -68,7 +68,7 @@ export function message(e) {
   const t = e.message;
   if (t.includes('camera limit of the subscription')) return tr('The subscription has no free camera. Add one there first.');
   if (t.includes('location limit reached')) return tr('You have reached the venue limit of your account.');
-  if (/Could not find the|schema cache|does not exist/.test(t)) return tr('The server needs the latest STOCKVISION GO database update.');
+  if (/Could not find the|schema cache|does not exist/.test(t)) return tr('The server needs the latest Gastro Smart database update.');
   if (e.status === 401) return tr('Your session has expired. Please sign in again.');
   if (e.status === 403) return tr("You don't have permission to do this.");
   if (e.status === 410) return tr('This recording has expired. Recordings are deleted after 48 hours.');
@@ -208,7 +208,7 @@ export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split
 
 /** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
 export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
-  const main = h('main', null), nav = h('nav', { 'aria-label': 'STOCKVISION GO' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
+  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
   root.replaceChildren(h('div', { cls: 'shell ' + accent }, nav, main));
   let run = 0, last = '';
   const draw = async (quiet = false) => {

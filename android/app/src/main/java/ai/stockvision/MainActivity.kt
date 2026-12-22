@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 LaunchedEffect(categories) { if (selectedCategory.isEmpty()) selectedCategory = categories.firstOrNull()?.id.orEmpty() }
-                Scaffold(topBar = { TopAppBar(title = { Text("STOCKVISION AI") }) }) { padding ->
+                Scaffold(topBar = { TopAppBar(title = { Text("Gastro Smart") }) }) { padding ->
                     Column(Modifier.padding(padding).fillMaxSize()) {
                         if (showCamera) { CameraCountScreen(onClose = { showCamera = false }) } else if (selectedProduct == null) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) { Button(onClick = { showCamera = true }) { Text("Count Stock") } }

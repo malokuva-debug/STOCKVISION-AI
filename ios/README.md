@@ -7,7 +7,7 @@ Add GRDB.swift as a Swift Package and configure it to link SQLCipher. The `PRAGM
 
 ## Camera capture (Phase 3.1)
 
-- Add `NSCameraUsageDescription` to the app target Info.plist: `STOCKVISION AI uses the camera only when you capture a shelf count or add a product reference photo on this device.`
+- Add `NSCameraUsageDescription` to the app target Info.plist: `Gastro Smart uses the camera only when you capture a shelf count or add a product reference photo on this device.`
 - Add `Camera/CameraCountView.swift` to the iOS app target.
 - Camera permission is requested only when Count Stock is opened. The first increment captures one still image and holds it in the review screen; it does not run inference or change inventory.
 - Confirm the camera session stops when the screen is dismissed and test permission denial on a physical device.

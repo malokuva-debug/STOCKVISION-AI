@@ -19,7 +19,7 @@ struct GoDashboardView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 8) {
                         SVLogo(size: 26)
-                        Text("STOCKVISION").foregroundStyle(.white) + Text(" GO").foregroundStyle(SV.accent)
+                        Text("Gastro").foregroundStyle(.white) + Text(" Smart").foregroundStyle(SV.accent)
                         Spacer()
                     }
                     .font(.subheadline.weight(.bold))

@@ -1,4 +1,4 @@
-# STOCKVISION GO — Phase 5.20: dataset integrity and stratified evaluation splits
+# Gastro Smart — Phase 5.20: dataset integrity and stratified evaluation splits
 
 This phase hardens the offline SKU detector training dataset pipeline. It does not include trained weights or claim product recognition accuracy.
 

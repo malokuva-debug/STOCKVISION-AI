@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the STOCKVISION GO camera box on Debian, Ubuntu or Raspberry Pi OS.  Usage: sudo bash gateway/install.sh
+# Installs the Gastro Smart camera box on Debian, Ubuntu or Raspberry Pi OS.  Usage: sudo bash gateway/install.sh
 set -euo pipefail
 [[ $EUID == 0 ]] || { echo "Run with sudo."; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,7 +18,7 @@ PY
 fi
 cat > /etc/systemd/system/stockvision.service <<'UNIT'
 [Unit]
-Description=STOCKVISION GO camera box
+Description=Gastro Smart camera box
 # starts right after power returns, with or without internet
 StartLimitIntervalSec=0
 [Service]

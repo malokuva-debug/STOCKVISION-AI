@@ -23,7 +23,7 @@ async function start() {
   if (store.get('choosePassword') || account.must_change_password) {
     page(languages(), h('h1', null, account.invited ? tr('Create your password') : tr('Choose a new password')), h('p', null, account.invited ? tr('Welcome! Create the password you will sign in with.') : tr('Choose your own password to continue.')), card(passwordForm(async () => { store.set('choosePassword', null); location.hash = ''; start(); }, tr('Save'))), h('button', { cls: 'link', onclick: signOut }, tr('Sign out')));
   } else if (account.role === 'super_admin') shell = adminApp(root, signOut);
-  else if (account.status !== 'active') page(logo(), empty('lock', account.status === 'pending' ? tr('Your account is being activated') : tr('Your account is paused'), account.status === 'pending' ? tr('STOCKVISION GO has to approve your account. You can come back later.') : tr('Contact STOCKVISION GO to switch it on again. Your data is kept.')), h('button', { cls: 'button wide', onclick: start }, tr('Check again')), h('button', { cls: 'button quiet wide', onclick: signOut }, tr('Sign out')));
+  else if (account.status !== 'active') page(logo(), empty('lock', account.status === 'pending' ? tr('Your account is being activated') : tr('Your account is paused'), account.status === 'pending' ? tr('Gastro Smart has to approve your account. You can come back later.') : tr('Contact Gastro Smart to switch it on again. Your data is kept.')), h('button', { cls: 'button wide', onclick: start }, tr('Check again')), h('button', { cls: 'button quiet wide', onclick: signOut }, tr('Sign out')));
   else if (store.get('venue', sessionStorage)) shell = ownerApp(root, account, () => { store.set('venue', null, sessionStorage); location.hash = ''; start(); }, signOut);
   else venueGate(root, () => { location.hash = '/dashboard'; start(); }, signOut);
 }
@@ -49,7 +49,7 @@ function login() {
 }
 function forgot(value) {
   const email = h('input', { type: 'email', value }), problem = h('div');
-  const d = dialog(tr('Forgot password?'), h('p', null, tr('You get an email to choose a new password.')), field(tr('Email'), email), problem, action(tr('Send email'), async (b) => { if (!email.value.includes('@')) return; await auth.forgot(email.value.trim().toLowerCase()); problem.replaceChildren(h('p', { cls: 'green' }, tr('If this email has an account, a message is on its way.'))); b.replaceWith(h('button', { cls: 'button wide', onclick: () => d.close() }, tr('OK'))); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e instanceof ApiError ? tr('The email could not be sent. Contact STOCKVISION GO.') : e)) }));
+  const d = dialog(tr('Forgot password?'), h('p', null, tr('You get an email to choose a new password.')), field(tr('Email'), email), problem, action(tr('Send email'), async (b) => { if (!email.value.includes('@')) return; await auth.forgot(email.value.trim().toLowerCase()); problem.replaceChildren(h('p', { cls: 'green' }, tr('If this email has an account, a message is on its way.'))); b.replaceWith(h('button', { cls: 'button wide', onclick: () => d.close() }, tr('OK'))); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e instanceof ApiError ? tr('The email could not be sent. Contact Gastro Smart.') : e)) }));
 }
 function code(value) {
   const email = h('input', { type: 'email', value }), digits = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', cls: 'mono' }), problem = h('div');

@@ -1,4 +1,4 @@
-# STOCKVISION AI — Phase 1 + 2 native source foundation
+# Gastro Smart — Phase 1 + 2 native source foundation
 
 Native Android (Kotlin/Jetpack Compose) and iOS (SwiftUI) foundations for local product cataloguing, variants, reference-image metadata, inventory records and encrypted local persistence.
 

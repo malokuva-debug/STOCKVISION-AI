@@ -1,4 +1,4 @@
-# STOCKVISION GO in the browser
+# Gastro Smart in the browser
 
 The same three areas as the iPhone app (Super Admin, owner, employee), the same accounts and the same server rules. Plain HTML, CSS and JavaScript: no build step, no outside scripts.
 Not here because it needs the phone: counting stock with the camera.

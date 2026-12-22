@@ -26,7 +26,7 @@ extension BackendAPI {
 
 private struct ServicesKey: EnvironmentKey { static let defaultValue = Set(AccountInfo.everything) }
 extension EnvironmentValues {
-    /// Services STOCKVISION GO switched on for this customer. Screens hide what is off; the server refuses it anyway.
+    /// Services Gastro Smart switched on for this customer. Screens hide what is off; the server refuses it anyway.
     var services: Set<String> { get { self[ServicesKey.self] } set { self[ServicesKey.self] = newValue } }
 }
 
@@ -42,7 +42,7 @@ struct AccountClosedView: View {
             Spacer()
             Image(systemName: status == "pending" ? "hourglass" : "lock.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(SV.accent).frame(width: 84, height: 84).background(SV.accent.opacity(0.14), in: Circle())
             Text(status == "pending" ? tr("Your account is being activated") : tr("Your account is paused")).font(.title2.bold()).foregroundStyle(.white).multilineTextAlignment(.center)
-            Text(status == "pending" ? tr("STOCKVISION GO has to approve your account. You can come back later.") : tr("Contact STOCKVISION GO to switch it on again. Your data is kept.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
+            Text(status == "pending" ? tr("Gastro Smart has to approve your account. You can come back later.") : tr("Contact Gastro Smart to switch it on again. Your data is kept.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
             if let email { Text(email).font(.footnote).foregroundStyle(SV.textSecondary) }
             Spacer()
             Button(tr("Check again")) { Task { busy = true; await onRetry(); busy = false } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy)
@@ -51,7 +51,7 @@ struct AccountClosedView: View {
     }
 }
 
-/// After STOCKVISION GO gave out a temporary password.
+/// After Gastro Smart gave out a temporary password.
 struct NewPasswordView: View {
     let api: BackendAPI
     var welcome = false

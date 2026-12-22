@@ -88,7 +88,7 @@ struct RootView: View {
         .confirmationDialog(tr("Someone is signed in on this iPhone"), isPresented: Binding(get: { emailLink != nil }, set: { if !$0 { emailLink = nil } }), titleVisibility: .visible, presenting: emailLink) { link in
             Button(tr("Sign out and open the link"), role: .destructive) { worker.signOut(); signOut(); accept(link) }
         } message: { _ in Text(tr("The link from the email belongs to another sign-in.")) }
-        .alert("STOCKVISION GO", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
+        .alert("Gastro Smart", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button(tr("OK"), role: .cancel) { openError = nil }
         } message: { Text(openError ?? "") }
     }

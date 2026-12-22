@@ -1,4 +1,4 @@
-// Super Admin, for the STOCKVISION GO team only. The server refuses every call here for anyone else.
+// Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
 import { action, Api, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 
@@ -27,7 +27,7 @@ export function adminApp(root, signOut) {
     const again = (byHand) => action(byHand ? tr('Get a link') : tr('Send again'), async () => draw(await fn({ action: 'invite_again', ownerId: owner, byHand })), { cls: 'quiet', fail: (e) => toast(e.status === 409 ? tr('The customer has already accepted.') : message(e)) });
     const draw = (r) => {
       if (r?.code && r.link && !r.emailed) {
-        const text = `STOCKVISION GO\n\n${r.link}\n\n${trIn(language, tr('Email'))}: ${email}\n${trIn(language, tr('Code'))}: ${r.code}`, b = h('button', { cls: 'button', onclick: async () => { if (navigator.share) try { await navigator.share({ text }); return; } catch { /* copied instead */ } copy(text); b.textContent = tr('Copied'); } }, tr('Share link and code'));
+        const text = `Gastro Smart\n\n${r.link}\n\n${trIn(language, tr('Email'))}: ${email}\n${trIn(language, tr('Code'))}: ${r.code}`, b = h('button', { cls: 'button', onclick: async () => { if (navigator.share) try { await navigator.share({ text }); return; } catch { /* copied instead */ } copy(text); b.textContent = tr('Copied'); } }, tr('Share link and code'));
         box.replaceChildren(...[r.reason && h('p', { cls: 'orange' }, mailProblem(r.reason) + (r.said ? ` (${r.said})` : '')), h('h2', null, tr('Pass this on to the customer')), note(tr('The link works for 7 days, the code for 24 hours, both once.')), h('p', { cls: 'code' }, r.code), h('p', { cls: 'mono' }, r.link), h('div', { cls: 'buttons' }, b, again(false))].filter(Boolean));
       } else box.replaceChildren(h('h2', null, r?.emailed ? tr('Email sent to %@', email) : tr('Waiting for %@', email)), note(tr('In %@. The customer opens the email, confirms and chooses a password.', NAMES[language] ?? NAMES.sq)), h('div', { cls: 'buttons' }, again(false), again(true)));
     };
@@ -184,7 +184,7 @@ export function adminApp(root, signOut) {
     },
     async ai() { const s = await api.rpc('admin_system'); return [head(tr('AI'), tr('Rules for every tenant without its own')), h('div', { cls: 'narrow stack' }, noModel(), rules(null, s.ai, false))]; },
     async account() {
-      return [head(tr('Account'), tr('STOCKVISION GO team'), pill(tr('Super Admin'), 'purple')), card(h('b', null, auth.session?.email)), group(tr('Emails to customers'), null, row({ ic: 'megaphone', color: 'purple', title: tr('Announcements'), to: 'announcements' }), row({ ic: 'mail', title: tr('Email sender (SMTP)'), to: 'mail' }), row({ ic: 'globe', color: 'green', title: tr('Web address'), to: 'web' })),
+      return [head(tr('Account'), tr('Gastro Smart team'), pill(tr('Super Admin'), 'purple')), card(h('b', null, auth.session?.email)), group(tr('Emails to customers'), null, row({ ic: 'megaphone', color: 'purple', title: tr('Announcements'), to: 'announcements' }), row({ ic: 'mail', title: tr('Email sender (SMTP)'), to: 'mail' }), row({ ic: 'globe', color: 'green', title: tr('Web address'), to: 'web' })),
         group(tr('Security'), tr("You see tenants, cameras and system health. Customers' sales are blocked for this role on the server."), row({ ic: 'key', color: 'gray', title: tr('Change password'), to: 'password' }), row({ ic: 'out', color: 'red', title: tr('Sign out'), danger: true, run: signOut }))];
     },
     async password() { return [back('account', tr('Account')), h('h1', null, tr('Change password')), h('div', { cls: 'narrow' }, card(passwordForm(async () => toast(tr('Password changed.'), { color: 'green' }))))]; },

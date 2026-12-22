@@ -1,4 +1,4 @@
-# STOCKVISION GO backend (Supabase)
+# Gastro Smart backend (Supabase)
 
 ## Deploy
 

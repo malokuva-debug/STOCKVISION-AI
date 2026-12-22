@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The Super Admin app, for the STOCKVISION GO team only. Customers never see it.
+/// The Super Admin app, for the Gastro Smart team only. Customers never see it.
 struct AdminShellView: View {
     enum Tab: Hashable { case tenants, billing, system, ai, account }
     let api: BackendAPI
@@ -472,7 +472,7 @@ struct AdminAccountView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    GoHeader(title: tr("Account"), subtitle: tr("STOCKVISION GO team"))
+                    GoHeader(title: tr("Account"), subtitle: tr("Gastro Smart team"))
                     HStack(spacing: 15) {
                         Image(systemName: "person.badge.shield.checkmark.fill").font(.title2).foregroundStyle(.purple).frame(width: 60, height: 60).background(Color.purple.opacity(0.16), in: Circle())
                         VStack(alignment: .leading, spacing: 5) { Text(email ?? "").font(.subheadline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7); GoPill(text: tr("Super Admin"), color: .purple) }

@@ -15,7 +15,7 @@ async function subscriptionCards(api, only) {
   return [...d.venues.filter((s) => !only || s.location_id === only).map((s) => card(
     h('div', { cls: 'between' }, h('h2', null, s.venue), pill(subState(s), subColor(s), true)),
     h('div', { cls: 'between' }, h('div', null, h('span', { cls: 'big' }, fmt.money(s.monthly, s.currency)), ' ', h('small', null, tr('a month'))), h('span', { cls: 'with' }, icon('video'), s.cameras)),
-    s.open_amount > 0 && due(s), s.state === 'none' && note(tr('Contact STOCKVISION GO to start the subscription of this venue.')),
+    s.open_amount > 0 && due(s), s.state === 'none' && note(tr('Contact Gastro Smart to start the subscription of this venue.')),
     s.state !== 'none' && s.until && toggle(tr('Renews automatically'), s.auto_renew, (on, input) => {
       const set = async (v) => { await api.rpc('set_auto_renew', { p_location: s.location_id, p_on: v }); again(); };
       if (on) set(true).catch((e) => { input.checked = false; toast(message(e)); });
@@ -146,14 +146,14 @@ export function ownerApp(root, account, switchVenue, signOut) {
     async activities() { if (!venues.length) await loadVenues(); return activitiesPage(api, filter, () => venues)(); },
     activity: activityPage(api),
     async camera() {
-      if (!has('cameras')) return [head(tr('Camera'), open.name), empty('lock', tr('Not part of your plan'), tr('Contact STOCKVISION GO to switch on venue cameras.'))];
+      if (!has('cameras')) return [head(tr('Camera'), open.name), empty('lock', tr('Not part of your plan'), tr('Contact Gastro Smart to switch on venue cameras.'))];
       const [all, v, cuts] = await Promise.all([api.cameras(id), loadVenues(), api.rows('gateway_outages', { select: 'id,kind,started_at,ended_at', location_id: 'eq.' + id, order: 'started_at.desc', limit: 20 }).catch(() => [])]);
       const list = all.filter((c) => c.kind !== 'phone'), on = list.filter(isOnline).length;
       const hours = has('recognition') && row({ ic: 'pulse', color: v?.recognition_enabled === false ? 'gray' : 'green', title: v?.recognition_enabled === false ? tr('Recognition is switched off') : tr('Recognition is switched on'), value: tr('Hours'), to: 'schedule/' + id });
       return [head(tr('Camera'), open.name, list.length > 0 && pill(on === list.length ? tr('All cameras online') : tr('%d of %d cameras online', on, list.length), on === list.length ? 'green' : 'orange', true)),
-        list.length === 0 && empty('video', tr('No cameras yet'), tr('STOCKVISION GO connects your DVR or IP cameras for you. Contact us to add one.')), hours && h('div', { cls: 'rows' }, hours),
+        list.length === 0 && empty('video', tr('No cameras yet'), tr('Gastro Smart connects your DVR or IP cameras for you. Contact us to add one.')), hours && h('div', { cls: 'rows' }, hours),
         h('div', { cls: 'covers' }, list.map((c) => { const [t, color] = cameraState(c); return card(h('div', { cls: 'stage' }, icon('video', color), h('b', null, c.name), pill(t, color, true)),
-          note(isOnline(c) ? tr('Recording at the venue. Live viewing in the app is not available yet; event recordings are in Activities.') : c.connection_state === 'unconfigured' ? tr('Waiting for the gateway at the venue. STOCKVISION GO support finishes this connection with you.') : tr('The camera is not sending pictures. Check its power and network.')),
+          note(isOnline(c) ? tr('Recording at the venue. Live viewing in the app is not available yet; event recordings are in Activities.') : c.connection_state === 'unconfigured' ? tr('Waiting for the gateway at the venue. Gastro Smart support finishes this connection with you.') : tr('The camera is not sending pictures. Check its power and network.')),
           h('div', { cls: 'between' }, h('small', null, tr('Last picture'), ': ', c.last_seen_at ? fmt.ago(c.last_seen_at) : tr('Never')), h('button', { cls: 'link', onclick: () => activities({ venue: id, camera: c.id }) }, tr('Show its activities')))); })),
         cuts.length > 0 && card(h('h2', null, tr('Interruptions in the last 48 hours')), cuts.map((o) => h('div', { cls: 'row' }, icon(o.kind === 'power' ? 'power' : 'wifi', o.kind === 'power' ? 'orange' : 'blue'), h('span', { cls: 'grow' }, h('span', null, `${o.kind === 'power' ? tr('No power') : tr('No internet')} · ${fmt.day(o.started_at)}, ${fmt.time(o.started_at)} – ${fmt.time(o.ended_at)}`), h('small', null, o.kind === 'power' ? tr('Nothing was recorded during this time.') : tr('The cameras kept recording. Everything was sent afterwards.'))))))];
     },

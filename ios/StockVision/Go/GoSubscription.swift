@@ -60,7 +60,7 @@ extension GoFormat {
     static func day(_ d: Date) -> String { d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale)) }
 }
 
-/// Owner: what every venue pays and until when. Paying is in cash; STOCKVISION GO confirms it.
+/// Owner: what every venue pays and until when. Paying is in cash; Gastro Smart confirms it.
 struct OwnerSubscriptionScreen: View {
     let api: BackendAPI
     var only: String?
@@ -96,7 +96,7 @@ struct OwnerSubscriptionScreen: View {
             HStack { Text(s.venue).font(.headline).foregroundStyle(.white); Spacer(); GoPill(text: SubscriptionText.state(s), color: s.color, dot: true) }
             HStack(alignment: .firstTextBaseline, spacing: 5) { Text(GoFormat.money(s.monthly, s.currency)).font(SV.number(28)).foregroundStyle(.white); Text(tr("a month")).font(.footnote).foregroundStyle(SV.textSecondary); Spacer(); Label("\(s.cameras)", systemImage: "video.fill").font(.subheadline).foregroundStyle(SV.textSecondary) }
             if s.openAmount > 0 { SubscriptionDue(s: s) }
-            if s.state == "none" { Text(tr("Contact STOCKVISION GO to start the subscription of this venue.")).font(.footnote).foregroundStyle(SV.textSecondary) }
+            if s.state == "none" { Text(tr("Contact Gastro Smart to start the subscription of this venue.")).font(.footnote).foregroundStyle(SV.textSecondary) }
             else if let until = s.until {
                 Rectangle().fill(SV.stroke).frame(height: 1)
                 Toggle(isOn: Binding(get: { s.autoRenew }, set: { on in if on { set(s, true) } else { ending = s } })) {
@@ -113,7 +113,7 @@ struct OwnerSubscriptionScreen: View {
         }.svCard()
     }
     private func set(_ s: VenueSubscription, _ on: Bool) { Task { do { try await api.setAutoRenew(venue: s.id, on); await load(); await onChange() } catch { self.error = goMessage(error) } } }
-    private func load() async { do { data = try await api.subscriptions(); error = data == nil ? tr("The server needs the latest STOCKVISION GO database update.") : nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { do { data = try await api.subscriptions(); error = data == nil ? tr("The server needs the latest Gastro Smart database update.") : nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }
 
 enum SubscriptionText {

@@ -1,4 +1,5 @@
 // The three emails: invitation, password reset, announcement. One design, every text from mail-texts.ts.
+import { ICON_CID } from './mail-icon.ts';
 import { type MailTexts, spans, texts } from './mail-texts.ts';
 
 export const INVITE_MINUTES = 7 * 24 * 60, RESET_MINUTES = 60;      // must match `spans` in mail-texts.ts
@@ -58,7 +59,7 @@ function page(language: string, o: { title: string; preview: string; body: strin
 
 <tr><td class="animated-gradient" align="${start}" style="background-color:#102c62;background-image:linear-gradient(120deg,#07142d,#102c62,#0756b8,#07142d);border-radius:20px 20px 0 0;padding:34px 35px;">
 <table cellpadding="0" cellspacing="0"><tr>
-<td valign="middle" style="padding-${end}:14px;"><div class="floating-icon" style="width:54px;height:54px;border:2px solid #5ba8ff;border-radius:16px;text-align:center;line-height:54px;font-size:27px;color:#ffffff;">✦</div></td>
+<td valign="middle" style="padding-${end}:14px;"><img src="cid:${ICON_CID}" alt="" width="60" height="60" class="floating-icon" style="display:block;width:60px;height:60px;border:0;"></td>
 <td valign="middle"><div dir="ltr" style="font-size:27px;font-weight:800;letter-spacing:-1px;color:#ffffff;text-align:${start};">Gastro <span style="color:#42a5ff;">Smart</span></div>
 <div style="font-size:9px;letter-spacing:3px;color:#b8d5ff;margin-top:5px;">${esc(t.tagline)}</div></td>
 </tr></table>

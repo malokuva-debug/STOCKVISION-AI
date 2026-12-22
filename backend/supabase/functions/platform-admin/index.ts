@@ -1,5 +1,6 @@
 // The Super Admin actions that need the auth server or send email: invite a customer, new password, test email, announcements.
 // Everything else the Super Admin does goes through database functions (migration 0016).
+import { ICON_CID, ICON_PNG } from '../_shared/mail-icon.ts';
 import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { inviteMail, mailConfig, mailer, MailError, newLink, person, resetMail, sendOne } from '../_shared/mail.ts';
@@ -97,7 +98,7 @@ serve(async (req) => {
     const a = body.content as Announcement, language = String(body.language ?? 'sq');
     if (!a?.texts?.[a.main]?.title || !a.texts[a.main].body) return json({ error: 'invalid announcement' }, 400);
     const p = await me(language);
-    if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html }); }
+    if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html.replace(`cid:${ICON_CID}`, `data:image/png;base64,${ICON_PNG}`) }); }
     try { const c = await mailConfig(admin); await sendOne(c, p.email, announcementMail(p, a, c.from_email)); return json({ ok: true, to: p.email }); }
     catch (e) { return json(problem(e), 502); }
   }

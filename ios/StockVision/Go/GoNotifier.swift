@@ -29,7 +29,7 @@ final class GoNotifier: NSObject, ObservableObject, UNUserNotificationCenterDele
         await refreshStatus()
     }
 
-    func sendTest() { post(id: Self.testId, title: "STOCKVISION GO", body: tr("Notifications work on this iPhone."), sound: true) }
+    func sendTest() { post(id: Self.testId, title: "Gastro Smart", body: tr("Notifications work on this iPhone."), sound: true) }
 
     private func post(id: String, title: String, body: String, sound: Bool) {
         let content = UNMutableNotificationContent()
@@ -71,7 +71,7 @@ final class GoNotifier: NSObject, ObservableObject, UNUserNotificationCenterDele
         for item in fresh.prefix(3) {
             post(id: item.id, title: item.displayTitle, body: [item.productName, item.venueName].compactMap { $0 }.joined(separator: " · "), sound: prefs.sound)
         }
-        if fresh.count > 3 { post(id: "more", title: "STOCKVISION GO", body: tr("%d more new activities", fresh.count - 3), sound: false) }
+        if fresh.count > 3 { post(id: "more", title: "Gastro Smart", body: tr("%d more new activities", fresh.count - 3), sound: false) }
         remember(recent.map { $0.id })
     }
 

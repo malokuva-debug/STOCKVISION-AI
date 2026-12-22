@@ -2,6 +2,7 @@
 // Always encrypted: SSL/TLS from the start, or STARTTLS before the sign-in. Supabase blocks ports 25 and 587 for functions.
 // @ts-types="npm:@types/nodemailer@6.4.17"
 import nodemailer from 'npm:nodemailer@6.9.16';
+import { ICON_CID, ICON_PNG } from './mail-icon.ts';
 import { sha256 } from './join.ts';
 import { INVITE_MINUTES, inviteMail, type Mail, type Person, RESET_MINUTES, resetMail } from './mail-templates.ts';
 
@@ -30,7 +31,7 @@ export function mailer(c: MailConfig) {
   const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: startsEncrypted(c), requireTLS: true, auth: { user: c.username, pass: c.password }, pool: true, maxConnections: 1, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000, disableFileAccess: true, disableUrlAccess: true });
   return {
     check: async () => { await within(transport.verify()); },
-    send: async (to: string, m: Mail) => { await within(transport.sendMail({ from: { name: c.from_name, address: c.from_email }, to: { name: '', address: to }, subject: m.subject, html: m.html, text: m.text })); },
+    send: async (to: string, m: Mail) => { await within(transport.sendMail({ from: { name: c.from_name, address: c.from_email }, to: { name: '', address: to }, subject: m.subject, html: m.html, text: m.text, attachments: [{ filename: 'gastro-smart.png', content: ICON_PNG, encoding: 'base64', cid: ICON_CID, contentType: 'image/png', contentDisposition: 'inline' }] })); },
     close: () => transport.close(),
   };
 }

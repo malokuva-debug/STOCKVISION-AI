@@ -95,7 +95,7 @@ struct VenueGateView: View {
     private var topBar: some View {
         HStack(spacing: 9) {
             SVLogo(size: 28)
-            (Text("STOCKVISION").foregroundColor(.white) + Text(" GO").foregroundColor(SV.accent)).font(.subheadline.weight(.bold))
+            (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(.subheadline.weight(.bold))
             Spacer()
             Menu {
                 if let email = auth.session?.email { Text(email) }

@@ -21,7 +21,7 @@ struct LoginView: View {
                 }
                 VStack(spacing: 14) {
                     SVLogo(size: 84)
-                    (Text("STOCKVISION").foregroundColor(.white) + Text(" GO").foregroundColor(SV.accent)).font(SV.display(30)).tracking(1.2)
+                    (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(SV.display(30)).tracking(1.2)
                     Text(tr("Your venues, cameras and sales in one place.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
                 }.padding(.top, 8)
                 if SupabaseConfig.isConfigured {
@@ -90,7 +90,7 @@ private struct EmailCodeView: View {
         defer { busy = false }
         let address = email.trimmingCharacters(in: .whitespaces).lowercased()
         if forgot {
-            do { try await auth.sendPasswordEmail(address); sent = true } catch BackendError.http { error = tr("The email could not be sent. Contact STOCKVISION GO.") } catch { self.error = goMessage(error) }
+            do { try await auth.sendPasswordEmail(address); sent = true } catch BackendError.http { error = tr("The email could not be sent. Contact Gastro Smart.") } catch { self.error = goMessage(error) }
             return
         }
         do {

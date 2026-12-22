@@ -17,7 +17,7 @@ Deno.test('every language is complete and nothing is left unfilled', () => {
     for (const m of [inviteMail(person(l), link), resetMail(person(l), link), announcementMail(person(l), { ...news, main: 'en' }, 'info@example.com')]) {
       ok(!/\{\w+\}|undefined/.test(m.html.replace(/<style>[\s\S]*<\/style>/, '') + m.text + m.subject), l + ' has a gap');
       ok(!m.html.includes('<b>Nr') && !m.html.includes('<script>'), 'names and texts are never HTML');
-      ok(m.html.includes('<html lang='), 'html'); ok(!m.subject.includes('\n'), 'one line');
+      ok(m.html.includes('<html lang='), 'html'); ok(m.html.split('cid:icon@gastrosmart').length === 2, 'logo in the header'); ok(!m.subject.includes('\n'), 'one line');
     }
   }
   ok(INVITE_MINUTES === 7 * 24 * 60 && spans.en.days === '7 days' && RESET_MINUTES === 60 && spans.en.minutes === '60 minutes', 'the emails say how long the links really work');
@@ -62,6 +62,7 @@ Deno.test({ name: 'sends over TLS, several with one connection, and names what w
     await box.send('a@example.com', inviteMail(person('sq'), link)); ok(await reason(box.send('gone@example.com', resetMail(person('en'), link))) === 'recipient', 'unknown recipient'); ok(await reason(box.send('trial@example.com', resetMail(person('en'), link))) === 'account', 'test account of the provider');
     await box.send('b@example.com', announcementMail(person('sq'), news, 'me@example.com')); box.close();
     ok(got.length === 2, 'two arrived'); ok(/^From: "?Gastro Smart"? <me@example.com>/m.test(got[0]) && /multipart\/alternative/.test(got[0]) && /^To: a@example.com/m.test(got[0]), got[0].slice(0, 600));
+    ok(got.every((m) => /multipart\/related/.test(m) && /^Content-I[dD]: <icon@gastrosmart>/m.test(m) && /^Content-Disposition: inline/m.test(m)), 'the logo travels inside the email');
   });
   await server(true, async (port) => { const box = mailer({ ...config(port), from_email: 'other@example.org' }); let e: unknown; try { await box.send('a@example.com', inviteMail(person('en'), link)); } catch (x) { e = x; } ok(e instanceof MailError && e.reason === 'sender' && /not allowed/.test(e.said), 'sender of another domain'); box.close(); });
   ok(startsEncrypted({ port: 465, security: 'starttls' }) && !startsEncrypted({ port: 2525, security: 'tls' }) && startsEncrypted({ port: 9999, security: 'tls' }), 'encryption by port');

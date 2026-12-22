@@ -21,7 +21,7 @@ struct GoCameraView: View {
                     GoHeader(title: tr("Camera"), subtitle: store.venue?.name ?? "")
                     if let message = store.error { GoErrorBar(message: message) { Task { await store.refresh() } } }
                     if !services.contains("cameras") {
-                        GoEmpty(icon: "lock.fill", title: tr("Not part of your plan"), text: tr("Contact STOCKVISION GO to switch on venue cameras."))
+                        GoEmpty(icon: "lock.fill", title: tr("Not part of your plan"), text: tr("Contact Gastro Smart to switch on venue cameras."))
                     } else if let camera = selected {
                         GoPill(text: online == fixed.count ? tr("All cameras online") : tr("%d of %d cameras online", online, fixed.count), color: online == fixed.count ? SV.ok : SV.warn, dot: true)
                         stage(camera)
@@ -34,7 +34,7 @@ struct GoCameraView: View {
                         Text(tr("Available cameras")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                         ForEach(fixed) { cameraRow($0) }
                     } else if store.loaded {
-                        GoEmpty(icon: "video.badge.plus", title: tr("No cameras yet"), text: tr("STOCKVISION GO connects your DVR or IP cameras for you. Contact us to add one."))
+                        GoEmpty(icon: "video.badge.plus", title: tr("No cameras yet"), text: tr("Gastro Smart connects your DVR or IP cameras for you. Contact us to add one."))
                         if services.contains("recognition") { scheduleCard }
                     } else if store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     if !outages.isEmpty { interruptions }
@@ -58,7 +58,7 @@ struct GoCameraView: View {
             Image(systemName: camera.isOnline ? "video.fill" : "video.slash.fill").font(.system(size: 34, weight: .light)).foregroundStyle(camera.stateColor)
             Text(camera.name).font(.headline).foregroundStyle(.white)
             Text(camera.isOnline ? tr("Recording at the venue. Live viewing in the app is not available yet; event recordings are in Activities.")
-                 : (camera.connectionState == "unconfigured" ? tr("Waiting for the gateway at the venue. STOCKVISION GO support finishes this connection with you.") : tr("The camera is not sending pictures. Check its power and network.")))
+                 : (camera.connectionState == "unconfigured" ? tr("Waiting for the gateway at the venue. Gastro Smart support finishes this connection with you.") : tr("The camera is not sending pictures. Check its power and network.")))
                 .font(.footnote).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
         }
         .padding(20).frame(maxWidth: .infinity, minHeight: 200)
