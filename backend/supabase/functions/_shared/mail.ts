@@ -6,13 +6,15 @@ import { sha256 } from './join.ts';
 import { INVITE_MINUTES, inviteMail, type Mail, type Person, RESET_MINUTES, resetMail } from './mail-templates.ts';
 
 export interface MailConfig { host: string; port: number; security?: 'tls' | 'starttls'; username: string; password: string; from_email: string; from_name: string }
-/** not_set_up | login | connection | sender | recipient | refused : what the app explains to the Super Admin. */
+/** not_set_up | login | connection | sender | recipient | account | refused : what the app explains to the Super Admin. */
 export class MailError extends Error { constructor(public reason: string, detail = '', cause?: unknown, public said = '') { super(`${reason} ${detail}`.trim(), { cause }); } }
 
 export function reasonOf(e: unknown): MailError {
   if (e instanceof MailError) return e;
   const x = e as { code?: string; responseCode?: number; command?: string; response?: string };
-  const reason = x.code === 'EAUTH' ? 'login' : ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNREFUSED', 'ENOTFOUND', 'ETLS'].includes(x.code ?? '') ? 'connection' : x.code === 'EENVELOPE' ? (x.command === 'MAIL FROM' ? 'sender' : 'recipient') : 'refused';
+  // taken in, but not sent: test accounts and used-up limits (MailerSend answers 450 for both)
+  const account = x.code === 'EMESSAGE' && (x.responseCode === 450 || /trial|sandbox|limit|quota|approv|upgrade|administrator/i.test(x.response ?? ''));
+  const reason = account ? 'account' : x.code === 'EAUTH' ? 'login' : ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNREFUSED', 'ENOTFOUND', 'ETLS'].includes(x.code ?? '') ? 'connection' : x.code === 'EENVELOPE' ? (x.command === 'MAIL FROM' ? 'sender' : 'recipient') : 'refused';
   return new MailError(reason, `${x.code ?? ''} ${x.responseCode ?? ''}`, e, (x.response ?? '').replace(/\s+/g, ' ').slice(0, 300));       // log only the message of this one: servers may repeat the user name in theirs
 }
 

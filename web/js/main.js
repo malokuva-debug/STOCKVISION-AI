@@ -1,5 +1,5 @@
 // Decides what a person sees: sign-in, a new password, or the screens of their role. The server decides what they may do.
-import { action, Api, ApiError, applyLanguage, auth, card, dialog, empty, englishOnly, errorBar, field, h, icon, LANGUAGES, lang, logo, message, note, publicFn, select, setLanguage, spinner, store, tr } from './core.js';
+import { action, Api, ApiError, applyLanguage, auth, card, dialog, empty, errorBar, field, h, icon, LANGUAGES, lang, logo, message, note, publicFn, select, setLanguage, spinner, store, tr } from './core.js';
 import { adminApp } from './admin.js';
 import { employeeApp } from './employee.js';
 import { ownerApp, passwordForm, venueGate } from './owner.js';
@@ -11,7 +11,7 @@ const page = (...k) => root.replaceChildren(h('main', { cls: 'gate small' }, ...
 const languages = () => h('div', { cls: 'between' }, logo(), select(LANGUAGES, lang(), (c) => { setLanguage(c); location.reload(); }));
 
 async function start() {
-  const mine = ++drawn; shell?.stop(); shell = null; englishOnly(false); document.querySelectorAll('dialog').forEach((d) => d.close()); applyLanguage();
+  const mine = ++drawn; shell?.stop(); shell = null; document.querySelectorAll('dialog').forEach((d) => d.close()); applyLanguage();
   const link = /^#\/link\?(.*)$/.exec(location.hash); if (link) return openLink(new URLSearchParams(link[1]));
   const employee = store.get('employee', sessionStorage); if (employee && employee.until > Date.now()) { shell = employeeApp(root, employee, signOut); return; }
   if (!auth.session) return login();

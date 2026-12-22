@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String?; let reason: String? }
+struct InviteResult: Decodable, Identifiable, Equatable { let id: String; let emailed: Bool; let code: String?; let link: String?; let reason: String?; let said: String? }
 struct AdminProduct: Decodable, Identifiable, Equatable { let id: String; let name: String; let price: Double? }
 
 extension BackendAPI {
@@ -20,7 +20,7 @@ extension BackendAPI {
 /// Adds a customer step by step. Everything is saved at once, so it can be closed and continued later.
 struct AdminSetupView: View {
     enum Step: Int, CaseIterable { case tenant, venue, subscription, camera, ai, products, done
-        var title: String { ["Customer", "Venue", "Subscription", "Cameras", "AI", "Products", "Ready"][rawValue] }
+        var title: String { [tr("Customer"), tr("Venue"), tr("Subscription"), tr("Cameras"), tr("AI"), tr("Products"), tr("Ready")][rawValue] }
     }
     let api: BackendAPI
     @State var tenantId: String?
@@ -35,7 +35,7 @@ struct AdminSetupView: View {
     // inputs
     @State private var name = ""
     @State private var email = ""
-    @State private var language = "en"
+    @State private var language = "sq"
     @State private var venueName = ""
     @State private var address = ""
     @State private var timezone = TimeZone.current.identifier
@@ -60,8 +60,8 @@ struct AdminSetupView: View {
                 footer
             }
             .svBackdrop()
-            .navigationTitle(tenant?.name ?? "New customer").navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tenantId == nil ? "Cancel" : "Continue later", action: onClose) } }
+            .navigationTitle(tenant?.name ?? tr("New customer")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tenantId == nil ? tr("Cancel") : tr("Continue later"), action: onClose) } }
         }
         .preferredColorScheme(.dark).interactiveDismissDisabled()
         .task { if tenantId != nil { await load(); if step == .venue, venue != nil { step = next(after: .venue) } } }
@@ -70,7 +70,7 @@ struct AdminSetupView: View {
     private var progress: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 5) { ForEach(Step.allCases, id: \.self) { s in Capsule().fill(s.rawValue <= step.rawValue ? SV.accent : SV.raised).frame(height: 5) } }
-            Text(step == .done ? "All steps done" : "Step \(step.rawValue + 1) of \(Step.allCases.count - 1) · \(step.title)").font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary)
+            Text(step == .done ? tr("All steps done") : tr("Step %@ of %@ · %@", "\(step.rawValue + 1)", "\(Step.allCases.count - 1)", "\(step.title)")).font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary)
         }.padding(.horizontal, 18).padding(.vertical, 10).accessibilityElement(children: .combine)
     }
 
@@ -88,17 +88,17 @@ struct AdminSetupView: View {
         case .venue: venuePage
         case .subscription: subscriptionPage
         case .camera:
-            heading("Connect the cameras", "First the camera box at the venue, then the link of every camera. You can skip this and do it on site.")
+            heading(tr("Connect the cameras"), tr("First the recorder box at the venue, then the link of every camera. You can skip this and do it on site."))
             if let v = venue, let id = tenantId { AdminCameraSetup(api: api, venue: v, tenantId: id) { Task { await load() } } } else { ProgressView() }
         case .ai:
-            heading("AI recognition", "What the cameras should recognise and when it counts.")
+            heading(tr("AI recognition"), tr("What the cameras should recognise and when it counts."))
             HStack(alignment: .top, spacing: 13) {
                 Image(systemName: "shippingbox").foregroundStyle(SV.warn)
-                VStack(alignment: .leading, spacing: 4) { Text("No model available yet").font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text("The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.").font(.footnote).foregroundStyle(SV.textSecondary) }
+                VStack(alignment: .leading, spacing: 4) { Text(tr("No model available yet")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.")).font(.footnote).foregroundStyle(SV.textSecondary) }
             }.svCard()
-            if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: "Rules", value: t.aiCustom ? "Own rules" : "Platform default").background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
+            if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
         case .products:
-            heading("Products", "Name and price. The owner can add or change them later, so you can skip this.")
+            heading(tr("Products"), tr("Name and price. The owner can add or change them later, so you can skip this."))
             if let v = venue { AdminProductList(api: api, venueId: v.id) { Task { await load() } } }
         case .done: donePage
         }
@@ -110,69 +110,69 @@ struct AdminSetupView: View {
     }
 
     @ViewBuilder private var tenantPage: some View {
-        if let invite { heading("Invitation", "\(name) can already create a password while you continue here."); InviteCard(api: api, ownerId: invite.id, email: email, language: language, result: invite) }
+        if let invite { heading(tr("Invitation"), tr("%@ can already create a password while you continue here.", "\(name)")); InviteCard(api: api, ownerId: invite.id, email: email, language: language, result: invite) }
         else {
-            heading("Who is the customer?", "They get an email, confirm it, and choose their own password in the app.")
-            field("Business name") { TextField("e.g. Café Central", text: $name) }
-            field("Owner's email") { TextField("name@example.com", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
-            field("Customer's language") { CustomerLanguagePicker(language: $language) }
-            Text("Invitation, password emails and announcements are sent in this language.").font(.footnote).foregroundStyle(SV.textSecondary)
+            heading(tr("Who is the customer?"), tr("They get an email, confirm it, and choose their own password in the app."))
+            field(tr("Business name")) { TextField(tr("e.g. Café Central"), text: $name) }
+            field(tr("Owner's email")) { TextField("name@example.com", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
+            field(tr("Customer's language")) { CustomerLanguagePicker(language: $language) }
+            Text(tr("Invitation, password emails and announcements are sent in this language.")).font(.footnote).foregroundStyle(SV.textSecondary)
         }
     }
     @ViewBuilder private var venuePage: some View {
-        heading("The venue", "Every venue has its own cameras, prices and subscription. The owner can add more later.")
+        heading(tr("The venue"), tr("Every venue has its own cameras, prices and subscription. The owner can add more later."))
         if let v = venue {
             HStack(spacing: 13) { Image(systemName: "checkmark.circle.fill").foregroundStyle(SV.ok); VStack(alignment: .leading, spacing: 2) { Text(v.name).font(.headline).foregroundStyle(.white); if let a = v.address { Text(a).font(.footnote).foregroundStyle(SV.textSecondary) } }; Spacer() }.svCard()
         } else {
-            field("Name") { TextField("e.g. Central, Main Street", text: $venueName) }
-            field("Address") { TextField("Optional", text: $address) }
-            field("Time zone") { HStack { Text(timezone.replacingOccurrences(of: "_", with: " ")); Spacer(); Picker("Time zone", selection: $timezone) { ForEach(TimeZone.knownTimeZoneIdentifiers.contains(timezone) ? TimeZone.knownTimeZoneIdentifiers : [timezone] + TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.labelsHidden().tint(SV.accent) } }
+            field(tr("Name")) { TextField(tr("e.g. Central, Main Street"), text: $venueName) }
+            field(tr("Address")) { TextField(tr("Optional"), text: $address) }
+            field(tr("Time zone")) { HStack { Text(timezone.replacingOccurrences(of: "_", with: " ")); Spacer(); Picker(tr("Time zone"), selection: $timezone) { ForEach(TimeZone.knownTimeZoneIdentifiers.contains(timezone) ? TimeZone.knownTimeZoneIdentifiers : [timezone] + TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.labelsHidden().tint(SV.accent) } }
         }
     }
     @ViewBuilder private var subscriptionPage: some View {
-        heading("Subscription", "Paid in cash every month. Without it the venue stays closed.")
+        heading(tr("Subscription"), tr("Paid in cash every month. Without it the venue stays closed."))
         if let s = subscription, s.isOn {
-            HStack(spacing: 13) { Image(systemName: "checkmark.circle.fill").foregroundStyle(SV.ok); VStack(alignment: .leading, spacing: 2) { Text("\(GoFormat.money(s.monthly, s.currency)) a month · \(s.cameras) camera\(s.cameras == 1 ? "" : "s")").font(.headline).foregroundStyle(.white); if let u = s.until { Text("Runs until " + GoFormat.day(u)).font(.footnote).foregroundStyle(SV.textSecondary) } }; Spacer() }.svCard()
-            NavigationLink { AdminSubscriptionView(api: api, venueId: s.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: "Change, gift or confirm cash").background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
+            HStack(spacing: 13) { Image(systemName: "checkmark.circle.fill").foregroundStyle(SV.ok); VStack(alignment: .leading, spacing: 2) { Text(GoFormat.money(s.monthly, s.currency) + " " + tr("a month") + " · " + cameraCount(s.cameras)).font(.headline).foregroundStyle(.white); if let u = s.until { Text(tr("Runs until %@", "\(GoFormat.day(u))")).font(.footnote).foregroundStyle(SV.textSecondary) } }; Spacer() }.svCard()
+            NavigationLink { AdminSubscriptionView(api: api, venueId: s.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Change, gift or confirm cash")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
         } else if let p = prices, let v = venue {
             VStack(spacing: 16) {
                 Text(GoFormat.money(p.base + Double(max(0, cameras - p.included)) * p.camera, p.currency)).font(SV.number(42)).foregroundStyle(.white)
-                Text("a month, everything included").font(.footnote).foregroundStyle(SV.textSecondary)
-                Stepper("Cameras: \(cameras)", value: $cameras, in: 1...50).foregroundStyle(.white)
+                Text(tr("a month, everything included")).font(.footnote).foregroundStyle(SV.textSecondary)
+                Stepper(tr("Cameras: %@", "\(cameras)"), value: $cameras, in: 1...50).foregroundStyle(.white)
             }.frame(maxWidth: .infinity).svCard()
-            Button("Start now, cash within \(p.graceDays) days") { start(v.id, "start") }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy)
-            Button("Give the first month free") { start(v.id, "gift") }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy)
+            Button(tr("Start now, cash within %@ days", "\(p.graceDays)")) { start(v.id, "start") }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy)
+            Button(tr("Give the first month free")) { start(v.id, "gift") }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy)
         } else { ProgressView().tint(SV.accent).frame(maxWidth: .infinity) }
     }
     @ViewBuilder private var donePage: some View {
-        heading("\(tenant?.name ?? "The customer") is set up", "Open points can be finished any time in Tenants.")
+        heading(tr("%@ is set up", "\(tenant?.name ?? email)"), tr("Open points can be finished any time in Tenants."))
         VStack(alignment: .leading, spacing: 14) {
-            check(tenant?.confirmed == true, "Customer accepted the invitation", "Waiting for the customer")
-            check(venue != nil, "Venue created", "No venue yet")
-            check(subscription?.isOn == true, "Subscription runs", "No subscription, the venue is closed")
-            check(venue?.cameras.contains { $0.online } == true, "Camera online", venue?.cameras.isEmpty == false ? "Camera added, not online yet" : "No camera yet")
-            check(false, "", "AI model: not available yet")
-            check((venue?.products ?? 0) > 0, "\(venue?.products ?? 0) products", "No products yet, the owner can add them")
+            check(tenant?.confirmed == true, tr("Customer accepted the invitation"), tr("Waiting for the customer"))
+            check(venue != nil, tr("Venue created"), tr("No venue yet"))
+            check(subscription?.isOn == true, tr("Subscription runs"), tr("No subscription, the venue is closed"))
+            check(venue?.cameras.contains { $0.online } == true, tr("Camera online"), venue?.cameras.isEmpty == false ? tr("Camera added, not online yet") : tr("No camera yet"))
+            check(false, "", tr("AI model: not available yet"))
+            check((venue?.products ?? 0) > 0, tr("%@ products", "\(venue?.products ?? 0)"), tr("No products yet, the owner can add them"))
         }.svCard()
-        if tenant?.confirmed == false, let id = tenantId { InviteCard(api: api, ownerId: id, email: tenant?.email ?? "", language: tenant?.language ?? "en", result: nil) }
+        if tenant?.confirmed == false, let id = tenantId { InviteCard(api: api, ownerId: id, email: tenant?.email ?? "", language: tenant?.language ?? "sq", result: nil) }
     }
     private func check(_ ok: Bool, _ yes: String, _ no: String) -> some View { HStack(spacing: 11) { Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(ok ? SV.ok : SV.warn); Text(ok ? yes : no).font(.subheadline).foregroundStyle(ok ? .white : SV.textSecondary); Spacer(minLength: 0) } }
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if step.rawValue > (tenantId == nil ? 0 : 1) && step != .done { Button("Back") { step = Step(rawValue: step.rawValue - 1) ?? step }.buttonStyle(SVSecondaryButtonStyle()).frame(width: 96) }
+            if step.rawValue > (tenantId == nil ? 0 : 1) && step != .done { Button(tr("Back")) { step = Step(rawValue: step.rawValue - 1) ?? step }.buttonStyle(SVSecondaryButtonStyle()).frame(width: 96) }
             Button(mainTitle) { main() }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy || !canContinue)
         }.padding(.horizontal, 18).padding(.vertical, 12).background(SV.surface.ignoresSafeArea(edges: .bottom))
     }
     private var mainTitle: String {
         switch step {
-        case .tenant: return invite == nil ? "Send invitation" : "Next"
-        case .venue: return venue == nil ? "Create venue" : "Next"
-        case .subscription: return subscription?.isOn == true ? "Next" : "Skip for now"
-        case .camera: return venue?.cameras.isEmpty == false ? "Next" : "Skip for now"
-        case .ai: return "Next"
-        case .products: return (venue?.products ?? 0) > 0 ? "Next" : "Skip for now"
-        case .done: return "Finish"
+        case .tenant: return invite == nil ? tr("Send invitation") : tr("Next")
+        case .venue: return venue == nil ? tr("Create venue") : tr("Next")
+        case .subscription: return subscription?.isOn == true ? tr("Next") : tr("Skip for now")
+        case .camera: return venue?.cameras.isEmpty == false ? tr("Next") : tr("Skip for now")
+        case .ai: return tr("Next")
+        case .products: return (venue?.products ?? 0) > 0 ? tr("Next") : tr("Skip for now")
+        case .done: return tr("Finish")
         }
     }
     private var canContinue: Bool {
@@ -206,7 +206,7 @@ struct AdminSetupView: View {
     private func work(_ w: @escaping () async throws -> Void) {
         Task {
             busy = true; error = nil
-            do { try await w() } catch BackendError.http(409, _) { error = "This email already has an account." } catch { self.error = goMessage(error) }
+            do { try await w() } catch BackendError.http(409, _) { error = tr("This email already has an account.") } catch { self.error = goMessage(error) }
             busy = false
         }
     }
@@ -224,7 +224,7 @@ struct InviteCard: View {
     let api: BackendAPI
     let ownerId: String
     let email: String
-    var language = "en"
+    var language = "sq"
     @State var result: InviteResult?
     @State private var busy = false
     @State private var message: String?
@@ -232,17 +232,17 @@ struct InviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            if let reason = result?.reason { Label(mailProblem(reason), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
+            if let reason = result?.reason { Label(mailProblem(reason) + (result?.said.map { $0.isEmpty ? "" : " (\($0))" } ?? ""), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
             if let r = result, let code = r.code, let link = r.link {
-                Label("Pass this on to the customer", systemImage: "paperplane.fill").font(.headline).foregroundStyle(.white)
-                Text("They install the app first, then open the link on that iPhone. Or they enter the email and this code under \"I have a code\". The link works for 7 days, the code for 24 hours, both once.").font(.footnote).foregroundStyle(SV.textSecondary)
+                Label(tr("Pass this on to the customer"), systemImage: "paperplane.fill").font(.headline).foregroundStyle(.white)
+                Text(tr("They install the app first, then open the link on that iPhone. Or they enter the email and this code under \"I have a code\". The link works for 7 days, the code for 24 hours, both once.")).font(.footnote).foregroundStyle(SV.textSecondary)
                 Text(code).font(.system(size: 30, weight: .bold, design: .monospaced)).foregroundStyle(.white).textSelection(.enabled).frame(maxWidth: .infinity)
-                ShareLink(item: "STOCKVISION GO\n\n\(tr("Install the app, then open this link on your iPhone:", in: language))\n\(link)\n\n\(tr("Or enter this in the app:", in: language)) \(tr("I have a code", in: language))\n\(tr("Email", in: language)): \(email)\n\(tr("Code", in: language)): \(code)") { Label("Share link and code", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(SV.onAccent).frame(maxWidth: .infinity).padding(.vertical, 14).background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
-                Button(copied ? "Copied" : "Copy link") { UIPasteboard.general.string = link; copied = true }.buttonStyle(SVSecondaryButtonStyle())
+                ShareLink(item: "STOCKVISION GO\n\n\(tr("Install the app, then open this link on your iPhone:", in: language))\n\(link)\n\n\(tr("Or enter this in the app:", in: language)) \(tr("I have a code", in: language))\n\(tr("Email", in: language)): \(email)\n\(tr("Code", in: language)): \(code)") { Label(tr("Share link and code"), systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(SV.onAccent).frame(maxWidth: .infinity).padding(.vertical, 14).background(SV.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+                Button(copied ? tr("Copied") : tr("Copy link")) { UIPasteboard.general.string = link; copied = true }.buttonStyle(SVSecondaryButtonStyle())
             } else {
-                Label(result?.emailed == true ? "Email sent to \(email)" : "Waiting for \(email)", systemImage: result?.emailed == true ? "envelope.badge.fill" : "hourglass").font(.headline).foregroundStyle(.white)
-                Text("The customer opens the email on the iPhone, confirms and chooses a password.").font(.footnote).foregroundStyle(SV.textSecondary)
-                HStack(spacing: 10) { Button("Send again") { again(byHand: false) }.buttonStyle(SVSecondaryButtonStyle()); Button("Share a link") { again(byHand: true) }.buttonStyle(SVSecondaryButtonStyle()) }.disabled(busy)
+                Label(result?.emailed == true ? tr("Email sent to %@", "\(email)") : tr("Waiting for %@", "\(email)"), systemImage: result?.emailed == true ? "envelope.badge.fill" : "hourglass").font(.headline).foregroundStyle(.white)
+                Text(tr("The customer opens the email on the iPhone, confirms and chooses a password.")).font(.footnote).foregroundStyle(SV.textSecondary)
+                HStack(spacing: 10) { Button(tr("Send again")) { again(byHand: false) }.buttonStyle(SVSecondaryButtonStyle()); Button(tr("Share a link")) { again(byHand: true) }.buttonStyle(SVSecondaryButtonStyle()) }.disabled(busy)
             }
             if let message { Text(message).font(.footnote).foregroundStyle(SV.warn) }
         }.svCard()
@@ -251,7 +251,7 @@ struct InviteCard: View {
         Task {
             busy = true; message = nil; copied = false
             do { let r = try await api.adminInviteAgain(ownerId, byHand: byHand); result = r }
-            catch BackendError.http(409, _) { message = "The customer has already accepted." } catch { message = goMessage(error) }
+            catch BackendError.http(409, _) { message = tr("The customer has already accepted.") } catch { message = goMessage(error) }
             busy = false
         }
     }
@@ -268,13 +268,13 @@ struct AdminCameraSetup: View {
     @State private var error: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SettingsGroup(title: "1. Camera box", footer: "The small computer next to the DVR. It keeps recording without internet. For power cuts, put cameras, DVR, network switch and this box on a UPS.") {
-                ForEach(venue.gateways) { g in HStack(spacing: 12) { Circle().fill(g.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(g.name).foregroundStyle(.white); Spacer(); Text(g.online ? "Online" : "Not connected yet").font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
-                Button { add() } label: { SettingsRow(icon: "plus", color: SV.accent, title: venue.gateways.isEmpty ? "Create the camera box" : "Another camera box", chevron: false) }.disabled(busy)
+            SettingsGroup(title: tr("1. Recorder box"), footer: tr("The small computer next to the DVR. It keeps recording without internet. For power cuts, put cameras, DVR, network switch and this box on a UPS.")) {
+                ForEach(venue.gateways) { g in HStack(spacing: 12) { Circle().fill(g.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(g.name).foregroundStyle(.white); Spacer(); Text(g.online ? tr("Online") : tr("Not connected yet")).font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
+                Button { add() } label: { SettingsRow(icon: "plus", color: SV.accent, title: venue.gateways.isEmpty ? tr("Add recorder box") : tr("Add another recorder box"), chevron: false) }.disabled(busy)
             }
-            SettingsGroup(title: "2. Cameras", footer: "The link starts with rtsp:// and is in the manual of the camera or DVR.") {
-                ForEach(venue.cameras) { c in HStack(spacing: 12) { Circle().fill(c.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(c.name).foregroundStyle(.white); Spacer(); Text(c.online ? "Online" : "Waiting for pictures").font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
-                Button { adding = true } label: { SettingsRow(icon: "plus", color: SV.accent, title: "Add a camera link", chevron: false) }
+            SettingsGroup(title: tr("2. Cameras"), footer: tr("The link starts with rtsp:// and is in the manual of the camera or DVR.")) {
+                ForEach(venue.cameras) { c in HStack(spacing: 12) { Circle().fill(c.online ? SV.ok : SV.warn).frame(width: 9, height: 9); Text(c.name).foregroundStyle(.white); Spacer(); Text(c.online ? tr("Online") : tr("Waiting for pictures")).font(.footnote).foregroundStyle(SV.textSecondary) }.padding(14); SettingsDivider() }
+                Button { adding = true } label: { SettingsRow(icon: "plus", color: SV.accent, title: tr("Add a camera link"), chevron: false) }
             }
             if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
         }
@@ -284,7 +284,7 @@ struct AdminCameraSetup: View {
     private func add() {
         Task {
             busy = true
-            do { let g = try await api.adminCreateGateway(venue: venue.id, name: venue.gateways.isEmpty ? "Main box" : "Box \(venue.gateways.count + 1)"); secret = OneTimeSecret(title: "Camera box for \(venue.name)", text: "The installer on the venue computer asks for both.", rows: [("Gateway id", g.id), ("Token", g.token)]); onChange() }
+            do { let g = try await api.adminCreateGateway(venue: venue.id, name: venue.gateways.isEmpty ? tr("Main box") : tr("Box %@", "\(venue.gateways.count + 1)")); secret = OneTimeSecret(title: tr("Recorder box for %@", "\(venue.name)"), text: tr("The installer on the box asks for both."), rows: [(tr("Box id"), g.id), (tr("Token"), g.token)]); onChange() }
             catch { self.error = goMessage(error) }
             busy = false
         }
@@ -305,18 +305,18 @@ struct AdminProductList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                TextField("Name", text: $name).focused($nameFocused).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                TextField("Price", text: $price).keyboardType(.decimalPad).frame(width: 84).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                TextField(tr("Name"), text: $name).focused($nameFocused).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                TextField(tr("Price"), text: $price).keyboardType(.decimalPad).frame(width: 84).padding(13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 Button { save() } label: { Image(systemName: editing == nil ? "plus" : "checkmark").font(.headline).foregroundStyle(.white).frame(width: 48, height: 48).background(SV.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
-                    .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || ProductEditor.price(price) == nil).accessibilityLabel(editing == nil ? "Add product" : "Save product")
+                    .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || ProductEditor.price(price) == nil).accessibilityLabel(editing == nil ? tr("Add product") : tr("Save product"))
             }.foregroundStyle(.white)
-            if editing != nil { Button("Cancel editing") { clear() }.font(.footnote).foregroundStyle(SV.accent) }
+            if editing != nil { Button(tr("Cancel editing")) { clear() }.font(.footnote).foregroundStyle(SV.accent) }
             if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
             if !products.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(products) { p in
-                        HStack { Button { editing = p; name = p.name; price = p.price.map { $0.formatted(.number.grouping(.never)) } ?? "" } label: { HStack { Text(p.name).foregroundStyle(.white); Spacer(); Text(p.price.map { String(format: "%.2f", $0) } ?? "No price").foregroundStyle(SV.textSecondary) }.contentShape(Rectangle()) }
-                            Button { act { try await api.adminRemoveProduct(p.id) } } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 40, height: 36) }.accessibilityLabel("Remove \(p.name)") }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
+                        HStack { Button { editing = p; name = p.name; price = p.price.map { $0.formatted(.number.grouping(.never)) } ?? "" } label: { HStack { Text(p.name).foregroundStyle(.white); Spacer(); Text(p.price.map { String(format: "%.2f", $0) } ?? tr("No price")).foregroundStyle(SV.textSecondary) }.contentShape(Rectangle()) }
+                            Button { act { try await api.adminRemoveProduct(p.id) } } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 40, height: 36) }.accessibilityLabel(tr("Remove %@", "\(p.name)")) }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
                         if p.id != products.last?.id { SettingsDivider() }
                     }
                 }.background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -325,6 +325,6 @@ struct AdminProductList: View {
     }
     private func clear() { editing = nil; name = ""; price = ""; nameFocused = true }
     private func save() { guard let value = ProductEditor.price(price) else { return }; let id = editing?.id, n = name; act { try await api.adminSaveProduct(venue: venueId, id: id, name: n, price: value); clear() } }
-    private func act(_ w: @escaping () async throws -> Void) { Task { busy = true; error = nil; do { try await w(); await load(); onChange() } catch BackendError.http(409, _) { error = "There is already a product with this name." } catch { self.error = goMessage(error) }; busy = false } }
+    private func act(_ w: @escaping () async throws -> Void) { Task { busy = true; error = nil; do { try await w(); await load(); onChange() } catch BackendError.http(409, _) { error = tr("There is already a product with this name.") } catch { self.error = goMessage(error) }; busy = false } }
     private func load() async { do { products = try await api.adminProducts(venueId) } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }

@@ -28,21 +28,20 @@ export function icon(name, cls = '') {
 export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.svg', alt: '', width: 30, height: 30 }), h('b', null, 'STOCKVISION ', h('i', null, 'GO')));
 
 // ----- languages -----
-export const LANGUAGES = [['en', 'English'], ['sq', 'Shqip'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['tr', 'Türkçe'], ['pt', 'Português'], ['ar', 'العربية'], ['ru', 'Русский'], ['zh', '中文']];
+export const LANGUAGES = [['sq', 'Shqip'], ['en', 'English']];
 export const store = {      // a browser may refuse storage; then everything still works until the page is closed
   get(k, s = localStorage) { try { return JSON.parse(s.getItem('sv.' + k)); } catch { return memory[k] ?? null; } },
   set(k, v, s = localStorage) { memory[k] = v; try { v === null ? s.removeItem('sv.' + k) : s.setItem('sv.' + k, JSON.stringify(v)); } catch { /* memory only */ } },
 };
 const memory = {};
 export const hasLanguage = () => LANGUAGES.some(([c]) => c === store.get('language'));
-let english = false;
-/** The Super Admin works in English, whatever the browser speaks. */
-export function englishOnly(on) { english = on; applyLanguage(); }
-export function lang() { if (english) return 'en'; if (hasLanguage()) return store.get('language'); const own = (navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)); return own.find((l) => LANGUAGES.some(([c]) => c === l)) ?? 'en'; }
+/** The chosen language, otherwise Albanian. */
+export function lang() { return hasLanguage() ? store.get('language') : 'sq'; }
 export function setLanguage(c) { store.set('language', c); applyLanguage(); }
-export function applyLanguage() { document.documentElement.lang = lang(); document.documentElement.dir = lang() === 'ar' ? 'rtl' : 'ltr'; }
+export function applyLanguage() { document.documentElement.lang = lang(); document.documentElement.dir = 'ltr'; }
 /** Same keys and texts as the iPhone app (built from its Translations.swift). */
-export function tr(text, ...args) { let i = 0; return (table[lang()]?.[text] ?? text).replace(/%[@d]/g, () => String(args[i++] ?? '')); }
+export const tr = (text, ...args) => trIn(lang(), text, ...args);
+export function trIn(language, text, ...args) { let i = 0; return (table[language]?.[text] ?? text).replace(/%[@d]/g, () => String(args[i++] ?? '')); }
 
 const locale = () => lang() === 'en' ? 'en-GB' : lang();
 const date = (d, o) => { try { return new Intl.DateTimeFormat(locale(), o).format(new Date(d)); } catch { return new Intl.DateTimeFormat('en-GB', o).format(new Date(d)); } };

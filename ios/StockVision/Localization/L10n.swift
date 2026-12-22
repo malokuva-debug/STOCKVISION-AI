@@ -13,13 +13,14 @@ final class LanguageStore: ObservableObject {
     @Published private(set) var onboardingDone: Bool
 
     init() {
-        code = UserDefaults.standard.string(forKey: L10nKeys.language)
+        let stored = UserDefaults.standard.string(forKey: L10nKeys.language)
+        code = stored.map { AppLanguage.valid($0) }
         onboardingDone = UserDefaults.standard.bool(forKey: L10nKeys.onboardingDone)
     }
 
     var hasChosen: Bool { onboardingDone }
-    var effective: String { code ?? "en" }
-    var layoutDirection: LayoutDirection { AppLanguage.rtlCodes.contains(effective) ? .rightToLeft : .leftToRight }
+    var effective: String { AppLanguage.valid(code) }
+    var layoutDirection: LayoutDirection { .leftToRight }
     var locale: Locale { Locale(identifier: effective) }
 
     /// Applies the language right away: every screen re-renders in it.
@@ -34,16 +35,17 @@ final class LanguageStore: ObservableObject {
     }
 }
 
+private var currentLanguage: String { AppLanguage.valid(UserDefaults.standard.string(forKey: L10nKeys.language)) }
+
 /// Translates an English UI string into the chosen language. Falls back to the English text,
 /// so a missing translation never shows a blank or a raw key.
 func tr(_ english: String) -> String {
-    let code = UserDefaults.standard.string(forKey: L10nKeys.language) ?? "en"
-    return Translations.table[code]?[english] ?? english
+    Translations.table[currentLanguage]?[english] ?? english
 }
 
 /// The same text in a given language, for what is sent to a customer.
 func tr(_ english: String, in language: String) -> String { Translations.table[language]?[english] ?? english }
 
 func tr(_ english: String, _ args: CVarArg...) -> String {
-    String(format: tr(english), locale: Locale(identifier: UserDefaults.standard.string(forKey: L10nKeys.language) ?? "en"), arguments: args)
+    String(format: tr(english), locale: Locale(identifier: currentLanguage), arguments: args)
 }

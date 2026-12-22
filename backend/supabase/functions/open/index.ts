@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 // With a web address (Super Admin > Account > Web address, migration 0023) it opens the web version, which also offers the app on an iPhone.
 // So mail scanners and chat previews that open links by themselves do not use the invitation up.
 Deno.serve(async (req) => {
-  const q = new URL(req.url).searchParams, token = q.get('t') ?? '', kind = q.get('k') ?? '', language = q.get('l') ?? 'en';
+  const q = new URL(req.url).searchParams, token = q.get('t') ?? '', kind = q.get('k') ?? '', language = q.get('l') ?? 'sq';
   const plain = (text: string, status = 200) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(token) || !['invite', 'recovery'].includes(kind) || !/^[a-z]{2}$/.test(language)) return plain('This link is not complete. Please open it again from the email.', 400);
   const to = (location: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });

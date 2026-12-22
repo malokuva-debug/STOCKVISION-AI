@@ -48,7 +48,7 @@ final class GoScreensTests: XCTestCase {
             case "admin_products": return (200, #"[{"id":"p1","name":"Espresso","price":1.2},{"id":"p2","name":"Cola","price":null}]"#)
             case "account-link": return (200, #"{"type":"invite","token_hash":"abc"}"#)
             case "admin_mail": return (200, #"{"host":"smtp.gmail.com","port":2525,"security":"starttls","username":"team@example.com","from_email":"team@example.com","from_name":"Gastro Smart","has_password":true}"#)
-            case "admin_announcement_audience": return (200, #"{"sq":12,"en":3,"de":1}"#)
+            case "admin_announcement_audience": return (200, #"{"sq":12,"en":3}"#)
             case "admin_announcements": return (200, #"[{"id":"n1","title":"Monthly reports are here","created_at":"\#(iso(90))","sent":14,"waiting":0,"failed":[{"name":"New Bar","error":"recipient"}]},{"id":"n2","title":"Maintenance on Sunday","created_at":"\#(iso(4000))","sent":9,"waiting":6,"failed":[]}]"#)
             case "platform-admin": return (200, #"{"to":"team@example.com","left":0,"html":"<p>x</p>","reason":"not_set_up","id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
             case "verify": return (200, #"{"access_token":"h.\#(Data(#"{"sub":"u1","email":"new@example.com"}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")).s","refresh_token":"r","expires_in":3600}"#)
@@ -180,14 +180,14 @@ final class GoScreensTests: XCTestCase {
     }
 
     func testAnnouncementDraft() async throws {
-        var d = AnnouncementDraft(); XCTAssertNotNil(d.problem)
+        var d = AnnouncementDraft(); d.main = "en"; XCTAssertNotNil(d.problem)
         d.texts["en"] = AnnouncementText(title: "Hi", body: "Text"); XCTAssertNil(d.problem)
         d.texts["sq"] = AnnouncementText(title: "Lajm"); XCTAssertNotNil(d.problem, "half written")
         d.texts["sq"] = AnnouncementText(); XCTAssertNil(d.problem); XCTAssertEqual((d.json["texts"] as? [String: Any])?.keys.sorted(), ["en"])
         d.texts["en"]?.button = "Open"; XCTAssertNotNil(d.problem); d.url = "http://x.com"; XCTAssertNotNil(d.problem); d.url = "https://x.com"; XCTAssertNil(d.problem)
         try await api.adminCreateAnnouncement(d); var left = -1; try await api.adminSendAnnouncement(d.id) { left = $0 }; XCTAssertEqual(left, 0)
         let mail = try await api.adminMail(); XCTAssertTrue(mail.hasPassword); XCTAssertEqual(mail.port, 2525); XCTAssertEqual(mail.fromName, "Gastro Smart")
-        XCTAssertEqual(Set(CustomerLanguage.all), Set(Translations.table.keys).union(["en"]), "every language of the app has email templates")
+        XCTAssertEqual(CustomerLanguage.all, ["sq", "en"], "Albanian first"); XCTAssertEqual(AppLanguage.valid("de"), "sq")
     }
 
     func testPriceTyping() {
@@ -237,14 +237,15 @@ final class GoScreensTests: XCTestCase {
         try await shoot("60-invite", InviteCard(api: api, ownerId: venue, email: "new@example.com", result: try await api.adminInviteAgain(venue, byHand: true)).padding().svBackdrop())
         try await shoot("61-mail", NavigationStack { AdminMailView(api: api) })
         try await shoot("62-announcements", NavigationStack { AdminAnnouncementsView(api: api) })
-        var draft = AnnouncementDraft(); draft.texts["en"] = AnnouncementText(title: "Monthly reports are here", body: "From today you find a monthly report in Settings.")
+        var draft = AnnouncementDraft(); draft.main = "en"; draft.texts["en"] = AnnouncementText(title: "Monthly reports are here", body: "From today you find a monthly report in Settings.")
         try await shoot("63-announcement", AnnouncementEditor(api: api, draft: draft, onClose: {}))
         try await shoot("6-detail", NavigationStack { ActivityDetailScreen(api: api, id: "x", onChange: {}) })
         try await shoot("7-schedule", NavigationStack { ScheduleScreen(store: GoStore(api: api, venueId: venue), venueId: venue) })
         UserDefaults.standard.set("sq", forKey: L10nKeys.language)
         try await shoot("8-dashboard-sq", try tabs(.dashboard))
-        UserDefaults.standard.set("ar", forKey: L10nKeys.language)
-        try await shoot("9-activities-ar", try tabs(.activities).environment(\.layoutDirection, .rightToLeft))
+        try await shoot("9-tenants-sq", AdminShellView(api: api, email: "team@example.com", onSignOut: {}))
+        for s in AdminSetupView.Step.allCases { try await shoot("9-setup-sq-\(s.rawValue)", AdminSetupView(api: api, tenantId: s == .tenant ? nil : venue, step: s, onClose: {})) }
+        try await shoot("9-language", LanguagePickerView(store: LanguageStore()))
         Stub.fail = true
         try await shoot("10-error", try tabs(.dashboard))
         XCTAssertFalse(Stub.seen.isEmpty)

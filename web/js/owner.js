@@ -210,7 +210,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
   return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['activities', tr('Activities'), 'pulse'], ['camera', tr('Camera'), 'video'], ['venues', tr('Venues'), 'venue'], ['settings', tr('Settings'), 'gear']] });
 }
 
-/** Name and price, nothing else. Also used by the Super Admin (in English). */
+/** Name and price, nothing else. Also used by the Super Admin. */
 export function productsPage(list, currency, on, top, name) {
   const edit = (p) => {
     const n = h('input', { value: p?.name ?? '', maxlength: 120 }), v = h('input', { value: p?.price ?? '', inputmode: 'decimal', placeholder: '0.00' }), problem = h('div');

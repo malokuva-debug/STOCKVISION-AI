@@ -30,8 +30,8 @@ select public.admin_save_mail('{"host":"smtp.gmail.com","port":465,"username":"m
 select public.admin_save_mail('{"host":"smtp.gmail.com","port":2525,"username":"me@gmail.com","from_email":"me@gmail.com","from_name":"Gastro","password":""}');
 select public.t_ok(public.admin_mail() ->> 'security' = 'starttls' and (public.admin_mail() ->> 'port')::int = 2525, 'any port');
 -- language and audience
-select public.t_no($$select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'xx', true)$$, '22023');
-select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'sq', true), public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000004', 'de', false);
+select public.t_no($$select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'de', true)$$, '22023');
+select public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000001', 'sq', true), public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000004', 'en', false), public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000002', 'en', true), public.admin_set_mail_options('aaaaaaaa-0000-0000-0000-000000000003', 'en', true);
 select public.t_ok(public.admin_tenant('aaaaaaaa-0000-0000-0000-000000000001') ->> 'language' = 'sq' and (select count(*) from jsonb_array_elements(public.admin_tenants()) e where e ->> 'language' = 'sq') = 1, 'language is shown');
 select public.t_ok(public.admin_announcement_audience() = '{"sq":1,"en":1}', 'without waiting, switched off and team accounts');
 -- announcement

@@ -1,13 +1,10 @@
 
 name: Build iOS (unsigned IPA)
 
+# Not for pull requests: the push to the branch has built the same already.
 on:
   push:
     branches: [main, master, "go-**"]
-    paths:
-      - "ios/**"
-      - ".github/workflows/build-ios.yml"
-  pull_request:
     paths:
       - "ios/**"
       - ".github/workflows/build-ios.yml"

@@ -13,8 +13,10 @@ for code, body in re.findall(r"private static let (\w\w)_: \[String: String\] = 
     table[code] = {plain(k): plain(v) for k, v in re.findall(rf"^\s*{string}: {string},?$", body, re.M)}
 used = set()
 for file in here.glob("js/*.js"):
-    if file.name not in ("i18n-data.js", "admin.js"):          # the Super Admin is English on purpose
+    if file.name != "i18n-data.js":
         for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")""", file.read_text()): used.add(plain(a or b))
+# texts that come from the server: what the team did, and why something was not saved
+used |= {k for k in table["sq"] if re.fullmatch(r"[a-z ]+: [a-z ]+|invalid [a-z ]+|password required", k)}
 missing = sorted(k for k in used if any(k not in t for t in table.values()))
 text = "// Made by build_i18n.py from the app's Translations.swift. Do not edit.\nexport default " + json.dumps({c: {k: t[k] for k in sorted(used) if k in t} for c, t in table.items()}, ensure_ascii=False, indent=0) + ";\n"
 target = here / "js/i18n-data.js"
@@ -22,5 +24,5 @@ if missing: print("No translation:", *missing, sep="\n  ")
 if "--check" in sys.argv:
     old = not target.exists() or target.read_text() != text
     if old: print("js/i18n-data.js is old: run web/build_i18n.py")
-    sys.exit(bool(missing or old or len(table) != 10))
+    sys.exit(bool(missing or old or len(table) != 1))
 target.write_text(text); print(len(used), "texts,", len(table), "languages")

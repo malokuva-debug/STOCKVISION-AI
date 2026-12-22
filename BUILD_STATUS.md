@@ -458,7 +458,7 @@ More Super Admins: Supabase > Authentication > Add user, then `select private.ma
 ## Emails (migration 0019)
 
 - Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Any port with SSL/TLS or STARTTLS; Supabase blocks 25 and 587 for functions.
-- Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in 11 languages in `mail-texts.ts`. The language is chosen per customer.
+- Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in Albanian and English in `mail-texts.ts`. The language is chosen per customer.
 - Announcements: Super Admin > Account > Announcements. Own text per language, no automatic translation. The app asks the server to send 5 at a time; nobody gets one twice.
 - Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.
 
@@ -467,3 +467,7 @@ Migration 0022: a central recorder reading public links (0021) was tried and tak
 ## Web version (migration 0023, `web/`)
 
 Same areas and languages as the app, see `web/README.md`. Functions called from the browser use `_shared/web.ts` (CORS). With a web address set, links in emails open the web version, which also offers the app on an iPhone. Tested in a real browser against a stand-in server, not yet against the live one. Stock counting stays in the app.
+
+## Languages
+
+Albanian first, then English, everywhere: app, web version, emails and Super Admin (migration 0024). English is the key in the code, Albanian is in `Translations.swift`. Announcement texts are written by the team in each language.
