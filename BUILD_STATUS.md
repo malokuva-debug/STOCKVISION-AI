@@ -448,3 +448,10 @@ Not built: live picture, product model (upload or training), online payment (cas
 
 - One subscription per venue: 150 EUR a month with everything and 1 camera, each further camera 50 EUR. Cash, confirmed by the Super Admin. Renews hourly by `cron` job `stockvision-subscriptions`, closes by itself after 7 unpaid days, opens when the cash is confirmed. Enforced by restrictive row level security policies (`venue_subscription`) and `venue_allows`.
 - Camera box 0.6 (`gateway/`): records and analyses offline, sends afterwards. Tested with ffmpeg test pictures through a power cut, a wrong clock, missing internet and lost answers; not with a real camera, and no analyser (product model) exists yet.
+
+## Accounts (migration 0018)
+
+Nobody can register and there is no Google sign-in or use without an account. The Super Admin adds a customer (name, email); the customer confirms the email and chooses a password in the app.
+The email link goes through the function `open`, which only forwards to `stockvision://account`, so mail scanners do not use it up. The same email carries a code.
+Emails to customers need a mail sender: repository secrets `SMTP_USER` and `SMTP_PASS` (Gmail: address and app password). Without them the Super Admin shares a link and code by hand.
+More Super Admins: Supabase > Authentication > Add user, then `select private.make_super_admin('email')`.

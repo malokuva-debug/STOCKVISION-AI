@@ -85,7 +85,7 @@ struct WorkerManagementView: View {
             Section {
                 Button { Task { await createInvitation() } } label: {
                     HStack { if loading { ProgressView() }; Text(tr("Create join code")).fontWeight(.semibold) }
-                }.disabled(loading || selectedVenueIDs.isEmpty || permissions.isEmpty || workspace.isOffline)
+                }.disabled(loading || selectedVenueIDs.isEmpty || permissions.isEmpty)
                 if let code = oneTimeCode {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("Copy this code now. It will not be shown again.")).font(.caption).foregroundStyle(SV.textSecondary)

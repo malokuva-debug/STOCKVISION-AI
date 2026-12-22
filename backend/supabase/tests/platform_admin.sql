@@ -25,7 +25,7 @@ set local role authenticated;
 select public.t_as(w) from unnest(array['a']) w;
 select public.t_ok(public.my_account() ->> 'role' = 'owner' and public.my_account() ->> 'status' = 'active', 'owner shell');
 select public.t_no(q, '42501') from unnest(array['select public.admin_tenants()', 'select public.admin_system()', $$select public.admin_tenant('bbbbbbbb-0000-0000-0000-000000000001')$$,
-  $$select public.admin_set_tenant('aaaaaaaa-0000-0000-0000-000000000001','active','{}',14,'')$$, $$select public.admin_set_ai(null, '{}')$$, $$select public.admin_set_new_accounts('active')$$,
+  $$select public.admin_set_tenant('aaaaaaaa-0000-0000-0000-000000000001','active','{}',14,'')$$, $$select public.admin_set_ai(null, '{}')$$,
   $$select public.admin_create_gateway('a1a1a1a1-0000-0000-0000-000000000001','x')$$, $$select public.admin_delete_gateway('x')$$, $$select public.admin_remove_camera(gen_random_uuid())$$,
   $$select public.admin_save_camera('a1a1a1a1-0000-0000-0000-000000000001','x','rtsp',null)$$, $$select public.admin_reset_venue_pin('a1a1a1a1-0000-0000-0000-000000000001')$$,
   $$select public.gateway_config('x')$$, $$select public.gateway_auth('x','y')$$, $$select public.end_user_sessions(gen_random_uuid())$$, $$select public.ai_settings()$$, $$select public.tenant_allows(gen_random_uuid())$$,
@@ -101,8 +101,8 @@ select public.t_ok(public.gateway_config((select v from keep where k = 'gw')) ->
 set local role authenticated; select public.t_as('staff');
 select public.admin_set_tenant('aaaaaaaa-0000-0000-0000-000000000001', 'active', '{cameras,recognition,recordings,workers}', 14, '');
 select public.admin_remove_camera((select v::uuid from keep where k = 'cam')); select public.admin_delete_gateway((select v from keep where k = 'gw'));
-select public.admin_set_new_accounts('pending');
 reset role;
+update public.platform_settings set new_account_status = 'pending';
 select public.t_ok((select count(*) from vault.secrets) = 0, 'removing a camera removes its password');
 insert into auth.users (id, email) values ('cccccccc-0000-0000-0000-000000000001', 'c@x');
 select public.t_ok((select status from public.tenant_accounts where owner_id = 'cccccccc-0000-0000-0000-000000000001') = 'pending', 'new accounts wait for approval');

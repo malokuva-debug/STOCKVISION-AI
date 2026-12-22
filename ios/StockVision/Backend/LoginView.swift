@@ -4,113 +4,97 @@ struct LoginView: View {
     @ObservedObject var auth: AuthStore
     @ObservedObject var worker: WorkerSessionStore
     @EnvironmentObject private var language: LanguageStore
-    let useOffline: () -> Void
     @State private var email = ""
     @State private var password = ""
-    @State private var showLanguages = false
-    @State private var showWorkerJoin = false
-    @State private var showWorkerSignIn = false
+    @State private var sheet: Sheet?
+    private enum Sheet: String, Identifiable { case languages, forgot, code, join, employee; var id: String { rawValue } }
 
-    private var canSubmit: Bool { email.contains("@") && password.count >= 6 && !auth.isWorking }
-
-    private var languageName: String {
-        AppLanguage.all.first(where: { $0.code == language.effective })?.nativeName ?? language.effective
-    }
-
-    private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(14)
-            .background(SV.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SV.stroke, lineWidth: 1))
-    }
+    private var canSubmit: Bool { email.contains("@") && !password.isEmpty && !auth.isWorking }
+    private var languageName: String { AppLanguage.all.first { $0.code == language.effective }?.nativeName ?? language.effective }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 26) {
                 HStack {
                     Spacer()
-                    Button { showLanguages = true } label: {
-                        Label(languageName, systemImage: "globe")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(SV.surface, in: Capsule())
-                            .overlay(Capsule().stroke(SV.stroke, lineWidth: 1))
-                    }
-                    .tint(SV.accent)
+                    Button { sheet = .languages } label: { Label(languageName, systemImage: "globe").font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7).background(SV.surface, in: Capsule()).overlay(Capsule().stroke(SV.stroke, lineWidth: 1)) }.tint(SV.accent)
                 }
-
                 VStack(spacing: 14) {
                     SVLogo(size: 84)
-                    Text("STOCKVISION GO")
-                        .font(SV.display(32)).tracking(1.5).foregroundStyle(.white)
-                    Text(tr("Your venues, cameras and sales in one place."))
-                        .font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
-                }
-                .padding(.top, 8)
-
+                    (Text("STOCKVISION").foregroundColor(.white) + Text(" GO").foregroundColor(SV.accent)).font(SV.display(30)).tracking(1.2)
+                    Text(tr("Your venues, cameras and sales in one place.")).font(.subheadline).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
+                }.padding(.top, 8)
                 if SupabaseConfig.isConfigured {
-                    Button { Task { await auth.signInWithGoogle() } } label: {
-                        Label(tr("Continue with Google"), systemImage: "globe")
-                            .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundStyle(.black)
-                    }
-                    .disabled(auth.isWorking)
-
-                    HStack(spacing: 12) {
-                        Rectangle().fill(SV.stroke).frame(height: 1)
-                        Text(tr("or")).font(.caption).foregroundStyle(SV.textSecondary)
-                        Rectangle().fill(SV.stroke).frame(height: 1)
-                    }
-
                     VStack(spacing: 12) {
-                        field {
-                            TextField(tr("Email"), text: $email)
-                                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .textContentType(.emailAddress)
-                        }
-                        field {
-                            SecureField(tr("Password (min. 6 characters)"), text: $password)
-                                .textContentType(.password)
-                        }
-                        Button(tr("Sign in")) { Task { await auth.signIn(email: email, password: password) } }
+                        TextField(tr("Email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).loginField()
+                        SecureField(tr("Password"), text: $password).textContentType(.password).loginField()
+                        Button { Task { await auth.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password) } } label: { if auth.isWorking { ProgressView().tint(.white) } else { Text(tr("Sign in")) } }
                             .buttonStyle(SVPrimaryButtonStyle()).disabled(!canSubmit).padding(.top, 4)
-                        Button(tr("Create account")) { Task { await auth.signUp(email: email, password: password) } }
-                            .buttonStyle(SVSecondaryButtonStyle()).disabled(!canSubmit)
-                        HStack(spacing: 22) {
-                            if !WorkerVenues.all.isEmpty { Button(tr("Employee sign-in")) { showWorkerSignIn = true } }
-                            Button(tr("I have a join code")) { showWorkerJoin = true }
+                        if let message = auth.errorMessage { Text(message).font(.footnote).foregroundStyle(SV.danger).multilineTextAlignment(.center) }
+                        HStack { Button(tr("Forgot password?")) { sheet = .forgot }; Spacer(); Button(tr("I have a code")) { sheet = .code } }.font(.footnote.weight(.semibold)).tint(SV.accent).padding(.top, 4)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(tr("Employees")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        HStack(spacing: 10) {
+                            if !WorkerVenues.all.isEmpty { Button(tr("Employee sign-in")) { sheet = .employee }.buttonStyle(SVSecondaryButtonStyle()) }
+                            Button(tr("I have a join code")) { sheet = .join }.buttonStyle(SVSecondaryButtonStyle())
                         }
-                        .font(.footnote.weight(.semibold)).foregroundStyle(SV.accent).padding(.top, 6)
-                    }
-
-                    if auth.isWorking { ProgressView().tint(SV.accent) }
-                    if let message = auth.errorMessage { Text(message).font(.footnote).foregroundStyle(SV.danger).multilineTextAlignment(.center) }
-                    if let info = auth.infoMessage { Text(info).font(.footnote).foregroundStyle(SV.ok).multilineTextAlignment(.center) }
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(tr("Online sign-in is not set up in this build"), systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(SV.warn)
-                        Text(tr("Add the SUPABASE_URL and SUPABASE_ANON_KEY secrets to the GitHub repository and rebuild. You can still use the app on this device only."))
-                            .font(.footnote).foregroundStyle(SV.textSecondary)
-                    }
-                    .svCard()
-                }
-
-                Button(tr("Continue without an account (this device only)"), action: useOffline)
-                    .font(.footnote).foregroundStyle(SV.textSecondary).padding(.top, 4)
-            }
-            .padding(24)
+                    }.svCard()
+                } else { Label(tr("Online sign-in is not set up in this build"), systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(SV.warn).svCard() }
+            }.padding(24).frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .svBackdrop()
-        .sheet(isPresented: $showWorkerJoin) { WorkerJoinView(store: worker) }
-        .sheet(isPresented: $showWorkerSignIn) { WorkerPINLoginView(store: worker) }
-        .sheet(isPresented: $showLanguages) {
-            NavigationStack {
-                LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false })
-                    .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively).svBackdrop()
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .languages: NavigationStack { LanguagePickerView(store: language, isFirstLaunch: false, onDone: { sheet = nil }).navigationBarTitleDisplayMode(.inline) }.preferredColorScheme(.dark)
+            case .forgot: EmailCodeView(auth: auth, email: email, forgot: true)
+            case .code: EmailCodeView(auth: auth, email: email, forgot: false)
+            case .join: WorkerJoinView(store: worker)
+            case .employee: WorkerPINLoginView(store: worker)
             }
-            .preferredColorScheme(.dark)
         }
+    }
+}
+
+private extension View {
+    func loginField() -> some View { padding(15).background(SV.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(SV.stroke, lineWidth: 1)) }
+}
+
+/// The code from an invitation or a password email, for when the link in it cannot be opened on this phone.
+private struct EmailCodeView: View {
+    @ObservedObject var auth: AuthStore
+    @State var email: String
+    let forgot: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var sent = false
+    @State private var busy = false
+    @State private var error: String?
+    private var asksForCode: Bool { !forgot || sent }
+
+    var body: some View {
+        NavigationStack {
+            SVForm {
+                Section { TextField(tr("Email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(sent) }
+                    footer: { if !asksForCode { Text(tr("You get an email to choose a new password.")) } else if sent { Text(tr("If this email has an account, a message is on its way. Open it on this iPhone, or enter its code here.")) } }
+                if asksForCode { Section { TextField(tr("Code from the email"), text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).font(.title3.monospacedDigit()) } }
+                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
+                Button { Task { await go() } } label: { HStack { Spacer(); if busy { ProgressView() }; Text(asksForCode ? tr("Continue") : tr("Send email")).fontWeight(.semibold); Spacer() } }.disabled(busy || !email.contains("@") || (asksForCode && code.filter(\.isNumber).count < 6))
+            }
+            .navigationTitle(forgot ? tr("Forgot password?") : tr("I have a code")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
+        }.preferredColorScheme(.dark)
+    }
+    private func go() async {
+        busy = true; error = nil
+        defer { busy = false }
+        let address = email.trimmingCharacters(in: .whitespaces).lowercased()
+        do {
+            if !asksForCode { try await auth.sendPasswordEmail(address); sent = true; return }
+            do { try await auth.accept(kind: forgot ? "recovery" : "invite", email: address, code: code.filter(\.isNumber)) }
+            catch BackendError.http(let status, _) where !forgot && status < 500 { try await auth.accept(kind: "recovery", email: address, code: code.filter(\.isNumber)) }     // the same field takes both kinds
+        } catch BackendError.http(429, _) { error = tr("Too many wrong attempts. Try again later.") }
+        catch BackendError.http(let status, _) where status < 500 { error = asksForCode ? tr("This code is wrong or no longer valid.") : tr("The email could not be sent. Contact STOCKVISION GO.") }
+        catch { self.error = goMessage(error) }
     }
 }

@@ -73,8 +73,6 @@ struct AdminTenantsView: View {
     @State private var error: String?
     @State private var search = ""
     @State private var adding = false
-    @State private var secret: OneTimeSecret?
-
     private var shown: [AdminTenant] {
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? tenants : tenants.filter { $0.name.localizedCaseInsensitiveContains(q) || ($0.email ?? "").localizedCaseInsensitiveContains(q) }
@@ -90,7 +88,7 @@ struct AdminTenantsView: View {
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
                     if tenants.count > 5 { TextField("Search name or email", text: $search).autocorrectionDisabled().textInputAutocapitalization(.never).padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
                     ForEach(shown) { t in NavigationLink(value: t.id) { row(t) }.buttonStyle(SVPressStyle()) }
-                    if loaded && tenants.isEmpty { GoEmpty(icon: "building.2", title: "No customers yet", text: "Create the first account. The owner signs in with the temporary password you give them.", action: ("New tenant", { adding = true })) }
+                    if loaded && tenants.isEmpty { GoEmpty(icon: "building.2", title: "No customers yet", text: "Add the first one. You set up everything step by step while the customer accepts the invitation.", action: ("New customer", { adding = true })) }
                     if !loaded && error == nil { ProgressView().tint(SV.accent).frame(maxWidth: .infinity).padding(50) }
                 }.padding(16)
             }
@@ -98,8 +96,7 @@ struct AdminTenantsView: View {
             .svBackdrop().toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { AdminTenantView(api: api, id: $0) }
             .onAppear { Task { await load() } }
-            .sheet(isPresented: $adding) { NewTenantSheet(api: api) { made in adding = false; Task { await load(); try? await Task.sleep(nanoseconds: 500_000_000); secret = made } } }
-            .sheet(item: $secret) { OneTimeSecretView(secret: $0) }
+            .fullScreenCover(isPresented: $adding) { AdminSetupView(api: api, tenantId: nil) { adding = false; Task { await load() } } }
         }
     }
 
@@ -112,42 +109,11 @@ struct AdminTenantsView: View {
                 Text("\(t.venues) venues · \(t.camerasOnline)/\(t.camerasTotal) cameras · \(t.workers) employees").font(.caption).foregroundStyle(SV.textSecondary).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 6) { GoPill(text: t.status.capitalized, color: statusColor(t.status)); if t.openRisks > 0 { GoPill(text: "\(t.openRisks) open", color: SV.warn) } }
+            VStack(alignment: .trailing, spacing: 6) { GoPill(text: t.confirmed == false ? "Invited" : t.status.capitalized, color: t.confirmed == false ? SV.warn : statusColor(t.status)); if t.setupDone == false { GoPill(text: "Finish setup", color: SV.accent) }; if t.openRisks > 0 { GoPill(text: "\(t.openRisks) open", color: SV.warn) } }
         }.svCard(padding: 13)
     }
 
     private func load() async { do { tenants = try await api.adminTenants(); loaded = true; error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
-}
-
-private struct NewTenantSheet: View {
-    let api: BackendAPI
-    let onCreated: (OneTimeSecret) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var email = ""
-    @State private var busy = false
-    @State private var error: String?
-    var body: some View {
-        NavigationStack {
-            SVForm {
-                Section { TextField("Business name", text: $name); TextField("Owner's email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
-                    footer: { Text("You get a temporary password to give to the owner. The app asks them to choose their own at the first sign-in.") }
-                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-            }
-            .navigationTitle("New tenant").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Create") { Task { await create() } }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || !email.contains("@")) }
-            }
-        }.presentationDetents([.medium]).preferredColorScheme(.dark)
-    }
-    private func create() async {
-        busy = true; defer { busy = false }
-        do {
-            let password = try await api.adminCreateTenant(name: name, email: email)
-            onCreated(OneTimeSecret(title: "\(name) is ready", text: "Give these to the owner, in person or by phone.", rows: [("Email", email.lowercased()), ("Temporary password", password)]))
-        } catch BackendError.http(409, _) { error = "This email already has an account, or it could not be created." } catch { self.error = goMessage(error) }
-    }
 }
 
 private let serviceInfo: [(id: String, name: String, icon: String, text: String)] = [
@@ -167,6 +133,7 @@ struct AdminTenantView: View {
     @State private var confirmReset = false
     @State private var confirmSuspend = false
     @State private var secret: OneTimeSecret?
+    @State private var settingUp = false
 
     var body: some View {
         ScrollView {
@@ -180,7 +147,8 @@ struct AdminTenantView: View {
         .svBackdrop().navigationTitle("Tenant").navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .onAppear { Task { await load() } }
         .sheet(item: $secret) { OneTimeSecretView(secret: $0) }
-        .confirmationDialog("Reset the password?", isPresented: $confirmReset, titleVisibility: .visible) { Button("Reset password", role: .destructive) { Task { await reset() } } } message: { Text("The owner is signed out and needs the new temporary password. Sign-in with Google keeps working.") }
+        .fullScreenCover(isPresented: $settingUp) { AdminSetupView(api: api, tenantId: id) { settingUp = false; Task { await load() } } }
+        .confirmationDialog("Reset the password?", isPresented: $confirmReset, titleVisibility: .visible) { Button("Reset password", role: .destructive) { Task { await reset() } } } message: { Text("The owner is signed out and needs the new temporary password. They choose their own at the next sign-in.") }
         .confirmationDialog("Suspend this tenant?", isPresented: $confirmSuspend, titleVisibility: .visible) { Button("Suspend", role: .destructive) { Task { await save(status: "suspended") } } } message: { Text("The owner, all employees and all cameras stop working at once. No data is deleted.") }
     }
 
@@ -189,8 +157,11 @@ struct AdminTenantView: View {
             HStack { Text(t.name.isEmpty ? "No name" : t.name).font(.title2.bold()).foregroundStyle(.white); Spacer(); GoPill(text: t.status.capitalized, color: statusColor(t.status), dot: true) }
             if let e = t.email { Text(e).font(.subheadline).foregroundStyle(SV.textSecondary).textSelection(.enabled) }
             if t.status == "active" { Button("Suspend tenant") { confirmSuspend = true }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy) }
-            else { Button(t.status == "pending" ? "Approve and activate" : "Activate again") { Task { await save(status: "active") } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy) }
+            else { Button("Activate") { Task { await save(status: "active") } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy) }
         }.svCard()
+
+        if t.confirmed == false { InviteCard(api: api, ownerId: t.id, email: t.email ?? "", result: nil) }
+        if t.setupDone == false || t.venues.isEmpty { Button { settingUp = true } label: { Label("Continue the setup", systemImage: "list.number") }.buttonStyle(SVPrimaryButtonStyle()) }
 
         SettingsGroup(title: "Services", footer: "Changes work at once. The server refuses a service that is off, whatever version of the app is used.") {
             ForEach(serviceInfo, id: \.id) { s in
@@ -269,7 +240,11 @@ struct AdminVenueView: View {
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 if let v = venue {
                     VStack(alignment: .leading, spacing: 3) { Text(v.name).font(.title2.bold()).foregroundStyle(.white); if let a = v.address, !a.isEmpty { Text(a).font(.footnote).foregroundStyle(SV.textSecondary) } }
-                    SettingsGroup(title: "Subscription") { NavigationLink { AdminSubscriptionView(api: api, venueId: v.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: "Subscription and cameras paid for") } }
+                    SettingsGroup(title: "Venue") {
+                        NavigationLink { AdminSubscriptionView(api: api, venueId: v.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: "Subscription and cameras paid for") }
+                        SettingsDivider()
+                        NavigationLink { ScrollView { AdminProductList(api: api, venueId: v.id).padding(16) }.svBackdrop().navigationTitle("Products").navigationBarTitleDisplayMode(.inline) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: "Products", value: v.products.map { "\($0)" }) }
+                    }
                     SettingsGroup(title: "1. Gateway", footer: "The camera box at the venue. It keeps recording without internet and sends everything afterwards. Setup steps are in gateway/README.md.") {
                         ForEach(v.gateways) { g in
                             HStack(spacing: 12) {
@@ -336,7 +311,7 @@ struct AdminVenueView: View {
     }
 }
 
-private struct AdminCameraSheet: View {
+struct AdminCameraSheet: View {
     let api: BackendAPI
     let venue: AdminVenue
     let camera: AdminCamera?
@@ -445,9 +420,6 @@ struct AdminSystemView: View {
                     Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                         GridRow { tile("Active tenants", "\(s.tenantsActive)", s.tenantsPending > 0 ? "\(s.tenantsPending) waiting" : "None waiting", s.tenantsPending > 0 ? SV.warn : SV.ok); tile("Cameras online", "\(s.camerasOnline) / \(s.camerasTotal)", s.camerasOnline == s.camerasTotal ? "OK" : "\(s.camerasTotal - s.camerasOnline) offline", s.camerasOnline == s.camerasTotal ? SV.ok : SV.warn) }
                         GridRow { tile("Gateways online", "\(s.gatewaysOnline) / \(s.gatewaysTotal)", s.gatewaysOnline == s.gatewaysTotal ? "OK" : "Check", s.gatewaysOnline == s.gatewaysTotal ? SV.ok : SV.warn); tile("48 h deletion", s.recordingsOverdue + s.deletionsFailed == 0 ? "OK" : "\(s.recordingsOverdue + s.deletionsFailed)", s.recordingsOverdue + s.deletionsFailed == 0 ? "Nothing overdue" : "Overdue videos", s.recordingsOverdue + s.deletionsFailed == 0 ? SV.ok : SV.danger) }
-                    }
-                    SettingsGroup(title: "New sign-ups", footer: "When on, someone who creates an account in the app waits until you activate them. Accounts you create are active at once.") {
-                        Toggle("New accounts need approval", isOn: Binding(get: { s.newAccountStatus == "pending" }, set: { on in Task { do { try await api.adminSetNewAccounts(on ? "pending" : "active"); await load() } catch { self.error = goMessage(error) } } })).tint(SV.accent).foregroundStyle(.white).padding(14)
                     }
                     SettingsGroup(title: "Camera problems") {
                         if s.cameraProblems.isEmpty { Text("No problems").font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }

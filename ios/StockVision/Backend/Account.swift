@@ -7,7 +7,8 @@ struct AccountInfo: Codable, Equatable {
     var status: String                      // active | pending | suspended
     var services: [String]
     var mustChangePassword: Bool
-    enum CodingKeys: String, CodingKey { case role, status, services, mustChangePassword = "must_change_password" }
+    var invited: Bool?
+    enum CodingKeys: String, CodingKey { case role, status, services, invited, mustChangePassword = "must_change_password" }
 
     static let everything = ["cameras", "recognition", "recordings", "workers"]
 
@@ -53,6 +54,7 @@ struct AccountClosedView: View {
 /// After STOCKVISION GO gave out a temporary password.
 struct NewPasswordView: View {
     let api: BackendAPI
+    var welcome = false
     let onDone: () async -> Void
     let onSignOut: () -> Void
     @State private var one = ""
@@ -63,12 +65,12 @@ struct NewPasswordView: View {
         NavigationStack {
             SVForm {
                 Section { SecureField(tr("New password"), text: $one).textContentType(.newPassword); SecureField(tr("Repeat the password"), text: $two).textContentType(.newPassword) }
-                    header: { Text(tr("Your password was reset. Choose your own to continue.")).textCase(nil).font(.subheadline).foregroundStyle(SV.textSecondary) }
+                    header: { Text(welcome ? tr("Welcome! Create the password you will sign in with.") : tr("Choose your own password to continue.")).textCase(nil).font(.subheadline).foregroundStyle(SV.textSecondary) }
                     footer: { Text(!two.isEmpty && one != two ? tr("The passwords do not match.") : tr("At least 8 characters.")) }
                 if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
                 Button(tr("Save")) { Task { busy = true; do { try await api.changePassword(one); await onDone() } catch { self.error = goMessage(error) }; busy = false } }.disabled(busy || one.count < 8 || one != two)
                 Button(tr("Sign out"), role: .destructive, action: onSignOut)
-            }.navigationTitle(tr("Choose a new password")).navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle(welcome ? tr("Create your password") : tr("Choose a new password")).navigationBarTitleDisplayMode(.inline)
         }
     }
 }

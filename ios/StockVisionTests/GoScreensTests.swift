@@ -45,10 +45,13 @@ final class GoScreensTests: XCTestCase {
             case "my_subscriptions": return (200, #"{"contact":"+383 44 000 000","base":150,"camera":50,"currency":"EUR","venues":[\#(sub(a, "Central Café", Self.closed ? "unpaid" : "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
             case "admin_billing": return (200, #"{"settings":{"base":150,"camera":50,"included":1,"grace_days":7,"trial_days":0,"currency":"EUR","contact":""},"monthly_total":350,"received_this_month":150,"venues":[\#(sub(a, "Central Café", "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
             case "gateway_outages": return (200, #"[{"id":"o1","kind":"network","started_at":"\#(iso(400))","ended_at":"\#(iso(320))"},{"id":"o2","kind":"power","started_at":"\#(iso(900))","ended_at":"\#(iso(870))"}]"#)
+            case "admin_products": return (200, #"[{"id":"p1","name":"Espresso","price":1.2},{"id":"p2","name":"Cola","price":null}]"#)
+            case "platform-admin": return (200, #"{"id":"\#(a)","emailed":false,"code":"123456","link":"https://stub.invalid/functions/v1/open?t=x&k=invite"}"#)
+            case "verify": return (200, #"{"access_token":"h.\#(Data(#"{"sub":"u1","email":"new@example.com"}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")).s","refresh_token":"r","expires_in":3600}"#)
             case "my_account": return (200, #"{"role":"super_admin","status":"active","services":[],"must_change_password":false}"#)
-            case "admin_tenants": return (200, #"[{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"created_at":"\#(iso(9000))","last_sign_in_at":null,"venues":2,"workers":3,"cameras_total":4,"cameras_online":3,"open_risks":1},{"id":"\#(b)","name":"New Bar","email":"b@example.com","status":"pending","services":[],"created_at":"\#(iso(5))","last_sign_in_at":"\#(iso(4))","venues":0,"workers":0,"cameras_total":0,"cameras_online":0,"open_risks":0}]"#)
+            case "admin_tenants": return (200, #"[{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"created_at":"\#(iso(9000))","last_sign_in_at":null,"venues":2,"workers":3,"cameras_total":4,"cameras_online":3,"open_risks":1},{"id":"\#(b)","name":"New Bar","email":"b@example.com","status":"active","confirmed":false,"setup_done":false,"services":[],"created_at":"\#(iso(5))","last_sign_in_at":"\#(iso(4))","venues":0,"workers":0,"cameras_total":0,"cameras_online":0,"open_risks":0}]"#)
             case "admin_tenant": return (200, #"{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"max_venues":14,"note":"","ai":{"sale_confidence":0.9,"review_confidence":0.5,"stable_ms":3000,"repeat_limit":3,"repeat_hours":24},"ai_custom":false,"venues":[{"id":"\#(a)","name":"Central Café","address":null,"is_active":true,"has_pin":true,"gateways":[{"id":"gw-1","name":"Main gateway","online":true,"last_seen_at":"\#(iso(0.1))","version":"0.5.0"}],"cameras":[{"id":"c1","name":"Counter","kind":"rtsp","gateway_id":"gw-1","has_address":true,"online":true,"state":"online","last_error":null,"last_seen_at":"\#(iso(0.1))"},{"id":"c2","name":"Terrace","kind":"onvif","gateway_id":null,"has_address":null,"online":false,"state":"unconfigured","last_error":null,"last_seen_at":null}]}],"workers":[{"id":"w1","name":"Ben","venue":"Central Café","active":true}]}"#)
-            case "admin_system": return (200, #"{"new_account_status":"active","ai":{"sale_confidence":0.9,"review_confidence":0.5,"stable_ms":3000,"repeat_limit":3,"repeat_hours":24},"tenants_active":1,"tenants_pending":1,"cameras_total":4,"cameras_online":3,"gateways_total":1,"gateways_online":1,"deletions_failed":0,"recordings_overdue":0,"camera_problems":[{"tenant_id":"\#(a)","tenant":"Kafe Group","venue":"Central Café","camera":"Terrace","state":"offline","error":"NO_PICTURES","last_seen_at":"\#(iso(90))"}],"log":[{"at":"\#(iso(3))","action":"tenant.changed","tenant":"Kafe Group","details":{}}]}"#)
+            case "admin_system": return (200, #"{"ai":{"sale_confidence":0.9,"review_confidence":0.5,"stable_ms":3000,"repeat_limit":3,"repeat_hours":24},"tenants_active":1,"tenants_pending":1,"cameras_total":4,"cameras_online":3,"gateways_total":1,"gateways_online":1,"deletions_failed":0,"recordings_overdue":0,"camera_problems":[{"tenant_id":"\#(a)","tenant":"Kafe Group","venue":"Central Café","camera":"Terrace","state":"offline","error":"NO_PICTURES","last_seen_at":"\#(iso(90))"}],"log":[{"at":"\#(iso(3))","action":"tenant.changed","tenant":"Kafe Group","details":{}}]}"#)
             case "locations": return (200, #"[{"name":"Central Café","address":"Rruga B 12"}]"#)
             case "products": return (200, #"[{"id":"p1","name":"Cappuccino","location_products":[{"selling_price":1.5}]}]"#)
             case "owners": return (200, #"[{"display_name":"Arta","currency":"EUR"}]"#)
@@ -146,7 +149,7 @@ final class GoScreensTests: XCTestCase {
 
     func testThreeRoles() async throws {
         let me = try await api.account(); XCTAssertEqual(me.role, .superAdmin)
-        let tenants = try await api.adminTenants(); XCTAssertEqual(tenants.map { $0.status }, ["active", "pending"])
+        let tenants = try await api.adminTenants(); XCTAssertEqual(tenants.map { $0.confirmed }, [nil, false])
         let t = try await api.adminTenant(venue); XCTAssertEqual(t.venues[0].cameras.count, 2); XCTAssertEqual(t.ai.stableMs, 3000); XCTAssertEqual(t.ai.json.count, 5)
         let s = try await api.adminSystem(); XCTAssertEqual(s.cameraProblems.count, 1); XCTAssertEqual(s.log.count, 1)
         let store = EmployeeStore(session: employee); await store.refresh()
@@ -161,6 +164,15 @@ final class GoScreensTests: XCTestCase {
         XCTAssertEqual(store.subscription?.isOn, true); XCTAssertEqual(store.recent.count, 4)
         Stub.closed = true; Stub.seen = []; await store.refresh()
         XCTAssertEqual(store.subscription?.state, "unpaid"); XCTAssertFalse(Stub.seen.contains { $0.contains("activity_page") }, "a closed venue asks for nothing else")
+    }
+
+    func testInvitationSignsInAndAsksForAPassword() async throws {
+        let auth = AuthStore(testSession: AuthSession(accessToken: "", refreshToken: "", expiresAt: .distantPast, userId: "", email: nil)); auth.signOut()
+        try await auth.accept(kind: "invite", tokenHash: "abc")
+        XCTAssertEqual(auth.session?.email, "new@example.com"); XCTAssertTrue(auth.mustChoosePassword, "no way past choosing a password")
+        auth.passwordChosen(); XCTAssertFalse(auth.mustChoosePassword); auth.signOut()
+        let invite = try await api.adminInvite(name: "Bar", email: "new@example.com"); XCTAssertEqual(invite.code, "123456"); XCTAssertFalse(invite.emailed)
+        let products = try await api.adminProducts(venue); XCTAssertEqual(products.map { $0.price }, [1.2, nil])
     }
 
     func testPriceTyping() {
@@ -204,6 +216,10 @@ final class GoScreensTests: XCTestCase {
         try await shoot("41-admin-subscription", NavigationStack { AdminSubscriptionView(api: api, venueId: venue) })
         try await shoot("42-subscription", NavigationStack { OwnerSubscriptionScreen(api: api) })
         Stub.closed = true; try await shoot("43-closed", try tabs(.dashboard)); Stub.closed = false
+        let store = AuthStore(testSession: AuthSession(accessToken: "", refreshToken: "", expiresAt: .distantPast, userId: "", email: nil)); store.signOut()
+        try await shoot("50-login", LoginView(auth: store, worker: WorkerSessionStore()))
+        for s in AdminSetupView.Step.allCases { try await shoot("51-setup-\(s.rawValue)", AdminSetupView(api: api, tenantId: s == .tenant ? nil : venue, step: s, onClose: {})) }
+        try await shoot("60-invite", InviteCard(api: api, ownerId: venue, email: "new@example.com", result: try await api.adminInviteAgain(venue, byHand: true)).padding().svBackdrop())
         try await shoot("6-detail", NavigationStack { ActivityDetailScreen(api: api, id: "x", onChange: {}) })
         try await shoot("7-schedule", NavigationStack { ScheduleScreen(store: GoStore(api: api, venueId: venue), venueId: venue) })
         UserDefaults.standard.set("sq", forKey: L10nKeys.language)

@@ -131,7 +131,7 @@ extension BackendAPI {
         return url
     }
     func changePassword(_ new: String) async throws {
-        _ = try await raw("PUT", "/auth/v1/user", body: try JSONSerialization.data(withJSONObject: ["password": new, "data": ["must_change_password": false]]))
+        _ = try await raw("PUT", "/auth/v1/user", body: try JSONSerialization.data(withJSONObject: ["password": new, "data": ["must_change_password": false, "invited": false]]))
     }
     /// Private images live under the owner's own folder: "<owner>/profile.jpg", "<owner>/<venue>/venue.jpg".
     func image(_ name: String) async throws -> Data {

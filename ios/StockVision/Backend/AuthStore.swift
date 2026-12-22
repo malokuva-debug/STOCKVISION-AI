@@ -1,6 +1,4 @@
 import Foundation
-import AuthenticationServices
-import UIKit
 
 struct AuthSession: Codable, Equatable {
     var accessToken: String
@@ -27,16 +25,16 @@ enum BackendError: LocalizedError {
 
 /// Supabase (GoTrue) authentication over plain REST. No third-party SDK.
 @MainActor
-final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+final class AuthStore: NSObject, ObservableObject {
     /// One store for the whole app: two would each use up the same refresh token and sign the owner out.
     static let shared = AuthStore()
     @Published private(set) var session: AuthSession?
     @Published var isWorking = false
     @Published var errorMessage: String?
-    @Published var infoMessage: String?
+    /// Stays set when the app is closed in between: whoever came through an email link has to choose a password.
+    @Published private(set) var mustChoosePassword = UserDefaults.standard.bool(forKey: "mustChoosePassword") { didSet { UserDefaults.standard.set(mustChoosePassword, forKey: "mustChoosePassword") } }
 
     private let account = "supabase-session"
-    private var webSession: ASWebAuthenticationSession?
     private var refreshing: Task<Void, Error>?
 
     override init() {
@@ -52,96 +50,35 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     init(testSession: AuthSession) { super.init(); session = testSession }
     #endif
 
-    // MARK: Google (browser OAuth – needs no Apple capability, works with sideloaded builds)
-
-    func signInWithGoogle() async {
-        errorMessage = nil; infoMessage = nil
-        guard let base = SupabaseConfig.baseString,
-              var comps = URLComponents(string: base + "/auth/v1/authorize") else {
-            errorMessage = BackendError.notConfigured.localizedDescription; return
-        }
-        comps.queryItems = [URLQueryItem(name: "provider", value: "google"),
-                            URLQueryItem(name: "redirect_to", value: SupabaseConfig.redirectURL)]
-        guard let url = comps.url else { return }
-        isWorking = true
-        defer { isWorking = false }
-        do {
-            let callback = try await startWebAuth(url: url)
-            try handleCallback(callback)
-        } catch {
-            if let authError = error as? ASWebAuthenticationSessionError, authError.code == .canceledLogin { return }
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func startWebAuth(url: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
-            let authSession = ASWebAuthenticationSession(url: url, callbackURLScheme: SupabaseConfig.callbackScheme) { callbackURL, error in
-                if let callbackURL = callbackURL {
-                    continuation.resume(returning: callbackURL)
-                } else {
-                    continuation.resume(throwing: error ?? BackendError.cancelled)
-                }
-            }
-            authSession.presentationContextProvider = self
-            authSession.prefersEphemeralWebBrowserSession = false
-            self.webSession = authSession
-            authSession.start()
-        }
-    }
-
-    private func handleCallback(_ url: URL) throws {
-        var items: [String: String] = [:]
-        let raw = url.fragment ?? url.query ?? ""
-        for pair in raw.split(separator: "&") {
-            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2 { items[parts[0]] = parts[1].removingPercentEncoding ?? parts[1] }
-        }
-        if let problem = items["error_description"] ?? items["error"] {
-            throw BackendError.http(400, problem.replacingOccurrences(of: "+", with: " "))
-        }
-        guard let access = items["access_token"], let refresh = items["refresh_token"] else {
-            throw BackendError.invalidResponse
-        }
-        try store(accessToken: access, refreshToken: refresh, expiresIn: Double(items["expires_in"] ?? "3600") ?? 3600)
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first ?? ASPresentationAnchor()
-    }
-
     // MARK: Email + password
 
     func signIn(email: String, password: String) async {
-        errorMessage = nil; infoMessage = nil
+        errorMessage = nil
         isWorking = true
         defer { isWorking = false }
         do {
             let json = try await authRequest(path: "auth/v1/token?grant_type=password",
                                              body: ["email": email, "password": password])
             try applyTokenResponse(json)
-        } catch { errorMessage = error.localizedDescription }
+        } catch BackendError.http(let code, _) where code == 400 { errorMessage = tr("Wrong email or password.") } catch { errorMessage = goMessage(error) }
     }
 
-    func signUp(email: String, password: String) async {
-        errorMessage = nil; infoMessage = nil
-        isWorking = true
-        defer { isWorking = false }
-        do {
-            let json = try await authRequest(path: "auth/v1/signup", body: ["email": email, "password": password])
-            if json["access_token"] != nil {
-                try applyTokenResponse(json)
-            } else {
-                infoMessage = "Account created. Check your email to confirm it, then sign in."
-            }
-        } catch { errorMessage = error.localizedDescription }
+    func sendPasswordEmail(_ email: String) async throws { _ = try await authRequest(path: "auth/v1/recover", body: ["email": email]) }
+
+    /// Invitation or password email: with the token of its link, or with its code. Afterwards a new password is asked for.
+    func accept(kind: String, tokenHash: String) async throws { try await accept(["type": kind, "token_hash": tokenHash], kind) }
+    func accept(kind: String, email: String, code: String) async throws { try await accept(["type": kind, "email": email, "token": code], kind) }
+    private func accept(_ body: [String: Any], _ kind: String) async throws {
+        let json = try await authRequest(path: "auth/v1/verify", body: body)
+        mustChoosePassword = true          // before the session, so no other screen flashes up
+        do { try applyTokenResponse(json) } catch { mustChoosePassword = false; throw error }
     }
+    func passwordChosen() { mustChoosePassword = false }
 
     // MARK: Session
 
     func signOut() {
-        session = nil
+        session = nil; mustChoosePassword = false
         KeychainStore.delete(account: account)
     }
 
