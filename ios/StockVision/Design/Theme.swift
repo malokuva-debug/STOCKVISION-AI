@@ -1,19 +1,21 @@
 import SwiftUI
 
 /// StockVision design tokens. One place to change the look of the whole app.
-/// Direction: premium, calm operations tool: navy surfaces, one blue accent, colour reserved for status.
+/// Direction: premium, calm operations tool: dark grey surfaces, one gold accent, colour reserved for status.
 enum SV {
-    // Gastro Smart palette (approved mockup): deep navy surfaces, blue accent, silver text
-    static let bg = Color(red: 0x0B / 255, green: 0x12 / 255, blue: 0x1E / 255)
-    static let surface = Color(red: 0x13 / 255, green: 0x1D / 255, blue: 0x2C / 255)
-    static let raised = Color(red: 0x1B / 255, green: 0x28 / 255, blue: 0x3B / 255)
-    static let stroke = Color.white.opacity(0.08)
-    static let accent = Color(red: 0x3B / 255, green: 0x86 / 255, blue: 0xFF / 255)
-    static let onAccent = Color.white
-    static let ok = Color(red: 0.24, green: 0.78, blue: 0.50)                                // confirmed sale, online
-    static let warn = Color(red: 0.96, green: 0.70, blue: 0.22)                              // suspicious
-    static let danger = Color(red: 0.95, green: 0.38, blue: 0.38)                            // action required
-    static let textSecondary = Color(red: 0x93 / 255, green: 0xA1 / 255, blue: 0xB5 / 255)
+    // Gastro Smart style sheet: near-black grey surfaces, rich gold, green for money. Colour otherwise only for status.
+    static let bg = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x12 / 255)
+    static let surface = Color(red: 0x19 / 255, green: 0x1A / 255, blue: 0x1F / 255)
+    static let raised = Color(red: 0x25 / 255, green: 0x27 / 255, blue: 0x2D / 255)
+    static let stroke = Color.white.opacity(0.075)
+    static let accent = Color(red: 0xF5 / 255, green: 0xB8 / 255, blue: 0x2E / 255)
+    static let onAccent = Color(red: 0x17 / 255, green: 0x12 / 255, blue: 0x0A / 255)       // dark text on gold
+    static let ok = Color(red: 0x22 / 255, green: 0xB8 / 255, blue: 0x66 / 255)             // confirmed sale, online
+    static let warn = Color(red: 0xFF / 255, green: 0x8F / 255, blue: 0x3F / 255)           // suspicious; clearly not the gold
+    static let danger = Color(red: 0xF2 / 255, green: 0x54 / 255, blue: 0x4D / 255)         // action required
+    static let textSecondary = Color(red: 0xA2 / 255, green: 0xA4 / 255, blue: 0xAC / 255)
+    static let gold = LinearGradient(colors: [Color(red: 0xF9 / 255, green: 0xC5 / 255, blue: 0x44 / 255), Color(red: 0xEF / 255, green: 0xAE / 255, blue: 0x20 / 255)], startPoint: .top, endPoint: .bottom)
+    static let money = LinearGradient(colors: [Color(red: 0x08 / 255, green: 0x94 / 255, blue: 0x46 / 255), Color(red: 0x19 / 255, green: 0xB8 / 255, blue: 0x62 / 255)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
     static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }
@@ -45,6 +47,18 @@ struct SVLogo: View {
     var size: CGFloat = 72
     var body: some View {
         Image("Logo").resizable().interpolation(.high).scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+/// Name and maker, as on the style sheet.
+struct SVWordmark: View {
+    var size: CGFloat = 17
+    var centered = false
+    var body: some View {
+        VStack(alignment: centered ? .center : .trailing, spacing: size * 0.02) {
+            (Text("Gastro").foregroundColor(.white) + Text(" Smart").foregroundColor(SV.accent)).font(.system(size: size, weight: .bold))
+            (Text("by ").font(.system(size: size * 0.55)) + Text("qpotoku").font(.system(size: size * 0.55, weight: .bold))).foregroundColor(.white)
+        }.lineLimit(1).fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("Gastro Smart")
     }
 }
 
@@ -80,7 +94,7 @@ private struct SVPrimaryBody: View {
             .foregroundStyle(SV.onAccent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(SV.accent.opacity(isEnabled ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(SV.gold.opacity(isEnabled ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

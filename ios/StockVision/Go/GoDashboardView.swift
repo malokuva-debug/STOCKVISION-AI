@@ -1,12 +1,15 @@
+import Charts
 import SwiftUI
 
 struct GoDashboardView: View {
     @ObservedObject var store: GoStore
     let db: LocalDatabase
     let refreshToken: Int
-    let openVenue: (String) -> Void
+    let onSwitchVenue: () -> Void
     let openActivities: (ActivityFilter) -> Void
     let openCamera: () -> Void
+    @State private var week: [OwnerReport.Day] = []
+    @State private var month: Double?
 
     private var greeting: String {
         GoFormat.greeting(store.profile?.displayName ?? "")
@@ -17,58 +20,79 @@ struct GoDashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 8) {
-                        SVLogo(size: 26)
-                        Text("Gastro").foregroundStyle(.white) + Text(" Smart").foregroundStyle(SV.accent)
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(tr("Dashboard")).font(.title.bold()).foregroundStyle(.white)
+                            Text(greeting).font(.footnote).foregroundStyle(SV.textSecondary)
+                        }
                         Spacer()
+                        bell
                     }
-                    .font(.subheadline.weight(.bold))
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
-                    venueCard
+                    venueBar
                     if let s = store.subscription, s.openAmount > 0 { NavigationLink { OwnerSubscriptionScreen(api: store.api, only: s.id) } label: { SubscriptionDue(s: s) }.buttonStyle(SVPressStyle()) }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(greeting).font(.title2.bold()).foregroundStyle(.white)
-                        Text(tr("Here is what is happening at your venue")).font(.footnote).foregroundStyle(SV.textSecondary)
-                    }
+                    today
                     tiles
-                    NavigationLink { ReportView(api: store.api, kind: .owner(venues: store.venues.map { VenueRef(id: $0.id, name: $0.name) })) } label: { ReportBanner(title: tr("Sales report"), text: tr("Revenue, products and venues, also as PDF")) }.buttonStyle(SVPressStyle())
+                    if !week.isEmpty { TrendCard(days: week, currency: store.summary?.currency ?? "EUR") }
+                    NavigationLink { report } label: { ReportBanner(title: tr("Sales report"), text: tr("Revenue, products and venues, also as PDF")) }.buttonStyle(SVPressStyle())
                     recentSection
-                    HStack(spacing: 10) {
-                        NavigationLink { InventoryView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Inventory"), "shippingbox") }
-                        NavigationLink { GoProductsView(db: db, refreshToken: refreshToken, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR") } label: { shortcut(tr("Products"), "square.grid.2x2") }
-                    }
+                    NavigationLink { InventoryView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Inventory"), "shippingbox") }
                 }
                 .padding(16)
             }
-            .refreshable { await store.refresh() }
+            .refreshable { await store.refresh(); await loadSales() }
             .svBackdrop()
             .toolbar(.hidden, for: .navigationBar)
+            .task(id: store.activityVersion) { await loadSales() }
         }
     }
 
-    private var venueCard: some View {
-        Button { openVenue(store.venueId) } label: {
-            GoImage(api: store.api, name: "\(store.venueId)/venue.jpg", fallbackIcon: "building.2")
-                .frame(height: 170)
-                .overlay(LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.78)], startPoint: .top, endPoint: .bottom))
-                .overlay(alignment: .topLeading) {
-                    if let v = store.venue { GoPill(text: v.isActive ? tr("Active") : tr("Inactive"), color: v.isActive ? SV.ok : SV.textSecondary, dot: true).background(.black.opacity(0.45), in: Capsule()).padding(12) }
+    /// Sales of this month and the last 7 days. Without the reports of migration 0025 both simply stay away.
+    private func loadSales() async {
+        var c = Calendar(identifier: .gregorian); c.timeZone = .current
+        let now = Date()
+        guard let first = c.date(from: c.dateComponents([.year, .month], from: now)), let six = c.date(byAdding: .day, value: -6, to: now) else { return }
+        let start = ReportPeriod.format.string(from: first), weekStart = ReportPeriod.format.string(from: six)
+        guard let r = try? await store.api.ownerReport(ReportPeriod(from: min(first, six), to: now), venue: store.venueId), !Task.isCancelled else { return }
+        month = r.days.filter { $0.day >= start }.reduce(0) { $0 + $1.total }
+        week = r.days.filter { $0.day >= weekStart }
+    }
+
+    private var bell: some View {
+        let open = store.summary?.openRisks ?? 0
+        return Button { openActivities(ActivityFilter(venueId: store.venueId, status: .unresolved)) } label: {
+            Image(systemName: "bell.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 42, height: 42).background(SV.raised, in: Circle())
+                .overlay(alignment: .topTrailing) { if open > 0 { Text(open > 99 ? "99+" : "\(open)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19).background(SV.danger, in: Capsule()).offset(x: 4, y: -4) } }
+        }.buttonStyle(SVPressStyle()).accessibilityLabel("\(tr("Risk Activities")): \(open)")
+    }
+
+    private var venueBar: some View {
+        Button(action: onSwitchVenue) {
+            HStack(spacing: 12) {
+                GoImage(api: store.api, name: "\(store.venueId)/venue.jpg", fallbackIcon: "building.2").frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(store.venue?.name ?? " ").font(.body.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(SV.textSecondary)
+            }.padding(9).padding(.trailing, 6).background(SV.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }.buttonStyle(SVPressStyle()).accessibilityLabel("\(tr("Switch venue")): \(store.venue?.name ?? "")")
+    }
+
+    /// The green card: what came in today.
+    private var today: some View {
+        let s = store.summary, change = s.flatMap { GoFormat.change($0.salesToday, $0.salesYesterday) }
+        return Button { openActivities(ActivityFilter(venueId: store.venueId, classification: .confirmedSale, period: .today)) } label: {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Sales Today")).font(.subheadline.weight(.medium))
+                    Text(s.map { GoFormat.money($0.salesToday, $0.currency) } ?? "—").font(SV.number(36)).lineLimit(1).minimumScaleFactor(0.5)
+                    if let change { Label(tr("%@ vs yesterday", change.text), systemImage: change.up ? "arrow.up" : "arrow.down").font(.footnote.weight(.semibold)) }
+                    else { Text(s.map { tr("%d sales", $0.salesTodayCount) } ?? " ").font(.footnote.weight(.semibold)) }
                 }
-                .overlay(alignment: .bottomLeading) {
-                    HStack(alignment: .bottom) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(store.venue?.name ?? " ").font(.title3.bold()).foregroundStyle(.white)
-                            if let address = store.venue?.address, !address.isEmpty { Label(address, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(.white.opacity(0.85)) }
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.white)
-                    }
-                    .padding(14)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(store.venue?.name ?? tr("Venue"))
+                Spacer(minLength: 12)
+                HStack(alignment: .bottom, spacing: 5) { ForEach([20, 33, 52], id: \.self) { h in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.white.opacity(0.62)).frame(width: 15, height: CGFloat(h)) } }.padding(.bottom, 4).accessibilityHidden(true)
+            }
+            .foregroundStyle(.white).padding(18).frame(maxWidth: .infinity).background(SV.money, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.buttonStyle(SVPressStyle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
 
     private var tiles: some View {
@@ -76,10 +100,7 @@ struct GoDashboardView: View {
         let offline = (s?.camerasTotal ?? 0) - (s?.camerasOnline ?? 0)
         return Grid(horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
-                tile(tr("Sales Today"), s.map { GoFormat.money($0.salesToday, $0.currency) }, "chart.line.uptrend.xyaxis",
-                     s.map { s in GoFormat.change(s.salesToday, s.salesYesterday).map { (tr("%@ vs yesterday", $0.text), $0.up ? SV.ok : SV.warn) } ?? (tr("%d sales", s.salesTodayCount), SV.textSecondary) }) {
-                    openActivities(ActivityFilter(venueId: store.venueId, classification: .confirmedSale, period: .today))
-                }
+                NavigationLink { report } label: { tileBody(tr("Month total"), month.map { GoFormat.money($0, s?.currency ?? "EUR") }, "calendar", (tr("Sales report"), SV.accent)) }.buttonStyle(.plain)
                 tile(tr("Cameras Active"), s.map { "\($0.camerasOnline) / \($0.camerasTotal)" }, "video",
                      s.map { s in s.camerasTotal == 0 ? (tr("No cameras yet"), SV.textSecondary) : (offline > 0 ? (tr("%d offline", offline), SV.warn) : (tr("All online"), SV.ok)) }, action: openCamera)
             }
@@ -97,18 +118,16 @@ struct GoDashboardView: View {
     }
 
     private func tile(_ title: String, _ value: String?, _ icon: String, _ note: (String, Color)?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { Text(title).font(.caption).foregroundStyle(SV.textSecondary).lineLimit(1).minimumScaleFactor(0.8); Spacer(minLength: 2); Image(systemName: icon).font(.caption).foregroundStyle(SV.textSecondary) }
-                Text(value ?? "—").font(SV.number(24)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.55)
-                if let note { GoPill(text: note.0, color: note.1) } else { GoPill(text: " ", color: .clear) }
-            }
-            .svCard(padding: 13)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        Button(action: action) { tileBody(title, value, icon, note) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
+    private func tileBody(_ title: String, _ value: String?, _ icon: String, _ note: (String, Color)?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { Text(title).font(.caption).foregroundStyle(SV.textSecondary).lineLimit(1).minimumScaleFactor(0.8); Spacer(minLength: 2); Image(systemName: icon).font(.caption).foregroundStyle(SV.textSecondary) }
+            Text(value ?? "—").font(SV.number(24)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.55)
+            if let note { GoPill(text: note.0, color: note.1) } else { GoPill(text: " ", color: .clear) }
+        }.svCard(padding: 13)
+    }
+    private var report: some View { ReportView(api: store.api, kind: .owner(venues: store.venues.map { VenueRef(id: $0.id, name: $0.name) })) }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -136,5 +155,30 @@ struct GoDashboardView: View {
     private func shortcut(_ title: String, _ icon: String) -> some View {
         Label(title, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity).padding(.vertical, 13).background(SV.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// The last 7 days as a golden line.
+private struct TrendCard: View {
+    let days: [OwnerReport.Day]
+    let currency: String
+    private func name(_ day: String) -> String { ReportPeriod.format.date(from: day).map { $0.formatted(Date.FormatStyle(locale: GoFormat.locale).weekday(.abbreviated)) } ?? day }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(tr("Last 7 days")).font(.headline).foregroundStyle(.white)
+            if days.contains(where: { $0.total > 0 }) {
+                Chart(days, id: \.day) { d in
+                    AreaMark(x: .value("day", d.day), y: .value("total", d.total)).foregroundStyle(LinearGradient(colors: [SV.accent.opacity(0.30), SV.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    LineMark(x: .value("day", d.day), y: .value("total", d.total)).foregroundStyle(SV.accent).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    PointMark(x: .value("day", d.day), y: .value("total", d.total)).foregroundStyle(SV.accent).symbolSize(42)
+                }
+                .chartXAxis { AxisMarks(values: days.map(\.day)) { v in AxisValueLabel { if let d = v.as(String.self) { Text(name(d)).font(.caption2).foregroundStyle(SV.textSecondary) } } } }
+                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.7, dash: [3, 4])).foregroundStyle(.white.opacity(0.10))
+                    AxisValueLabel { if let x = v.as(Double.self) { Text(GoFormat.short(x, currency)).font(.caption2).foregroundStyle(SV.textSecondary) } }
+                } }
+                .frame(height: 170)
+            } else { Text(tr("No sales in this period")).font(.footnote).foregroundStyle(SV.textSecondary) }
+        }.svCard()
     }
 }

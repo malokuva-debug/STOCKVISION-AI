@@ -4,7 +4,6 @@ struct GoSettingsView: View {
     @ObservedObject var store: GoStore
     @ObservedObject var sync: SyncEngine
     let workspace: Workspace
-    let products: () -> AnyView
     let email: String?
     @Binding var showSchedule: Bool
     let onSwitchVenue: () -> Void
@@ -37,8 +36,6 @@ struct GoSettingsView: View {
                         NavigationLink { ReportView(api: store.api, kind: .owner(venues: store.venues.map { VenueRef(id: $0.id, name: $0.name) })) } label: { SettingsRow(icon: "chart.bar.fill", color: SV.accent, title: tr("Sales report"), value: "PDF") }
                         SettingsDivider()
                         NavigationLink { OwnerSubscriptionScreen(api: store.api, onChange: { await store.refresh() }) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Subscription"), value: store.subscription.map { SubscriptionText.state($0) }, valueColor: (store.subscription?.openAmount ?? 0) > 0 ? SV.warn : SV.textSecondary) }
-                        SettingsDivider()
-                        NavigationLink { products() } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products")) }
                         if services.contains("recognition") {
                         SettingsDivider()
                         Button { showSchedule = true } label: { SettingsRow(icon: "clock.fill", color: SV.accent, title: tr("Recognition hours"), value: store.venue?.recognitionEnabled == false ? tr("Off") : tr("On")) }
@@ -137,9 +134,10 @@ struct SettingsRow: View {
     var valueColor = SV.textSecondary
     var titleColor = Color.white
     var chevron = true
+    private var tone: Color { color == SV.danger ? SV.danger : SV.accent }
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).frame(width: 31, height: 31).background(color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone).frame(width: 33, height: 33).background(tone.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title).font(.body).foregroundStyle(titleColor).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             if let value { Text(value).font(.subheadline).foregroundStyle(valueColor).lineLimit(1) }

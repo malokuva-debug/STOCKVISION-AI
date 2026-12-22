@@ -173,6 +173,8 @@ enum GoFormat {
         return clean.isEmpty ? base : "\(base), \(clean)"
     }
     static func money(_ value: Double, _ currency: String) -> String { value.formatted(.currency(code: currency).locale(locale)) }
+    /// For the side of a chart: "1.200 €".
+    static func short(_ value: Double, _ currency: String) -> String { value.formatted(.currency(code: currency).precision(.fractionLength(0...1)).locale(locale)) }
     static func ago(_ date: Date) -> String {
         let f = RelativeDateTimeFormatter(); f.locale = locale; f.unitsStyle = .short
         return f.localizedString(for: min(date, Date()), relativeTo: Date())

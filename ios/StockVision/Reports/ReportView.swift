@@ -85,7 +85,7 @@ struct ReportView: View {
                 Text(isAdmin ? tr("What customers paid you in cash") : tr("What your venues sold")).font(.footnote).foregroundStyle(SV.textSecondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { ForEach(presets) { p in
-                        Button { if p != .own { period = .of(p) }; preset = p } label: { Text(p.title).font(.footnote.weight(.semibold)).foregroundStyle(preset == p ? Color.white : SV.textSecondary).padding(.horizontal, 14).padding(.vertical, 9).background(preset == p ? SV.accent : SV.surface, in: Capsule()).overlay(Capsule().stroke(SV.stroke, lineWidth: 1)) }.buttonStyle(.plain).accessibilityAddTraits(preset == p ? .isSelected : [])
+                        Button { if p != .own { period = .of(p) }; preset = p } label: { Text(p.title).font(.footnote.weight(.semibold)).foregroundStyle(preset == p ? SV.onAccent : Color.white).padding(.horizontal, 14).padding(.vertical, 9).background(preset == p ? SV.accent : SV.surface, in: Capsule()).overlay(Capsule().stroke(SV.stroke, lineWidth: 1)) }.buttonStyle(.plain).accessibilityAddTraits(preset == p ? .isSelected : [])
                     } }
                 }
                 if preset == .own {
@@ -102,7 +102,7 @@ struct ReportView: View {
             }.padding(16)
         }
         .safeAreaInset(edge: .bottom) {
-            Button { export() } label: { HStack(spacing: 9) { if making { ProgressView().tint(.white) } else { Image(systemName: "arrow.down.doc.fill") }; Text(tr("Export PDF")) } }
+            Button { export() } label: { HStack(spacing: 9) { if making { ProgressView().tint(SV.onAccent) } else { Image(systemName: "arrow.down.doc.fill") }; Text(tr("Export PDF")) } }
                 .buttonStyle(SVPrimaryButtonStyle()).disabled(making || !period.isValid || (sales == nil && income == nil)).padding(.horizontal, 16).padding(.vertical, 6).shadow(color: .black.opacity(0.4), radius: 14, y: 6)
         }
         .svBackdrop().navigationTitle(isAdmin ? tr("Revenue") : tr("Sales report")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar).toolbar(.visible, for: .navigationBar)
@@ -185,7 +185,7 @@ private struct HeadCard: View {
             if let c = GoFormat.change(now, before) { Label(tr("%@ vs previous period", c.text), systemImage: c.up ? "arrow.up.right" : "arrow.down.right").font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(0.18), in: Capsule()) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20)
-        .background(LinearGradient(colors: [Color(red: 0.12, green: 0.43, blue: 0.94), Color(red: 0.05, green: 0.24, blue: 0.66)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(SV.money, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 private struct SmallTile: View {
@@ -251,7 +251,7 @@ struct ReportBanner: View {
     let text: String
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "chart.bar.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(SV.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Image(systemName: "chart.bar.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(SV.onAccent).frame(width: 44, height: 44).background(SV.gold, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) { Text(title).font(.body.weight(.semibold)).foregroundStyle(.white); Text(text).font(.caption).foregroundStyle(SV.textSecondary).multilineTextAlignment(.leading) }
             Spacer(minLength: 4); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(SV.textSecondary)
         }

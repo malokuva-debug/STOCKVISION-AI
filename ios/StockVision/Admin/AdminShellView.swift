@@ -77,7 +77,7 @@ struct AdminTenantsView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     GoHeader(title: tr("Tenants"), subtitle: tr("%@ customers", "\(tenants.count)")) {
                         NavigationLink { AdminAnnouncementsView(api: api) } label: { Image(systemName: "megaphone.fill").font(.footnote.weight(.semibold)).padding(4) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel(tr("Announcements"))
-                        Button { adding = true } label: { Label(tr("New"), systemImage: "plus").font(.footnote.weight(.semibold)) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        Button { adding = true } label: { Label(tr("New"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
                     if tenants.count > 5 { TextField(tr("Search name or email"), text: $search).autocorrectionDisabled().textInputAutocapitalization(.never).padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }

@@ -160,7 +160,7 @@ struct GlassTabBar<ID: Hashable>: View {
                         .overlay(alignment: .topTrailing) { if t.badge { Circle().fill(SV.warn).frame(width: 8, height: 8).offset(x: 5, y: -1) } }
                     Text(t.title).font(.system(size: 10, weight: lit ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                .foregroundStyle(lit ? Color(red: 0.42, green: 0.67, blue: 1) : Color.white.opacity(0.72))
+                .foregroundStyle(lit ? Color(red: 1, green: 0.78, blue: 0.27) : Color.white.opacity(0.72))
                 .scaleEffect(1 + 0.24 * press * near).offset(x: away * 0.06 * press)          // magnified, as through a lens
                 .frame(width: cell)
             }

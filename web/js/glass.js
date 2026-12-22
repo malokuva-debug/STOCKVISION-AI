@@ -1,7 +1,7 @@
 // The floating glass bar on a phone, the same as in the app (GlassTabBar.swift): hold the drop and it swells, drag it and it pulls
 // itself along like something liquid and magnifies what is under it, let go and it settles on the nearest tab.
 // The links below it stay links, for the keyboard and for screen readers. On a wide window this does nothing.
-const svg = (tag, props, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e; };
+export const svg = (tag, props, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e; };
 
 /** A capsule at rest. While it moves, the front stays big and the back is drawn out thin behind it. */
 function goo(head, tail, width, height, y) {
@@ -14,7 +14,7 @@ function goo(head, tail, width, height, y) {
 export function glassBar(nav, tabs, go) {
   const phone = matchMedia('(max-width:860px)'), calm = matchMedia('(prefers-reduced-motion:reduce)'), row = nav.querySelector('.tabs');
   const stop = (at, o) => svg('stop', { offset: at, 'stop-color': '#fff', 'stop-opacity': o }), id = 'g' + Math.random().toString(36).slice(2, 8);
-  const fill = svg('path', { fill: `url(#${id}f)` }), glow = svg('path', { fill: 'none', stroke: '#3b86ff', 'stroke-width': 7, filter: `url(#${id}b)` }), rim = svg('path', { fill: 'none', stroke: `url(#${id}r)`, 'stroke-width': 1 }), inside = svg('path', {});
+  const fill = svg('path', { fill: `url(#${id}f)` }), glow = svg('path', { fill: 'none', stroke: '#f5b82e', 'stroke-width': 7, filter: `url(#${id}b)` }), rim = svg('path', { fill: 'none', stroke: `url(#${id}r)`, 'stroke-width': 1 }), inside = svg('path', {});
   const drawing = svg('svg', {}, svg('defs', {}, svg('linearGradient', { id: id + 'f', x1: 0, y1: 0, x2: 0, y2: 1 }, stop(0, 0.21), stop(1, 0.08)), svg('linearGradient', { id: id + 'r', x1: 0, y1: 0, x2: 1, y2: 1 }, stop(0, 0.85), stop(0.5, 0.15), stop(1, 0.5)), svg('filter', { id: id + 'b', x: '-40%', y: '-40%', width: '180%', height: '180%' }, svg('feGaussianBlur', { stdDeviation: 4 })), svg('clipPath', { id: id + 'c' }, inside)), fill, svg('g', { 'clip-path': `url(#${id}c)` }, glow), rim);
   const lens = document.createElement('div'), glass = document.createElement('div'); lens.className = 'lens'; glass.className = 'glass'; glass.setAttribute('aria-hidden', 'true');
   const shown = tabs.map(([, make]) => { const e = document.createElement('div'); e.append(...make()); return e; }); lens.append(...shown); glass.append(drawing, lens); nav.append(glass);

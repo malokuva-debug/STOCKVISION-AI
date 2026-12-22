@@ -31,15 +31,17 @@ struct GoTabsView: View {
         ZStack {
             SV.bg.ignoresSafeArea()
             switch tab {
-            case .dashboard: GoDashboardView(store: store, db: workspace.db, refreshToken: sync.dataVersion, openVenue: { venuePath = [$0]; tab = .venues }, openActivities: showActivities, openCamera: { tab = .camera })
-            case .activities: GoActivitiesView(store: store, filter: $filter)
+            case .dashboard: GoDashboardView(store: store, db: workspace.db, refreshToken: sync.dataVersion, onSwitchVenue: onSwitchVenue, openActivities: showActivities, openCamera: { tab = .camera })
+            case .activities: GoActivitiesView(store: store, filter: $filter, onBack: { tab = .dashboard })
             case .camera: GoCameraView(store: store, db: workspace.db, openActivities: showActivities, openSchedule: { showSchedule = true; tab = .settings })
+            case .products: NavigationStack { GoProductsView(db: workspace.db, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR").toolbar(.hidden, for: .navigationBar) }
             case .venues: GoVenuesView(store: store, workspace: workspace, path: $venuePath, openWorkspace: onOpenVenue, openActivities: showActivities)
-            case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, products: { AnyView(GoProductsView(db: workspace.db, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? "EUR")) }, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
+            case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
         }
-        .glassTabBar([GlassTab(id: .dashboard, title: tr("Dashboard"), icon: "square.grid.2x2.fill"), GlassTab(id: .activities, title: tr("Activities"), icon: "waveform.path.ecg", badge: (store.summary?.openRisks ?? 0) > 0),
-                      GlassTab(id: .camera, title: tr("Camera"), icon: "video.fill"), GlassTab(id: .venues, title: tr("Venues"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("Settings"), icon: "gearshape.fill")], selection: $tab)
+        .glassTabBar([GlassTab(id: .dashboard, title: tr("Dashboard"), icon: "house.fill", badge: (store.summary?.openRisks ?? 0) > 0), GlassTab(id: .camera, title: tr("Camera"), icon: "video.fill"),
+                      GlassTab(id: .products, title: tr("Products"), icon: "shippingbox.fill"), GlassTab(id: .venues, title: tr("Venues"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("More"), icon: "line.3.horizontal")],
+                     selection: Binding(get: { tab == .activities ? .dashboard : tab }, set: { tab = $0 }), onReselect: { if $0 == .dashboard { tab = .dashboard }; if $0 == .venues { venuePath = [] } })
         .overlay(alignment: .top) { if let b = store.banner { bannerView(b).transition(.move(edge: .top).combined(with: .opacity)) } }
         .sheet(item: $bannerActivity) { target in
             NavigationStack {

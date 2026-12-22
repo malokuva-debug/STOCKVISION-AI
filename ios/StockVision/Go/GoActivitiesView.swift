@@ -4,6 +4,7 @@ import AVKit
 struct GoActivitiesView: View {
     @ObservedObject var store: GoStore
     @Binding var filter: ActivityFilter
+    let onBack: () -> Void
     @State private var items: [ActivityItem] = []
     @State private var counts = ActivityCounts()
     @State private var cameras: [VenueCamera] = []
@@ -20,6 +21,7 @@ struct GoActivitiesView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
+                    Button(action: onBack) { Label(tr("Dashboard"), systemImage: "chevron.left").font(.subheadline.weight(.semibold)).foregroundStyle(SV.accent).padding(.vertical, 4).contentShape(Rectangle()) }.buttonStyle(.plain)
                     GoHeader(title: tr("Activities"), subtitle: tr("Everything your cameras reported in the last 48 hours"))
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(SV.textSecondary)

@@ -41,20 +41,22 @@ struct GoProductsView: View {
     let currency: String
     @State private var products: [SimpleProduct] = []
     @State private var search = ""
+    @State private var kind: ProductKind.Group?
     @State private var editing: Target?
     @State private var error: String?
     private struct Target: Identifiable { let id = UUID(); let product: SimpleProduct? }
 
     private var shown: [SimpleProduct] {
         let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? products : products.filter { $0.name.localizedStandardContains(q) }
+        return products.filter { (q.isEmpty || $0.name.localizedStandardContains(q)) && (kind == nil || ProductKind.of($0.name).group == kind) }
     }
+    private var kinds: [ProductKind.Group] { let have = Set(products.map { ProductKind.of($0.name).group }); return ProductKind.Group.allCases.filter { have.contains($0) } }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 GoHeader(title: tr("Products"), subtitle: products.isEmpty ? tr("Name and price, nothing else") : tr("%d products", products.count)) {
-                    Button { editing = Target(product: nil) } label: { Label(tr("Add"), systemImage: "plus").font(.footnote.weight(.semibold)) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    Button { editing = Target(product: nil) } label: { Label(tr("Add"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.tint(SV.accent).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 }.padding(.bottom, 4)
                 if let error { GoErrorBar(message: error) { load() } }
                 if products.count > 6 {
@@ -64,10 +66,15 @@ struct GoProductsView: View {
                         if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(SV.textSecondary) }.accessibilityLabel(tr("Clear search")) }
                     }.padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
+                if kinds.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chip(tr("All"), nil); ForEach(kinds, id: \.self) { chip($0.title, $0) } } }
+                }
                 if products.isEmpty {
                     GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("Add what you sell with its price. Sales are calculated from these prices."), action: (tr("Add product"), { editing = Target(product: nil) }))
                 } else if shown.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
-                ForEach(shown) { p in Button { editing = Target(product: p) } label: { row(p) }.buttonStyle(SVPressStyle()) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 180), spacing: 10)], spacing: 10) {
+                    ForEach(shown) { p in Button { editing = Target(product: p) } label: { good(p) }.buttonStyle(SVPressStyle()) }
+                }
             }.padding(16)
         }
         .scrollDismissesKeyboard(.immediately)
@@ -78,18 +85,20 @@ struct GoProductsView: View {
         .sheet(item: $editing) { target in ProductEditor(db: db, product: target.product, currency: currency, onChange: load) }
     }
 
-    private func row(_ p: SimpleProduct) -> some View {
-        HStack(spacing: 13) {
-            Text(p.name.prefix(1).uppercased()).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(SV.accent)
-                .frame(width: 44, height: 44).background(SV.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text(p.name).font(.body.weight(.semibold)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
-            Spacer(minLength: 8)
-            if let price = p.price { Text(GoFormat.money(price, currency)).font(SV.number(17)).foregroundStyle(.white) } else { GoPill(text: tr("Add price"), color: SV.warn) }
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary)
+    private func chip(_ title: String, _ group: ProductKind.Group?) -> some View {
+        Button { kind = group } label: { Text(title).font(.footnote.weight(.semibold)).foregroundStyle(kind == group ? SV.onAccent : .white).padding(.horizontal, 16).padding(.vertical, 9).background(kind == group ? SV.accent : SV.surface, in: Capsule()).overlay(Capsule().stroke(SV.stroke, lineWidth: 1)) }
+            .buttonStyle(.plain).accessibilityAddTraits(kind == group ? .isSelected : [])
+    }
+
+    private func good(_ p: SimpleProduct) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: ProductKind.of(p.name).icon).font(.system(size: 32, weight: .light)).foregroundStyle(SV.accent).frame(maxWidth: .infinity).frame(height: 82)
+                .background { SV.raised; RadialGradient(colors: [SV.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 58) }
+            Text(p.name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
+            if let price = p.price { Text(GoFormat.money(price, currency)).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7) } else { Text(tr("Add price")).font(.caption.weight(.semibold)).foregroundStyle(SV.warn) }
         }
-        .padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1)).contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .padding(.bottom, 11).background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1)).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 
     private func load() { do { products = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }

@@ -1,4 +1,5 @@
 // Revenue on the screen and as PDF: an owner's sales, or what Gastro Smart received. Same page, different numbers.
+import { svg } from './glass.js';
 import { action, card, empty, errorBar, field, fmt, group, h, head, icon, lang, myZone, note, pill, row, select, spinner, tr } from './core.js';
 
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -10,6 +11,17 @@ function chart(list, show) {
   const top = Math.max(...list.map((x) => x.value), 0); if (!top || list.length < 2) return null;
   const every = Math.ceil(list.length / 8);
   return h('div', { cls: 'bars', role: 'img', 'aria-label': list.filter((x) => x.value === top).map((x) => `${x.name}: ${show(x.value)}`)[0] }, h('small', { cls: 'top' }, show(top)), h('div', null, list.map((x, i) => h('div', { title: `${x.name}: ${show(x.value)}` }, h('i', { cls: x.value === top ? 'max' : '', style: `height:${(x.value / top * 100).toFixed(1)}%` }), h('small', null, i % every === 0 ? x.name : '')))));
+}
+/** The last 7 days as a golden line. */
+export function trendCard(days, currency) {
+  const top = Math.max(...days.map((d) => d.total), 0), unit = 10 ** Math.floor(Math.log10(top || 1)), max = top ? [1, 1.5, 2, 3, 4, 6, 8, 10].map((k) => k * unit).find((x) => x >= top) : 1, W = 340, H = 150, left = 46, x = (i) => left + 10 + i * (W - left - 24) / Math.max(1, days.length - 1), y = (v) => 12 + (H - 40) * (1 - v / max);
+  const short = (v) => new Intl.NumberFormat(lang() === 'en' ? 'en' : 'de', { maximumFractionDigits: 1, notation: v >= 10000 ? 'compact' : 'standard' }).format(v) + (currency === 'EUR' ? ' €' : ''), points = days.map((d, i) => `${x(i)} ${y(d.total)}`), name = (d) => new Intl.DateTimeFormat(lang() === 'sq' ? 'sq' : 'en-GB', { weekday: 'short' }).format(noon(d)).replace('.', '');
+  const text = (s, o) => { const t = svg('text', o); t.textContent = s; return t; };
+  return card(h('h2', null, tr('Last 7 days')), top ? svg('svg', { class: 'trend', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': days.map((d) => `${name(d.day)} ${short(d.total)}`).join(', ') },
+    svg('defs', {}, svg('linearGradient', { id: 'gold', x1: 0, y1: 0, x2: 0, y2: 1 }, svg('stop', { offset: 0, 'stop-color': '#f5b82e', 'stop-opacity': 0.32 }), svg('stop', { offset: 1, 'stop-color': '#f5b82e', 'stop-opacity': 0 }))),
+    ...[0, 0.5, 1].flatMap((k) => [svg('line', { class: 'grid', x1: left, x2: W - 4, y1: y(max * k), y2: y(max * k) }), text(short(max * k), { x: left - 6, y: y(max * k) + 4, 'text-anchor': 'end' })]),
+    svg('path', { d: `M${points.join('L')}L${x(days.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: 'url(#gold)' }), svg('path', { d: `M${points.join('L')}`, fill: 'none', stroke: '#f5b82e', 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+    ...days.flatMap((d, i) => [svg('circle', { cx: x(i), cy: y(d.total), r: 3.6, fill: '#f5b82e' }), text(name(d.day), { x: x(i), y: H - 6, 'text-anchor': 'middle' })])) : note(tr('No sales in this period')));
 }
 const share = (name, value, all, text, sub) => h('div', { cls: 'share' }, h('div', { cls: 'between' }, h('span', { cls: 'grow' }, name, sub && h('small', null, sub)), h('b', null, text)), h('i', null, h('i', { style: `width:${all > 0 ? Math.max(1, value / all * 100).toFixed(1) : 0}%` })));
 

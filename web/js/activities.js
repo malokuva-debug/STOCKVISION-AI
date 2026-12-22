@@ -24,7 +24,7 @@ export const activityList = (list) => h('div', { cls: 'rows' }, list.map(activit
 export const noActivities = () => empty('pulse', tr('No activities in the last 48 hours'), tr('Sales and events your cameras detect will appear here.'));
 
 /** The filters live as long as the page is open. `venues` is null for an employee, who has only one. */
-export function activitiesPage(api, filter, venues) {
+export function activitiesPage(api, filter, venues, top = null) {
   return async () => {
     const list = h('div', { cls: 'stack' }), chips = h('div', { cls: 'chips three' }), extra = h('div', { cls: 'filters' });
     let shown = [], timer, asked = 0;
@@ -54,7 +54,7 @@ export function activitiesPage(api, filter, venues) {
     };
     const search = h('input', { type: 'search', placeholder: tr('Search activities, products, cameras…'), 'aria-label': tr('Search activities, products, cameras…'), value: filter.query ?? '', oninput: () => { filter.query = search.value; clearTimeout(timer); timer = setTimeout(load, 350); } });
     await Promise.all([cameras(), load()]);
-    return [head(tr('Activities'), tr('Everything your cameras reported in the last 48 hours')), h('div', { cls: 'search' }, icon('search'), search), extra, chips, list];
+    return [top, head(tr('Activities'), tr('Everything your cameras reported in the last 48 hours')), h('div', { cls: 'search' }, icon('search'), search), extra, chips, list];
   };
 }
 
