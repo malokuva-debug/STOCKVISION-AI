@@ -3,7 +3,7 @@ name: Deploy to Supabase
 # Started by hand: Actions > Deploy to Supabase > Run workflow.
 # Needs the repository secret SUPABASE_ACCESS_TOKEN (supabase.com > Account > Access Tokens).
 # Optional, for worker PIN sign-in: EMPLOYEE_JWT_SECRET (Supabase > Project Settings > JWT Keys > Legacy JWT secret).
-# To send invitations by email: SMTP_USER and SMTP_PASS (for Gmail: the address and an app password). Other providers also SMTP_HOST, SMTP_PORT, SMTP_FROM.
+# Emails need no secret here: the mail server is entered in the app (Super Admin > Account > Email sender).
 on:
   workflow_dispatch:
 
@@ -15,11 +15,6 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       EMPLOYEE_JWT_SECRET: ${{ secrets.EMPLOYEE_JWT_SECRET }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASS: ${{ secrets.SMTP_PASS }}
-      SMTP_FROM: ${{ secrets.SMTP_FROM }}
       PROJECT_REF: aafxwbtkhfisxgjtbdpy
     steps:
       - uses: actions/checkout@v4

@@ -452,6 +452,12 @@ Not built: live picture, product model (upload or training), online payment (cas
 ## Accounts (migration 0018)
 
 Nobody can register and there is no Google sign-in or use without an account. The Super Admin adds a customer (name, email); the customer confirms the email and chooses a password in the app.
-The email link goes through the function `open`, which only forwards to `stockvision://account`, so mail scanners do not use it up. The same email carries a code.
-Emails to customers need a mail sender: repository secrets `SMTP_USER` and `SMTP_PASS` (Gmail: address and app password). Without them the Super Admin shares a link and code by hand.
+The email link goes through the function `open`, which only forwards to `stockvision://account`, so mail scanners do not use it up. The app exchanges it once in the function `account-link`. Invitations work for 7 days, password links for 60 minutes.
 More Super Admins: Supabase > Authentication > Add user, then `select private.make_super_admin('email')`.
+
+## Emails (migration 0019)
+
+- Supabase's mailer is not used. The Super Admin enters an SMTP server (Account > Email sender); the password is in Vault. Port 465 or 2465 only, Supabase blocks 25 and 587 for functions.
+- Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in 11 languages in `mail-texts.ts`. The language is chosen per customer.
+- Announcements: Super Admin > Account > Announcements. Own text per language, no automatic translation. The app asks the server to send 5 at a time; nobody gets one twice.
+- Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.

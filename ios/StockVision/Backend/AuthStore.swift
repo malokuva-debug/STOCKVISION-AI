@@ -63,10 +63,14 @@ final class AuthStore: NSObject, ObservableObject {
         } catch BackendError.http(let code, _) where code == 400 { errorMessage = tr("Wrong email or password.") } catch { errorMessage = goMessage(error) }
     }
 
-    func sendPasswordEmail(_ email: String) async throws { _ = try await authRequest(path: "auth/v1/recover", body: ["email": email]) }
+    func sendPasswordEmail(_ email: String) async throws { _ = try await authRequest(path: "functions/v1/account-link", body: ["action": "forgot", "email": email]) }
 
-    /// Invitation or password email: with the token of its link, or with its code. Afterwards a new password is asked for.
-    func accept(kind: String, tokenHash: String) async throws { try await accept(["type": kind, "token_hash": tokenHash], kind) }
+    /// Invitation or password email: with its link, or with the code the team passed on. Afterwards a new password is asked for.
+    func accept(kind: String, link token: String) async throws {
+        let r = try await authRequest(path: "functions/v1/account-link", body: ["action": "use", "kind": kind, "token": token])
+        guard let type = r["type"] as? String, let hash = r["token_hash"] as? String else { throw BackendError.invalidResponse }
+        try await accept(["type": type, "token_hash": hash], type)
+    }
     func accept(kind: String, email: String, code: String) async throws { try await accept(["type": kind, "email": email, "token": code], kind) }
     private func accept(_ body: [String: Any], _ kind: String) async throws {
         let json = try await authRequest(path: "auth/v1/verify", body: body)

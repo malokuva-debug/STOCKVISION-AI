@@ -45,6 +45,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with: { deno-version: v2.x }
       - run: deno check backend/supabase/functions/*/index.ts
+      # the emails, sent for real to a small SMTP server with TLS on this machine
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2> /dev/null
+          TLS_DIR="$RUNNER_TEMP" deno test --allow-net --allow-env --allow-read --allow-sys --unsafely-ignore-certificate-errors=localhost backend/supabase/tests/mail.test.ts
 
   supabase:
     name: Migrations on a real Supabase stack

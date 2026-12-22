@@ -55,18 +55,17 @@ q "create extension if not exists pg_cron; create extension if not exists pg_net
        headers := jsonb_build_object('Content-Type', 'application/json', 'x-sweeper-key', (select decrypted_secret from vault.decrypted_secrets where name = 'sweeper_key')))
    \$cron\$);
    select cron.schedule('stockvision-subscriptions', '17 * * * *', 'select private.renew_subscriptions()');" > /dev/null
-# Sign-in rules: no registration, no Google, invitations and password emails with a code that works for 24 hours.
-# Google is only switched off when a Super Admin can sign in with a password, so nobody gets locked out of the platform.
-google=false
-if [[ $(q "select exists (select 1 from auth.users where raw_app_meta_data->>'platform_role' = 'super_admin' and coalesce(encrypted_password, '') <> '' and email_confirmed_at is not null) as ok" | jq -r '.[0].ok') != true ]]; then
-  google=null; echo "::warning::No Super Admin has a password yet, so sign-in with Google was left as it is."; fi
-auth=$(jq -n --argjson google "$google" --rawfile invite "$root/backend/deploy/mail/invite.html" --rawfile recovery "$root/backend/deploy/mail/recovery.html" --arg ref "$PROJECT_REF" \
-  '{disable_signup: true, external_email_enabled: true, mailer_otp_exp: 86400, external_google_enabled: $google, mailer_subjects_invite: "Your STOCKVISION GO account", mailer_subjects_recovery: "Choose a new password",
-    mailer_templates_invite_content: ($invite | gsub("PROJECT_REF"; $ref)), mailer_templates_recovery_content: ($recovery | gsub("PROJECT_REF"; $ref))} | with_entries(select(.value != null))')
-if [[ -n ${SMTP_USER:-} && -n ${SMTP_PASS:-} ]]; then
-  auth=$(jq --arg host "${SMTP_HOST:-smtp.gmail.com}" --arg port "${SMTP_PORT:-465}" --arg user "$SMTP_USER" --arg pass "$SMTP_PASS" --arg from "${SMTP_FROM:-$SMTP_USER}" \
-    '. + {smtp_host: $host, smtp_port: $port, smtp_user: $user, smtp_pass: $pass, smtp_admin_email: $from, smtp_sender_name: "STOCKVISION GO", rate_limit_email_sent: 30}' <<< "$auth")
-else echo "::warning::SMTP_USER and SMTP_PASS are not set: Supabase then only emails members of your own Supabase team. Share the invitation link from the app instead."; fi
-out=$(mktemp); code=$(curl -sS -o "$out" -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @- "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" <<< "$auth")
-if [[ $code != 2* ]]; then echo "::error::The sign-in settings were not saved (HTTP $code): $(jq -r '.message // empty' "$out" 2>/dev/null | head -c 500)"; exit 1; fi
+# Sign-in rules: no registration, no Google. Emails are sent by our own functions (Super Admin > Account > Email sender), so nothing
+# about Supabase's mailer is touched here. Google is only switched off when a Super Admin can sign in with a password.
+settings() {  # settings <json> : saves sign-in settings, prints the reason when refused
+  local out code; out=$(mktemp)
+  code=$(curl -sS -o "$out" -w '%{http_code}' -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @- "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" <<< "$1")
+  [[ $code == 2* ]] || { echo "HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null | head -c 500)"; return 1; }
+}
+if ! why=$(settings '{"disable_signup": true, "external_email_enabled": true}'); then echo "::error::Registration could not be switched off ($why)"; exit 1; fi
+if [[ $(q "select exists (select 1 from auth.users where raw_app_meta_data->>'platform_role' = 'super_admin' and coalesce(encrypted_password, '') <> '' and email_confirmed_at is not null) as ok" | jq -r '.[0].ok') == true ]]; then
+  if ! why=$(settings '{"external_google_enabled": false}'); then echo "::warning::Sign-in with Google could not be switched off ($why)"; fi
+else echo "::warning::No Super Admin has a password yet, so sign-in with Google was left as it is."; fi
+# the code for passing an invitation on by hand: 24 hours instead of one
+if ! why=$(settings '{"mailer_otp_exp": 86400}'); then echo "::warning::Invitation codes stay valid for 1 hour only ($why)"; fi
 echo "Done: database, functions and the 48-hour cleanup are live."

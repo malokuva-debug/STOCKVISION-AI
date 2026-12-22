@@ -8,6 +8,8 @@ struct AdminTenant: Decodable, Identifiable, Equatable {
     let status: String
     let confirmed: Bool?             // accepted the invitation
     let setupDone: Bool?
+    let language: String?
+    let announcements: Bool?
     let services: [String]
     let createdAt: Date
     let lastSignInAt: Date?
@@ -42,6 +44,8 @@ struct AdminTenantDetail: Decodable, Equatable {
     let status: String
     let confirmed: Bool?
     let setupDone: Bool?
+    let language: String?
+    let announcements: Bool?
     let services: [String]
     let maxVenues: Int
     let note: String

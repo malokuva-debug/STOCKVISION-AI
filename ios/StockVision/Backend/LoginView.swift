@@ -60,7 +60,7 @@ private extension View {
     func loginField() -> some View { padding(15).background(SV.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(SV.stroke, lineWidth: 1)) }
 }
 
-/// The code from an invitation or a password email, for when the link in it cannot be opened on this phone.
+/// Asks for a password email, or takes the code that was passed on with an invitation.
 private struct EmailCodeView: View {
     @ObservedObject var auth: AuthStore
     @State var email: String
@@ -70,16 +70,16 @@ private struct EmailCodeView: View {
     @State private var sent = false
     @State private var busy = false
     @State private var error: String?
-    private var asksForCode: Bool { !forgot || sent }
 
     var body: some View {
         NavigationStack {
             SVForm {
                 Section { TextField(tr("Email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(sent) }
-                    footer: { if !asksForCode { Text(tr("You get an email to choose a new password.")) } else if sent { Text(tr("If this email has an account, a message is on its way. Open it on this iPhone, or enter its code here.")) } }
-                if asksForCode { Section { TextField(tr("Code from the email"), text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).font(.title3.monospacedDigit()) } }
+                    footer: { if forgot && !sent { Text(tr("You get an email to choose a new password.")) } }
+                if !forgot { Section { TextField(tr("Code"), text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).font(.title3.monospacedDigit()) } }
+                if sent { Label(tr("If this email has an account, a message is on its way. Open it on this iPhone."), systemImage: "envelope.badge.fill").font(.subheadline).foregroundStyle(.white) }
                 if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-                Button { Task { await go() } } label: { HStack { Spacer(); if busy { ProgressView() }; Text(asksForCode ? tr("Continue") : tr("Send email")).fontWeight(.semibold); Spacer() } }.disabled(busy || !email.contains("@") || (asksForCode && code.filter(\.isNumber).count < 6))
+                Button { if sent { dismiss() } else { Task { await go() } } } label: { HStack { Spacer(); if busy { ProgressView() }; Text(sent ? tr("OK") : (forgot ? tr("Send email") : tr("Continue"))).fontWeight(.semibold); Spacer() } }.disabled(busy || !email.contains("@") || (!forgot && code.filter(\.isNumber).count < 6))
             }
             .navigationTitle(forgot ? tr("Forgot password?") : tr("I have a code")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
@@ -89,12 +89,15 @@ private struct EmailCodeView: View {
         busy = true; error = nil
         defer { busy = false }
         let address = email.trimmingCharacters(in: .whitespaces).lowercased()
+        if forgot {
+            do { try await auth.sendPasswordEmail(address); sent = true } catch BackendError.http { error = tr("The email could not be sent. Contact STOCKVISION GO.") } catch { self.error = goMessage(error) }
+            return
+        }
         do {
-            if !asksForCode { try await auth.sendPasswordEmail(address); sent = true; return }
-            do { try await auth.accept(kind: forgot ? "recovery" : "invite", email: address, code: code.filter(\.isNumber)) }
-            catch BackendError.http(let status, _) where !forgot && status < 500 { try await auth.accept(kind: "recovery", email: address, code: code.filter(\.isNumber)) }     // the same field takes both kinds
+            do { try await auth.accept(kind: "invite", email: address, code: code.filter(\.isNumber)) }
+            catch BackendError.http(let status, _) where status < 500 && status != 429 { try await auth.accept(kind: "recovery", email: address, code: code.filter(\.isNumber)) }     // the same field takes both kinds
         } catch BackendError.http(429, _) { error = tr("Too many wrong attempts. Try again later.") }
-        catch BackendError.http(let status, _) where status < 500 { error = asksForCode ? tr("This code is wrong or no longer valid.") : tr("The email could not be sent. Contact STOCKVISION GO.") }
+        catch BackendError.http(let status, _) where status < 500 { error = tr("This code is wrong or no longer valid.") }
         catch { self.error = goMessage(error) }
     }
 }

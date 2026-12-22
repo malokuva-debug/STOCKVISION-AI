@@ -83,6 +83,7 @@ struct AdminTenantsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     GoHeader(title: "Tenants", subtitle: "\(tenants.count) customers") {
+                        NavigationLink { AdminAnnouncementsView(api: api) } label: { Image(systemName: "megaphone.fill").font(.footnote.weight(.semibold)).padding(4) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Announcements")
                         Button { adding = true } label: { Label("New", systemImage: "plus").font(.footnote.weight(.semibold)) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
@@ -134,6 +135,7 @@ struct AdminTenantView: View {
     @State private var confirmSuspend = false
     @State private var secret: OneTimeSecret?
     @State private var settingUp = false
+    @State private var mailMessage: String?
 
     var body: some View {
         ScrollView {
@@ -160,7 +162,7 @@ struct AdminTenantView: View {
             else { Button("Activate") { Task { await save(status: "active") } }.buttonStyle(SVPrimaryButtonStyle()).disabled(busy) }
         }.svCard()
 
-        if t.confirmed == false { InviteCard(api: api, ownerId: t.id, email: t.email ?? "", result: nil) }
+        if t.confirmed == false { InviteCard(api: api, ownerId: t.id, email: t.email ?? "", language: t.language ?? "en", result: nil) }
         if t.setupDone == false || t.venues.isEmpty { Button { settingUp = true } label: { Label("Continue the setup", systemImage: "list.number") }.buttonStyle(SVPrimaryButtonStyle()) }
 
         SettingsGroup(title: "Services", footer: "Changes work at once. The server refuses a service that is off, whatever version of the app is used.") {
@@ -188,8 +190,16 @@ struct AdminTenantView: View {
         SettingsGroup(title: "Account") {
             NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "brain", color: .purple, title: "AI rules", value: t.aiCustom ? "Own rules" : "Platform default") }
             SettingsDivider()
+            if t.confirmed != false { Button { emailPassword() } label: { SettingsRow(icon: "envelope.fill", color: .blue, title: "Email a password link", chevron: false) }.disabled(busy); SettingsDivider() }
             Button { confirmReset = true } label: { SettingsRow(icon: "key.fill", color: .orange, title: "Reset password") }.disabled(busy)
         }
+        if let mailMessage { Text(mailMessage).font(.footnote).foregroundStyle(SV.textSecondary) }
+
+        SettingsGroup(title: "Emails", footer: "Invitation, password emails and announcements use this language.") {
+            HStack { Text("Language").foregroundStyle(.white); Spacer(); CustomerLanguagePicker(language: Binding(get: { t.language ?? "en" }, set: { l in Task { await saveMail(l, t.announcements ?? true) } })) }.padding(.horizontal, 14).padding(.vertical, 8)
+            SettingsDivider()
+            Toggle("Gets announcements", isOn: Binding(get: { t.announcements ?? true }, set: { on in Task { await saveMail(t.language ?? "en", on) } })).foregroundStyle(.white).tint(SV.accent).padding(14)
+        }.disabled(busy)
 
         SettingsGroup(title: "Employees (\(t.workers.count))") {
             if t.workers.isEmpty { Text("None").font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
@@ -212,6 +222,13 @@ struct AdminTenantView: View {
         guard let t else { return }
         busy = true; defer { busy = false }
         do { try await api.adminSetTenant(t.id, status: status ?? t.status, services: services ?? t.services, maxVenues: maxVenues, note: note); await load() } catch { self.error = goMessage(error) }
+    }
+    private func saveMail(_ language: String, _ announcements: Bool) async {
+        busy = true; defer { busy = false }
+        do { try await api.adminSetMailOptions(id, language: language, announcements: announcements); await load() } catch { self.error = goMessage(error) }
+    }
+    private func emailPassword() {
+        Task { busy = true; mailMessage = nil; do { try await api.adminEmailPasswordLink(id); mailMessage = "Sent. The link works for 60 minutes." } catch { mailMessage = mailProblem(error) }; busy = false }
     }
     private func reset() async {
         busy = true; defer { busy = false }
@@ -461,6 +478,11 @@ struct AdminAccountView: View {
                         VStack(alignment: .leading, spacing: 5) { Text(email ?? "").font(.subheadline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7); GoPill(text: "Super Admin", color: .purple) }
                         Spacer()
                     }.svCard()
+                    SettingsGroup(title: "Emails to customers") {
+                        NavigationLink { AdminAnnouncementsView(api: api) } label: { SettingsRow(icon: "megaphone.fill", color: .pink, title: "Announcements") }
+                        SettingsDivider()
+                        NavigationLink { AdminMailView(api: api) } label: { SettingsRow(icon: "envelope.fill", color: .blue, title: "Email sender (SMTP)") }
+                    }.buttonStyle(.plain)
                     SettingsGroup(title: "Security", footer: "You see tenants, cameras and system health. Customers' sales are blocked for this role on the server.") {
                         NavigationLink { PasswordScreen(api: api) } label: { SettingsRow(icon: "key.fill", color: .gray, title: "Change password") }
                         SettingsDivider()

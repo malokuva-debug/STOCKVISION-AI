@@ -1,6 +1,8 @@
-// The Super Admin actions that need the auth server: invite a customer, and give a customer a new temporary password.
+// The Super Admin actions that need the auth server or send email: invite a customer, new password, test email, announcements.
 // Everything else the Super Admin does goes through database functions (migration 0016).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { inviteMail, mailConfig, mailer, MailError, newLink, person, resetMail, sendOne } from '../_shared/mail.ts';
+import { type Announcement, announcementMail, languageOf, type Person } from '../_shared/mail-templates.ts';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function temporaryPassword(): string {       // 14 characters without look-alikes, about 80 bits
@@ -21,37 +23,39 @@ Deno.serve(async (req) => {
   const password = temporaryPassword();
   const log = (owner: string, action: string, details = {}) => admin.from('platform_audit').insert({ admin_id: user.id, owner_id: owner, action, details });
 
-  // An invitation by email. When the email cannot be sent (no mail sender set up, limit reached), or on request, a link and a code to pass on by hand.
-  const invite = async (email: string, name: string, byHand: boolean) => {
-    const data = { name, invited: true, must_change_password: true };
-    if (!byHand) {
-      const sent = await admin.auth.admin.inviteUserByEmail(email, { data });
-      if (!sent.error && sent.data.user) return { id: sent.data.user.id, emailed: true };
-      console.error('invitation email not sent:', sent.error?.code, sent.error?.message);
-      if (sent.error?.code === 'email_exists') return null;
+  const failure = (e: unknown) => { const m = e instanceof MailError ? e : new MailError('refused', e instanceof Error ? e.message : ''); console.error('email:', m.message); return m.reason; };
+
+  // An invitation by email, in the customer's language. When it cannot be sent, or on request, a link and a code to pass on by hand.
+  const invite = async (email: string, name: string, language: string | null, byHand: boolean) => {
+    const made = await admin.auth.admin.generateLink({ type: 'invite', email, options: { data: { name, invited: true, must_change_password: true } } });
+    if (made.error || !made.data.user) { console.error('invitation failed:', made.error?.message); return null; }
+    const id = made.data.user.id;
+    if (language) {
+      const { error } = await admin.from('tenant_accounts').update({ status: 'active', setup_done: false, language }).eq('owner_id', id);
+      if (error) { console.error('account not active:', error.message); return null; }
     }
-    const made = await admin.auth.admin.generateLink({ type: 'invite', email, options: { data } });
-    if (made.error || !made.data.user) { console.error('invitation link failed:', made.error?.message); return null; }
-    return { id: made.data.user.id, emailed: false, code: made.data.properties.email_otp, link: `${url}/functions/v1/open?t=${made.data.properties.hashed_token}&k=invite` };
+    const p = await person(admin, id), link = p ? await newLink(admin, id, 'invite', p.language) : null;
+    if (!p || !link) return null;
+    let reason: string | undefined;
+    if (!byHand) try { await sendOne(await mailConfig(admin), p.email, inviteMail(p, link)); return { id, emailed: true }; } catch (e) { reason = failure(e); }
+    return { id, emailed: false, code: made.data.properties.email_otp, link, reason };
   };
 
   if (body.action === 'create_tenant') {
-    const email = String(body.email ?? '').trim().toLowerCase(), name = String(body.name ?? '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !name || name.length > 80) return json({ error: 'invalid name or email' }, 400);
+    const email = String(body.email ?? '').trim().toLowerCase(), name = String(body.name ?? '').trim(), language = String(body.language ?? 'en');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || !name || name.length > 80 || languageOf(language) !== language) return json({ error: 'invalid name or email' }, 400);
     const { data: list } = await admin.rpc('user_id_by_email', { p_email: email });
     if (list) return json({ error: 'exists' }, 409);
-    const result = await invite(email, name, false);
+    const result = await invite(email, name, language, false);
     if (!result) return json({ error: 'invitation failed' }, 503);
-    const { error } = await admin.from('tenant_accounts').update({ status: 'active', setup_done: false }).eq('owner_id', result.id);
-    if (error) return json({ error: 'account created but not active' }, 503);
-    await log(result.id, 'tenant.invited', { email, emailed: result.emailed });
+    await log(result.id, 'tenant.invited', { email, language, emailed: result.emailed });
     return json(result);
   }
   if (body.action === 'invite_again') {
     const { data: target } = await admin.auth.admin.getUserById(String(body.ownerId ?? ''));
     if (!target?.user?.email || target.user.app_metadata?.platform_role === 'super_admin') return json({ error: 'not a tenant' }, 404);
     if (target.user.email_confirmed_at) return json({ error: 'already accepted' }, 409);
-    const result = await invite(target.user.email, String(target.user.user_metadata?.name ?? ''), body.byHand === true);
+    const result = await invite(target.user.email, String(target.user.user_metadata?.name ?? ''), null, body.byHand === true);
     if (!result) return json({ error: 'invitation failed' }, 503);
     await log(target.user.id, 'tenant.invited', { emailed: result.emailed });
     return json(result);
@@ -67,6 +71,51 @@ Deno.serve(async (req) => {
     if (endError) console.error('sessions not ended', endError.message);
     await log(id, 'tenant.password_reset');
     return json({ password, signedOut: !endError });
+  }
+  if (body.action === 'email_password_link') {
+    const id = String(body.ownerId ?? ''), { data: target } = await admin.auth.admin.getUserById(id);
+    if (!target?.user?.email_confirmed_at || target.user.app_metadata?.platform_role === 'super_admin') return json({ error: 'not a tenant' }, 404);
+    try {
+      const config = await mailConfig(admin), p = await person(admin, id), link = p ? await newLink(admin, id, 'recovery', p.language) : null;
+      if (!p || !link) return json({ error: 'refused' }, 503);
+      await sendOne(config, p.email, resetMail(p, link));
+    } catch (e) { return json({ error: failure(e) }, 502); }
+    await log(id, 'tenant.password_email');
+    return json({ ok: true });
+  }
+
+  // Email settings and announcements. `text` in an answer is a reason the app explains.
+  const me = async (language: string): Promise<Person> => ({ ...(await person(admin, user.id) ?? { name: 'Super Admin', email: user.email! }), language: languageOf(language) });
+  if (body.action === 'test_email') {           // the invitation, so the sender and the design are checked together; its link does nothing
+    try { const p = await me(String(body.language ?? 'en')); await sendOne(await mailConfig(admin), p.email, inviteMail(p, `${url}/functions/v1/open`)); return json({ ok: true, to: p.email }); }
+    catch (e) { return json({ error: failure(e) }, 502); }
+  }
+  if (body.action === 'preview_announcement' || body.action === 'test_announcement') {
+    const a = body.content as Announcement, language = String(body.language ?? 'en');
+    if (!a?.texts?.[a.main]?.title || !a.texts[a.main].body) return json({ error: 'invalid announcement' }, 400);
+    const p = await me(language);
+    if (body.action === 'preview_announcement') { const { data } = await admin.rpc('mail_config'); const m = announcementMail(p, a, data?.from_email ?? ''); return json({ subject: m.subject, html: m.html }); }
+    try { const c = await mailConfig(admin); await sendOne(c, p.email, announcementMail(p, a, c.from_email)); return json({ ok: true, to: p.email }); }
+    catch (e) { return json({ error: failure(e) }, 502); }
+  }
+  if (body.action === 'send_announcement') {    // a few recipients per call; the app calls again until nothing is left
+    const id = String(body.id ?? '');
+    if (!UUID.test(id)) return json({ error: 'invalid announcement' }, 400);
+    let box: ReturnType<typeof mailer> | undefined;
+    try {
+      const c = await mailConfig(admin); box = mailer(c);
+      await box.check();                         // a wrong password must not mark every customer as failed
+      const { data, error } = await admin.rpc('announcement_claim', { p_id: id, p_limit: 5 });
+      if (error) throw new MailError('refused', error.message);
+      for (const p of (data.people ?? []) as (Person & { id: string })[]) {
+        let reason: string | null = null;
+        try { await box.send(p.email, announcementMail(p, data.content, c.from_email, new Date(data.created_at))); } catch (e) { reason = failure(e); }
+        const { error: markError } = await admin.rpc('announcement_mark', { p_id: id, p_owner: p.id, p_error: reason });
+        if (markError) console.error('announcement_mark', markError.message);
+      }
+      const { data: left } = await admin.rpc('announcement_left', { p_id: id });
+      return json({ left: left ?? 0 });
+    } catch (e) { return json({ error: failure(e) }, 502); } finally { box?.close(); }
   }
   return json({ error: 'unknown action' }, 400);
 });
