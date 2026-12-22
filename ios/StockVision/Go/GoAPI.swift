@@ -148,6 +148,7 @@ extension BackendAPI {
 func goMessage(_ error: Error) -> String {
     if error is URLError { return tr("No connection. Check your network and try again.") }
     if case BackendError.http(let code, let text) = error {
+        if text.contains("camera limit of the subscription") { return tr("The subscription has no free camera. Add one there first.") }
         if text.contains("location limit reached") { return tr("You have reached the venue limit of your account.") }
         if text.contains("Could not find the") || text.contains("schema cache") || text.contains("does not exist") { return tr("The server needs the latest STOCKVISION GO database update.") }
         switch code {

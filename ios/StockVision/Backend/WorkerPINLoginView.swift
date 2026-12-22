@@ -20,6 +20,7 @@ struct WorkerPINLoginView: View {
         guard case BackendError.http(let code, _) = error else { return goMessage(error) }
         switch code {
         case 400, 401: return tr("Wrong PIN.")
+        case 403: return tr("Employee sign-in is switched off for this venue. Ask the owner.")
         case 429: return tr("Too many wrong attempts. Try again later.")
         case 503, 404: return tr("Worker sign-in is not switched on yet. The owner has to finish the server setup.")
         default: return goMessage(error)

@@ -7,6 +7,7 @@ struct GoCameraView: View {
     let openSchedule: () -> Void
     @State private var selectedId: String?
     @Environment(\.services) private var services
+    @State private var outages: [GatewayOutage] = []
 
     private var fixed: [VenueCamera] { store.cameras.filter { $0.kind != "phone" } }
     private var selected: VenueCamera? { fixed.first { $0.id == selectedId } ?? fixed.first { $0.isOnline } ?? fixed.first }
@@ -36,6 +37,7 @@ struct GoCameraView: View {
                         GoEmpty(icon: "video.badge.plus", title: tr("No cameras yet"), text: tr("STOCKVISION GO connects your DVR or IP cameras for you. Contact us to add one."))
                         if services.contains("recognition") { scheduleCard }
                     } else if store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                    if !outages.isEmpty { interruptions }
                     NavigationLink { LiveAICameraView(db: db, api: store.api, locationId: store.venueId) } label: {
                         HStack { Image(systemName: "iphone.gen3.radiowaves.left.and.right"); VStack(alignment: .leading) { Text(tr("Phone camera")).font(.subheadline.weight(.semibold)); Text(tr("Scan by hand. Does not replace venue monitoring.")).font(.caption).foregroundStyle(SV.textSecondary) }; Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(SV.textSecondary) }
                             .foregroundStyle(.white).svCard(padding: 13)
@@ -44,6 +46,7 @@ struct GoCameraView: View {
                 .padding(16)
             }
             .refreshable { await store.refresh() }
+            .task(id: store.activityVersion) { if let o = try? await store.api.outages(venueId: store.venueId) { outages = o } }
             .svBackdrop()
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -62,6 +65,22 @@ struct GoCameraView: View {
         .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(ViewfinderMark().stroke(SV.accent.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(14).allowsHitTesting(false))
         .overlay(alignment: .topTrailing) { GoPill(text: camera.stateLabel, color: camera.stateColor, dot: true).padding(24) }
+    }
+
+    /// Reported by the camera box after it is back. Without internet nothing is missing; without power the cameras were off too.
+    private var interruptions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Interruptions in the last 48 hours")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            ForEach(outages) { o in
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: o.kind == "power" ? "bolt.slash.fill" : "wifi.slash").foregroundStyle(o.kind == "power" ? SV.warn : SV.accent).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text((o.kind == "power" ? tr("No power") : tr("No internet")) + " · " + GoFormat.span(o.startedAt, o.endedAt)).foregroundStyle(.white)
+                        Text(o.kind == "power" ? tr("Nothing was recorded during this time.") : tr("The cameras kept recording. Everything was sent afterwards.")).font(.caption).foregroundStyle(SV.textSecondary)
+                    }
+                }.font(.footnote)
+            }
+        }.svCard(padding: 14)
     }
 
     private var scheduleCard: some View {

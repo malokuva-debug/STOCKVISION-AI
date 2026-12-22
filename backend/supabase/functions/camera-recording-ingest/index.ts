@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const { data: camera, error: cameraError } = await admin.from('cameras').select('id,owner_id,location_id,gateway_id,is_active').eq('id', cameraId).maybeSingle();
   if (cameraError) return json({ error: 'camera lookup failed' }, 503);
   if (!camera || !camera.is_active || camera.gateway_id !== gatewayId) return json({ error: 'camera not assigned to this gateway' }, 403);
-  const { data: allowed } = await admin.rpc('tenant_allows', { p_owner: camera.owner_id, p_service: 'recordings' });
+  const { data: allowed } = await admin.rpc('venue_allows', { p_location: camera.location_id, p_service: 'recordings' });
   if (allowed !== true) return json({ error: 'recordings are not part of this account' }, 403);
   if (recordingKind === 'event_clip') {
     if (!activityRecordId) return json({ error: 'event clip requires activity id' }, 400);

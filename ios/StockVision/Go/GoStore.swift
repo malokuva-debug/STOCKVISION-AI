@@ -21,6 +21,7 @@ final class GoStore: ObservableObject {
     @Published private(set) var recent: [ActivityItem] = []
     @Published private(set) var cameras: [VenueCamera] = []
     @Published private(set) var profile: OwnerProfile?
+    @Published private(set) var subscription: VenueSubscription?
     @Published private(set) var loaded = false
     @Published private(set) var error: String?
     /// Goes up when activities changed, so open lists reload.
@@ -53,6 +54,10 @@ final class GoStore: ObservableObject {
         repeat {
             again = false
             do {
+                if let all = try await api.subscriptions() {
+                    subscription = all.venues.first { $0.id == venueId }
+                    if let s = subscription, !s.isOn { loaded = true; error = nil; continue }       // closed: the server answers nothing else for this venue
+                }
                 async let v = api.venues()
                 async let s = api.dashboard(venueId: venueId)
                 async let c = api.cameras(venueId: venueId)

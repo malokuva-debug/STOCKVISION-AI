@@ -8,6 +8,7 @@ import SwiftUI
 final class GoScreensTests: XCTestCase {
     private final class Stub: URLProtocol {
         nonisolated(unsafe) static var fail = false
+        nonisolated(unsafe) static var closed = false
         nonisolated(unsafe) static var seen: [String] = []
         override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "stub.invalid" }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -28,6 +29,9 @@ final class GoScreensTests: XCTestCase {
             func row(_ n: Int, _ cls: String, _ kind: String, _ product: String, _ min: Double, _ status: String) -> String {
                 #"{"id":"d0000000-0000-4000-8000-00000000000\#(n)","location_id":"\#(a)","venue_name":"Central Café","camera_id":null,"camera_name":"Counter camera","product_name":\#(product),"classification":"\#(cls)","kind":"\#(kind)","title":"T","description":"D","occurred_at":"\#(iso(min))","confidence":0.94,"status":"\#(status)","has_recording":true}"#
             }
+            func sub(_ id: String, _ name: String, _ state: String, _ open: Int) -> String {
+                #"{"location_id":"\#(id)","venue":"\#(name)","state":"\#(state)","until":\#(state == "none" ? "null" : "\"\(iso(-20000))\""),"auto_renew":true,"cameras":2,"monthly":200,"currency":"EUR","open_amount":\#(open),"due_at":\#(open == 0 ? "null" : "\"\(iso(state == "unpaid" ? 60 : -9000))\""),"payments":[{"id":1002,"kind":"month","from":"\#(iso(3000))","to":"\#(iso(-20000))","cameras":2,"amount":200,"currency":"EUR","status":"open","due_at":"\#(iso(-9000))","closed_at":null},{"id":1001,"kind":"gift","from":"\#(iso(50000))","to":"\#(iso(3000))","cameras":1,"amount":0,"currency":"EUR","status":"waived","due_at":"\#(iso(50000))","closed_at":"\#(iso(50000))"}],"tenant_id":"t","tenant":"Kafe Group"}"#
+            }
             switch path.components(separatedBy: "/").last ?? "" {
             case "dashboard_summary": return (200, #"{"currency":"EUR","sales_today":1248.5,"sales_today_count":312,"sales_yesterday":1115,"sales_48h":2732.4,"sales_48h_count":690,"sales_previous_48h":2590,"cameras_total":4,"cameras_online":3,"open_risks":2}"#)
             case "venue_overview": return (200, #"[{"id":"\#(a)","name":"Central Café","address":"Rruga B 12, Prishtina","timezone":"Europe/Belgrade","is_active":true,"recognition_enabled":true,"cameras_total":4,"cameras_online":3,"last_activity_at":"\#(iso(2))","open_risks":2},{"id":"\#(b)","name":"Riverside Lounge","address":null,"timezone":"Europe/Belgrade","is_active":false,"recognition_enabled":false,"cameras_total":0,"cameras_online":0,"last_activity_at":null,"open_risks":0}]"#)
@@ -38,6 +42,9 @@ final class GoScreensTests: XCTestCase {
             case "cameras": return (200, #"[{"id":"c1","name":"Counter camera","kind":"rtsp","connection_state":"online","last_seen_at":"\#(iso(0.2))","last_health_check_at":"\#(iso(0.2))","is_active":true},{"id":"c2","name":"Entrance","kind":"onvif","connection_state":"online","last_seen_at":"\#(iso(30))","last_health_check_at":"\#(iso(30))","is_active":true},{"id":"c3","name":"Terrace","kind":"rtsp","connection_state":"unconfigured","last_seen_at":null,"last_health_check_at":null,"is_active":true}]"#)
             case "venues_with_pin": return (200, #"["\#(a)"]"#)
             case "verify_venue_pin": return (200, #"{"status":"wrong","left":4}"#)
+            case "my_subscriptions": return (200, #"{"contact":"+383 44 000 000","base":150,"camera":50,"currency":"EUR","venues":[\#(sub(a, "Central Café", Self.closed ? "unpaid" : "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
+            case "admin_billing": return (200, #"{"settings":{"base":150,"camera":50,"included":1,"grace_days":7,"trial_days":0,"currency":"EUR","contact":""},"monthly_total":350,"received_this_month":150,"venues":[\#(sub(a, "Central Café", "active", 200)),\#(sub(b, "Riverside Lounge", "none", 0))]}"#)
+            case "gateway_outages": return (200, #"[{"id":"o1","kind":"network","started_at":"\#(iso(400))","ended_at":"\#(iso(320))"},{"id":"o2","kind":"power","started_at":"\#(iso(900))","ended_at":"\#(iso(870))"}]"#)
             case "my_account": return (200, #"{"role":"super_admin","status":"active","services":[],"must_change_password":false}"#)
             case "admin_tenants": return (200, #"[{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"created_at":"\#(iso(9000))","last_sign_in_at":null,"venues":2,"workers":3,"cameras_total":4,"cameras_online":3,"open_risks":1},{"id":"\#(b)","name":"New Bar","email":"b@example.com","status":"pending","services":[],"created_at":"\#(iso(5))","last_sign_in_at":"\#(iso(4))","venues":0,"workers":0,"cameras_total":0,"cameras_online":0,"open_risks":0}]"#)
             case "admin_tenant": return (200, #"{"id":"\#(a)","name":"Kafe Group","email":"arta@example.com","status":"active","services":["cameras","workers"],"max_venues":14,"note":"","ai":{"sale_confidence":0.9,"review_confidence":0.5,"stable_ms":3000,"repeat_limit":3,"repeat_hours":24},"ai_custom":false,"venues":[{"id":"\#(a)","name":"Central Café","address":null,"is_active":true,"has_pin":true,"gateways":[{"id":"gw-1","name":"Main gateway","online":true,"last_seen_at":"\#(iso(0.1))","version":"0.5.0"}],"cameras":[{"id":"c1","name":"Counter","kind":"rtsp","gateway_id":"gw-1","has_address":true,"online":true,"state":"online","last_error":null,"last_seen_at":"\#(iso(0.1))"},{"id":"c2","name":"Terrace","kind":"onvif","gateway_id":null,"has_address":null,"online":false,"state":"unconfigured","last_error":null,"last_seen_at":null}]}],"workers":[{"id":"w1","name":"Ben","venue":"Central Café","active":true}]}"#)
@@ -55,7 +62,7 @@ final class GoScreensTests: XCTestCase {
     private let venue = "a1a1a1a1-0000-0000-0000-000000000001"
 
     override func setUp() async throws {
-        URLProtocol.registerClass(Stub.self); Stub.fail = false; Stub.seen = []
+        URLProtocol.registerClass(Stub.self); Stub.fail = false; Stub.closed = false; Stub.seen = []
         UserDefaults.standard.set("en", forKey: L10nKeys.language)
         api = BackendAPI(auth: AuthStore(testSession: AuthSession(accessToken: "t", refreshToken: "r", expiresAt: .distantFuture, userId: "aaaaaaaa-0000-0000-0000-000000000001", email: "arta@example.com")))
     }
@@ -147,6 +154,15 @@ final class GoScreensTests: XCTestCase {
         let folder = try await store.api.imageOwner(); XCTAssertEqual(folder, "aaaaaaaa-0000-0000-0000-000000000001")
     }
 
+    func testSubscriptionClosesTheVenue() async throws {
+        let mine = try await api.subscriptions(); XCTAssertEqual(mine?.venues.map { $0.state }, ["active", "none"]); XCTAssertEqual(mine?.venues[0].payments.count, 2)
+        let all = try await api.adminBilling(); XCTAssertEqual(all.monthlyTotal, 350); XCTAssertEqual(all.settings.graceDays, 7)
+        let store = GoStore(api: api, venueId: venue); await store.refresh()
+        XCTAssertEqual(store.subscription?.isOn, true); XCTAssertEqual(store.recent.count, 4)
+        Stub.closed = true; Stub.seen = []; await store.refresh()
+        XCTAssertEqual(store.subscription?.state, "unpaid"); XCTAssertFalse(Stub.seen.contains { $0.contains("activity_page") }, "a closed venue asks for nothing else")
+    }
+
     func testPriceTyping() {
         XCTAssertEqual(ProductEditor.price("1,50"), 1.5); XCTAssertEqual(ProductEditor.price(" 2.256 "), 2.26); XCTAssertEqual(ProductEditor.price("0"), 0)
         for bad in ["", "1,2,3", "abc", "-1"] { XCTAssertNil(ProductEditor.price(bad), bad) }
@@ -184,6 +200,10 @@ final class GoScreensTests: XCTestCase {
         try await shoot("25-admin-venue", NavigationStack { AdminVenueView(api: api, tenantId: venue, venueId: venue) })
         for (n, t) in [("30-employee", EmployeeShellView.Tab.home), ("31-employee-activities", .activities), ("32-employee-account", .account)] { try await shoot(n, EmployeeShellView(session: employee, initialTab: t, onSignOut: {})) }
         try await shoot("33-paused", AccountClosedView(status: "suspended", email: "arta@example.com", onRetry: {}, onSignOut: {}))
+        try await shoot("40-admin-billing", AdminShellView(api: api, email: nil, initialTab: .billing, onSignOut: {}))
+        try await shoot("41-admin-subscription", NavigationStack { AdminSubscriptionView(api: api, venueId: venue) })
+        try await shoot("42-subscription", NavigationStack { OwnerSubscriptionScreen(api: api) })
+        Stub.closed = true; try await shoot("43-closed", try tabs(.dashboard)); Stub.closed = false
         try await shoot("6-detail", NavigationStack { ActivityDetailScreen(api: api, id: "x", onChange: {}) })
         try await shoot("7-schedule", NavigationStack { ScheduleScreen(store: GoStore(api: api, venueId: venue), venueId: venue) })
         UserDefaults.standard.set("sq", forKey: L10nKeys.language)

@@ -23,19 +23,13 @@ verify_jwt = true
 [functions.join-code-redeem]
 verify_jwt = false
 
-[functions.camera-gateway-heartbeat]
-verify_jwt = false
-
 [functions.camera-recording-ingest]
-verify_jwt = false
-
-[functions.gateway-config]
 verify_jwt = false
 
 [functions.platform-admin]
 verify_jwt = true
 
-[functions.camera-event-poll]
+[functions.gateway-sync]
 verify_jwt = false
 
 [functions.camera-activity-ingest]

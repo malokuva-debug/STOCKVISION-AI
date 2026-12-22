@@ -25,6 +25,7 @@ struct GoDashboardView: View {
                     .font(.subheadline.weight(.bold))
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     venueCard
+                    if let s = store.subscription, s.openAmount > 0 { NavigationLink { OwnerSubscriptionScreen(api: store.api, only: s.id) } label: { SubscriptionDue(s: s) }.buttonStyle(SVPressStyle()) }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(greeting).font(.title2.bold()).foregroundStyle(.white)
                         Text(tr("Here is what is happening at your venue")).font(.footnote).foregroundStyle(SV.textSecondary)

@@ -15,6 +15,7 @@ create function public.t_as(who text) returns void language sql as $$ select set
   else '{"role":"service_role"}' end, true) $$;
 insert into auth.users (id, email, raw_app_meta_data) values ('aaaaaaaa-0000-0000-0000-000000000001', 'a@x', '{}'), ('bbbbbbbb-0000-0000-0000-000000000001', 'b@x', '{}'), ('99999999-0000-0000-0000-000000000001', 'staff@x', '{"platform_role":"super_admin"}');
 insert into public.locations (id, owner_id, code, name) values ('a1a1a1a1-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', '1', 'Cafe'), ('b1b1b1b1-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', '1', 'Bar');
+update public.venue_subscriptions set cameras = 10;
 insert into public.employees (id, owner_id, location_id, display_name, extra_permissions) values ('eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', 'Worker', '{activities.view}');
 insert into public.employee_sessions (id, employee_id, owner_id, location_id, expires_at) values ('5e550000-0000-4000-8000-000000000001', 'eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'a1a1a1a1-0000-0000-0000-000000000001', now() + interval '1 hour');
 create temp table keep(k text primary key, v text); grant all on keep to authenticated, service_role;
