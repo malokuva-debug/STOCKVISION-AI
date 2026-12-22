@@ -12,9 +12,6 @@ enum SupabaseConfig {
     static var anonKey: String? { plistString("SupabaseAnonKey") }
     static var isConfigured: Bool { url != nil && anonKey != nil }
 
-    static let callbackScheme = "stockvision"
-    static let redirectURL = "stockvision://login-callback"
-
     /// Base URL without a trailing slash.
     static var baseString: String? {
         guard let url = url else { return nil }

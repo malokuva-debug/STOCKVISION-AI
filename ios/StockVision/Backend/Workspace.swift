@@ -1,6 +1,6 @@
 import Foundation
 
-/// One open data set: either this device only, or a shared location (local encrypted copy + live sync).
+/// One open venue: a local encrypted copy with live sync.
 @MainActor
 final class Workspace {
     let db: LocalDatabase
@@ -9,22 +9,12 @@ final class Workspace {
     let venueName: String
     let api: BackendAPI?
 
-    var isOffline: Bool { venueId == nil }
-
     private init(db: LocalDatabase, sync: SyncEngine, venueId: String?, venueName: String, api: BackendAPI?) {
         self.db = db; self.sync = sync; self.venueId = venueId; self.venueName = venueName; self.api = api
     }
 
     private static func supportDirectory() throws -> URL {
         try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-    }
-
-    /// Single-device mode (the original local database file).
-    static func openOffline() throws -> Workspace {
-        let db = try LocalDatabase(appSupport: try supportDirectory())
-        try db.seedCategories()
-        let sync = SyncEngine(db: db, api: nil, locationId: "", ownerId: "")
-        return Workspace(db: db, sync: sync, venueId: nil, venueName: "This device", api: nil)
     }
 
     static func openVenue(id: String, name: String, api: BackendAPI, userId: String) throws -> Workspace {

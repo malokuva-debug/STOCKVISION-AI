@@ -6,6 +6,8 @@ struct AdminTenant: Decodable, Identifiable, Equatable {
     let id: String, name: String
     let email: String?
     let status: String
+    let confirmed: Bool?             // accepted the invitation
+    let setupDone: Bool?
     let services: [String]
     let createdAt: Date
     let lastSignInAt: Date?
@@ -25,6 +27,7 @@ struct AdminVenue: Decodable, Identifiable, Equatable {
     let id: String, name: String
     let address: String?
     let isActive: Bool, hasPin: Bool
+    let products: Int?
     let gateways: [AdminGateway]
     let cameras: [AdminCamera]
 }
@@ -37,6 +40,8 @@ struct AdminTenantDetail: Decodable, Equatable {
     let id: String, name: String
     let email: String?
     let status: String
+    let confirmed: Bool?
+    let setupDone: Bool?
     let services: [String]
     let maxVenues: Int
     let note: String
@@ -48,7 +53,6 @@ struct AdminTenantDetail: Decodable, Equatable {
 struct AdminSystem: Decodable {
     struct Problem: Decodable { let tenantId: String, tenant: String, venue: String, camera: String, state: String; let error: String?; let lastSeenAt: Date? }
     struct Entry: Decodable { let at: Date; let action: String; let tenant: String? }
-    let newAccountStatus: String
     let ai: AIRules
     let tenantsActive: Int, tenantsPending: Int, camerasTotal: Int, camerasOnline: Int, gatewaysTotal: Int, gatewaysOnline: Int, deletionsFailed: Int, recordingsOverdue: Int
     let cameraProblems: [Problem]
@@ -66,7 +70,6 @@ extension BackendAPI {
     func adminSetAI(_ owner: String?, _ rules: AIRules?) async throws {
         _ = try await rpc("admin_set_ai", ["p_owner": owner, "p_ai": rules?.json])
     }
-    func adminSetNewAccounts(_ status: String) async throws { _ = try await rpc("admin_set_new_accounts", ["p_status": status]) }
     func adminCreateGateway(venue: String, name: String) async throws -> GatewaySecret { try JSONDecoder().decode(GatewaySecret.self, from: await rpc("admin_create_gateway", ["p_location": venue, "p_name": name])) }
     func adminDeleteGateway(_ id: String) async throws { _ = try await rpc("admin_delete_gateway", ["p_id": id]) }
     func adminSaveCamera(id: String?, venue: String, name: String, kind: String, gateway: String?, url: String?) async throws {
@@ -75,7 +78,6 @@ extension BackendAPI {
     func adminRemoveCamera(_ id: String) async throws { _ = try await rpc("admin_remove_camera", ["p_id": id]) }
     func adminResetVenuePin(_ venue: String) async throws { _ = try await rpc("admin_reset_venue_pin", ["p_location": venue]) }
 
-    func adminCreateTenant(name: String, email: String) async throws -> String { try await adminAuth(["action": "create_tenant", "name": name, "email": email]) }
     func adminResetPassword(_ owner: String) async throws -> String { try await adminAuth(["action": "reset_password", "ownerId": owner]) }
     private func adminAuth(_ body: [String: Any]) async throws -> String {
         struct R: Decodable { let password: String }

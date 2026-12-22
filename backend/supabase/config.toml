@@ -44,3 +44,7 @@ verify_jwt = false
 
 [functions.retention-sweeper]
 verify_jwt = false
+
+# Only forwards to the app, see the function.
+[functions.open]
+verify_jwt = false

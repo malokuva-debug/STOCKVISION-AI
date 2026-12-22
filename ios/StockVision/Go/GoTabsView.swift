@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The five tabs for a signed-in owner. (The offline, this-device-only mode keeps its own simpler screens in MainTabView.)
+/// The five tabs for a signed-in owner.
 struct GoTabsView: View {
     let workspace: Workspace
     let email: String?
