@@ -167,6 +167,11 @@ struct ActivityFilter: Equatable {
 
 enum GoFormat {
     static var locale: Locale { Locale(identifier: UserDefaults.standard.string(forKey: L10nKeys.language) ?? "en") }
+    static func greeting(_ name: String) -> String {
+        let hour = Calendar.current.component(.hour, from: Date()), clean = name.trimmingCharacters(in: .whitespaces)
+        let base = hour >= 5 && hour < 12 ? tr("Good Morning") : (hour >= 12 && hour < 18 ? tr("Good Afternoon") : tr("Good Evening"))
+        return clean.isEmpty ? base : "\(base), \(clean)"
+    }
     static func money(_ value: Double, _ currency: String) -> String { value.formatted(.currency(code: currency).locale(locale)) }
     static func ago(_ date: Date) -> String {
         let f = RelativeDateTimeFormatter(); f.locale = locale; f.unitsStyle = .short

@@ -44,6 +44,7 @@ extension LocalDatabase {
     func syncPayload(keys: [SyncOutboxKey], locationId: String, ownerId: String) throws -> [String: [[String: Any]]] {
         try writer.read { db in
             var result: [String: [[String: Any]]] = [:]
+            var venueRows = Set<String>()        // variants whose price / minimum at this venue must be sent, once each
             for key in keys {
                 switch key.table {
                 case "products":
@@ -55,6 +56,7 @@ extension LocalDatabase {
                         result["products", default: []].append([
                             "id": key.rowId, "owner_id": ownerId, "name": name, "brand": orNull(brand),
                             "category": orNull(category), "is_active": active])
+                        venueRows.formUnion(try String.fetchAll(db, sql: "SELECT id FROM product_variants WHERE productId = ? AND isActive = 1", arguments: [key.rowId]))
                     }
                 case "product_variants":
                     if let r = try Row.fetchOne(db, sql: "SELECT productId, name, volumeMl, unitOfMeasure, isActive FROM product_variants WHERE id = ?", arguments: [key.rowId]) {
@@ -69,14 +71,7 @@ extension LocalDatabase {
                     }
                 case "inventory":
                     // Quantity travels as ledger events (see stock_movements); the inventory row only carries the minimum.
-                    if let r = try Row.fetchOne(db, sql: "SELECT i.variantId, i.minimumQuantity, v.productId FROM inventory i JOIN product_variants v ON v.id = i.variantId WHERE i.id = ?", arguments: [key.rowId]) {
-                        let variantId: String = r["variantId"]
-                        let productId: String = r["productId"]
-                        let minimum: Double? = r["minimumQuantity"]
-                        result["location_products", default: []].append([
-                            "owner_id": ownerId, "location_id": locationId, "product_id": productId,
-                            "variant_id": variantId, "min_stock": minimum ?? 0, "is_active": true])
-                    }
+                    if let variantId = try String.fetchOne(db, sql: "SELECT variantId FROM inventory WHERE id = ?", arguments: [key.rowId]) { venueRows.insert(variantId) }
                 case "stock_movements":
                     if let r = try Row.fetchOne(db, sql: "SELECT m.variantId, m.previousQuantity, m.newQuantity, m.difference, m.reason, m.source, m.createdAt, v.productId FROM stock_movements m JOIN product_variants v ON v.id = m.variantId WHERE m.id = ?", arguments: [key.rowId]) {
                         let variantId: String = r["variantId"]
@@ -101,12 +96,24 @@ extension LocalDatabase {
                 default: break
                 }
             }
+            for variantId in venueRows {
+                guard let r = try Row.fetchOne(db, sql: """
+                    SELECT v.productId, p.price, (SELECT minimumQuantity FROM inventory WHERE variantId = v.id ORDER BY lastCountedAt DESC LIMIT 1) AS minimum
+                    FROM product_variants v JOIN products p ON p.id = v.productId WHERE v.id = ?
+                    """, arguments: [variantId]) else { continue }
+                let productId: String = r["productId"]
+                let price: Double? = r["price"]
+                let minimum: Double? = r["minimum"]
+                result["location_products", default: []].append([
+                    "owner_id": ownerId, "location_id": locationId, "product_id": productId, "variant_id": variantId,
+                    "min_stock": minimum ?? 0, "selling_price": orNull(price), "is_active": true])
+            }
             return result
         }
     }
 
     /// Replaces local data with the server's copy, except rows that still have unsent local edits.
-    func applyRemote(products: [[String: Any]], variants: [[String: Any]], inventory: [[String: Any]], movements: [[String: Any]]) throws {
+    func applyRemote(products: [[String: Any]], variants: [[String: Any]], inventory: [[String: Any]], movements: [[String: Any]], prices: [[String: Any]] = []) throws {
         try writer.write { db in
             try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
             try db.execute(sql: "UPDATE sync_state SET applying = 1")
@@ -131,8 +138,16 @@ extension LocalDatabase {
             var knownVariants = Set(try String.fetchAll(db, sql: "SELECT id FROM product_variants"))
             let now = Date()
 
+            // The server writes ids in lower case, older versions of this app in upper case. Without this the same row would come back as a second one.
+            func localIds(_ table: String) throws -> [String: String] {
+                Dictionary(try String.fetchAll(db, sql: "SELECT id FROM \(table)").map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+            }
+            let productIds = try localIds("products"), variantIds = try localIds("product_variants"), movementIds = try localIds("stock_movements")
+            func localProduct(_ value: Any?) -> String? { (value as? String).map { productIds[$0.lowercased()] ?? $0 } }
+            func localVariant(_ value: Any?) -> String? { (value as? String).map { variantIds[$0.lowercased()] ?? $0 } }
+
             for item in products {
-                guard let id = item["id"] as? String, let name = item["name"] as? String,
+                guard let id = localProduct(item["id"]), let name = item["name"] as? String,
                       !pending.contains("products|" + id) else { continue }
                 let categoryName = item["category"] as? String
                 guard let categoryId = (categoryName.flatMap { categoryByName[$0] }) ?? fallbackCategory else { continue }
@@ -147,7 +162,7 @@ extension LocalDatabase {
             }
 
             for item in variants {
-                guard let id = item["id"] as? String, let productId = item["product_id"] as? String,
+                guard let id = localVariant(item["id"]), let productId = localProduct(item["product_id"]),
                       let name = item["name"] as? String, knownProducts.contains(productId),
                       !pending.contains("product_variants|" + id) else { continue }
                 let volume = (item["volume_ml"] as? NSNumber)?.intValue
@@ -161,9 +176,16 @@ extension LocalDatabase {
                 knownVariants.insert(id)
             }
 
+            var priced = Set<String>()       // one price per product: the first variant that has one
+            for item in prices {
+                guard let id = localProduct(item["product_id"]), let price = (item["selling_price"] as? NSNumber)?.doubleValue,
+                      !pending.contains("products|" + id), priced.insert(id).inserted else { continue }
+                try db.execute(sql: "UPDATE products SET price = ? WHERE id = ?", arguments: [price, id])
+            }
+
             // Server stock comes from the `inventory` view (one row per variant at this location).
             for item in inventory {
-                guard let variantId = item["variant_id"] as? String,
+                guard let variantId = localVariant(item["variant_id"]),
                       let quantity = (item["quantity"] as? NSNumber)?.doubleValue,
                       knownVariants.contains(variantId) else { continue }
                 let unit = (item["unit"] as? String) ?? "unit"
@@ -183,7 +205,7 @@ extension LocalDatabase {
             // Movements come from confirmed `adjustment` ledger events. Only events written by this app
             // (they carry previous/new quantity in the note) are shown as history.
             for item in movements {
-                guard let id = item["id"] as? String, let variantId = item["variant_id"] as? String,
+                guard let id = item["id"] as? String, movementIds[id.lowercased()] == nil, let variantId = localVariant(item["variant_id"]),
                       knownVariants.contains(variantId),
                       let diff = (item["quantity"] as? NSNumber)?.doubleValue,
                       let created = parseISO(item["occurred_at"] as? String),

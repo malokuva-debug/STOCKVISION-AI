@@ -2,12 +2,14 @@ import SwiftUI
 
 struct LoginView: View {
     @ObservedObject var auth: AuthStore
+    @ObservedObject var worker: WorkerSessionStore
     @EnvironmentObject private var language: LanguageStore
     let useOffline: () -> Void
     @State private var email = ""
     @State private var password = ""
     @State private var showLanguages = false
     @State private var showWorkerJoin = false
+    @State private var showWorkerSignIn = false
 
     private var canSubmit: Bool { email.contains("@") && password.count >= 6 && !auth.isWorking }
 
@@ -75,8 +77,11 @@ struct LoginView: View {
                             .buttonStyle(SVPrimaryButtonStyle()).disabled(!canSubmit).padding(.top, 4)
                         Button(tr("Create account")) { Task { await auth.signUp(email: email, password: password) } }
                             .buttonStyle(SVSecondaryButtonStyle()).disabled(!canSubmit)
-                        Button("Have a JOIN CODE? Join a team") { showWorkerJoin = true }
-                            .font(.footnote.weight(.semibold)).foregroundStyle(SV.accent).padding(.top, 6)
+                        HStack(spacing: 22) {
+                            if !WorkerVenues.all.isEmpty { Button(tr("Worker sign-in")) { showWorkerSignIn = true } }
+                            Button(tr("I have a join code")) { showWorkerJoin = true }
+                        }
+                        .font(.footnote.weight(.semibold)).foregroundStyle(SV.accent).padding(.top, 6)
                     }
 
                     if auth.isWorking { ProgressView().tint(SV.accent) }
@@ -98,7 +103,8 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .svBackdrop()
-        .sheet(isPresented: $showWorkerJoin) { WorkerJoinView() }
+        .sheet(isPresented: $showWorkerJoin) { WorkerJoinView(store: worker) }
+        .sheet(isPresented: $showWorkerSignIn) { WorkerPINLoginView(store: worker) }
         .sheet(isPresented: $showLanguages) {
             NavigationStack {
                 LanguagePickerView(store: language, isFirstLaunch: false, onDone: { showLanguages = false })
@@ -106,85 +112,5 @@ struct LoginView: View {
             }
             .preferredColorScheme(.dark)
         }
-    }
-}
-
-struct VenuePickerView: View {
-    @ObservedObject var auth: AuthStore
-    let api: BackendAPI
-    let onOpen: (String, String) -> Void
-    let onSignOut: () -> Void
-
-    @State private var locations: [LocationInfo] = []
-    @State private var loading = true
-    @State private var message: String?
-    @State private var showCreate = false
-    @State private var newName = ""
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if loading {
-                    ProgressView()
-                } else if locations.isEmpty {
-                    ContentUnavailableView(tr("No venues yet"), systemImage: "building.2",
-                                           description: Text(tr("Create your bar or restaurant to get started.")))
-                } else {
-                    Section(tr("Your venues")) {
-                        ForEach(locations) { location in
-                            Button { onOpen(location.id, location.name) } label: {
-                                HStack {
-                                    Image(systemName: "building.2").foregroundStyle(SV.accent)
-                                    VStack(alignment: .leading) {
-                                        Text(location.name).font(.headline)
-                                        if let code = location.code { Text(code).font(.caption.monospaced()).foregroundStyle(.secondary) }
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                Section {
-                    Button { showCreate = true } label: { Label(tr("Create a venue"), systemImage: "plus.circle") }
-                }
-                if let email = auth.session?.email {
-                    Section { Button("\(tr("Sign out")) (\(email))", role: .destructive, action: onSignOut) }
-                } else {
-                    Section { Button(tr("Sign out"), role: .destructive, action: onSignOut) }
-                }
-            }
-            .svScreen()
-            .navigationTitle(tr("Choose venue"))
-            .task { await load() }
-            .refreshable { await load() }
-            .alert(tr("New venue"), isPresented: $showCreate) {
-                TextField(tr("Name, e.g. Harbour Bar"), text: $newName)
-                Button(tr("Create")) { Task { await create() } }
-                Button(tr("Cancel"), role: .cancel) { newName = "" }
-            }
-            .alert("STOCKVISION GO", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button(tr("OK"), role: .cancel) { message = nil }
-            } message: { Text(message ?? "") }
-        }
-    }
-
-    private func load() async {
-        guard let userId = auth.session?.userId else { return }
-        do { locations = try await api.listLocations(ownerId: userId) }
-        catch { message = error.localizedDescription }
-        loading = false
-    }
-
-    private func create() async {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        newName = ""
-        guard !name.isEmpty, let userId = auth.session?.userId else { return }
-        do {
-            let id = try await api.createLocation(ownerId: userId, email: auth.session?.email, name: name)
-            onOpen(id, name)
-        } catch { message = error.localizedDescription }
     }
 }

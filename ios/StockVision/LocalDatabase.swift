@@ -36,54 +36,17 @@ final class LocalDatabase {
             }
             try db.execute(sql: "CREATE TRIGGER sync_stock_movements_ins AFTER INSERT ON stock_movements WHEN (SELECT applying FROM sync_state) = 0 BEGIN INSERT OR REPLACE INTO sync_outbox(tbl, rowId) VALUES('stock_movements', NEW.id); END")
         }
+        migrator.registerMigration("v4_product_price") { db in
+            try db.execute(sql: "ALTER TABLE products ADD COLUMN price DOUBLE")     // selling price at this venue
+        }
         try migrator.migrate(writer)
     }
     func seedCategories() throws {
         let names = ["Drinks & Beverages", "Coffee & Hot Drinks", "Milk & Dairy", "Food", "Bar Supplies", "Cleaning & Consumables", "General Supplies"]
         try writer.write { db in for n in names { try db.execute(sql: "INSERT OR IGNORE INTO categories(id,name,isActive) VALUES(?,?,1)", arguments: [UUID().uuidString,n]) } }
     }
-    func categories() throws -> [Category] { try writer.read { db in try Row.fetchAll(db, sql: "SELECT id,name,isActive FROM categories WHERE isActive=1 ORDER BY name").map { Category(id:$0["id"], name:$0["name"], isActive:$0["isActive"]) } } }
-    func products() throws -> [Product] { try writer.read { db in try Row.fetchAll(db, sql: "SELECT * FROM products WHERE isActive=1 ORDER BY name").map { Product(id:$0["id"], name:$0["name"], brand:$0["brand"], categoryId:$0["categoryId"], manufacturer:$0["manufacturer"], barcode:$0["barcode"], notes:$0["notes"], isActive:$0["isActive"], createdAt:$0["createdAt"], updatedAt:$0["updatedAt"]) } } }
-    func updateProduct(id: String, name: String, brand: String?) throws {
-        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty else { throw NSError(domain:"StockVision",code:1) }
-        try writer.write { db in try db.execute(sql:"UPDATE products SET name=?,brand=?,updatedAt=? WHERE id=? AND isActive=1", arguments:[n,brand,Date(),id]) }
-    }
     func archiveProduct(id: String) throws {
         try writer.write { db in try db.execute(sql:"UPDATE products SET isActive=0,updatedAt=? WHERE id=?", arguments:[Date(),id]) }
-    }
-    func variants(productId: String) throws -> [ProductVariant] {
-        try writer.read { db in try Row.fetchAll(db,sql:"SELECT * FROM product_variants WHERE productId=? AND isActive=1 ORDER BY name",arguments:[productId]).map { ProductVariant(id:$0["id"],productId:$0["productId"],name:$0["name"],volumeMl:$0["volumeMl"],packagingType:$0["packagingType"],barcode:$0["barcode"],unitOfMeasure:$0["unitOfMeasure"],isActive:$0["isActive"]) } }
-    }
-    func addVariant(productId: String, name: String, volumeMl: Int?) throws {
-        let n=name.trimmingCharacters(in:.whitespacesAndNewlines); guard !n.isEmpty else { throw NSError(domain:"StockVision",code:2) }
-        try writer.write { db in try db.execute(sql:"INSERT INTO product_variants(id,productId,name,volumeMl,unitOfMeasure,isActive) VALUES(?,?,?,?,?,1)",arguments:[UUID().uuidString,productId,n,volumeMl,"unit"]) }
-    }
-    func addReferenceImage(variantId: String, path: String, sha256: String, viewAngle: String? = nil, lighting: String? = nil) throws {
-        try writer.write { db in try db.execute(sql:"INSERT INTO reference_images(id,variantId,relativePath,viewAngle,lighting,sha256,createdAt) VALUES(?,?,?,?,?,?,?)",arguments:[UUID().uuidString,variantId,path,viewAngle,lighting,sha256,Date()]) }
-    }
-    func referenceImages(variantId: String) throws -> [ProductReferenceImage] {
-        try writer.read { db in try Row.fetchAll(db, sql:"SELECT * FROM reference_images WHERE variantId=? ORDER BY createdAt DESC", arguments:[variantId]).map { ProductReferenceImage(id:$0["id"],variantId:$0["variantId"],relativePath:$0["relativePath"],viewAngle:$0["viewAngle"],lighting:$0["lighting"],sha256:$0["sha256"],createdAt:$0["createdAt"]) } }
-    }
-    func deleteReferenceImage(id: String) throws -> String? {
-        try writer.write { db in
-            let path = try String.fetchOne(db, sql:"SELECT relativePath FROM reference_images WHERE id=?", arguments:[id])
-            try db.execute(sql:"DELETE FROM reference_images WHERE id=?", arguments:[id])
-            return path
-        }
-    }
-    func updateVariant(id: String, name: String, volumeMl: Int?) throws {
-        let clean = name.trimmingCharacters(in:.whitespacesAndNewlines); guard !clean.isEmpty else { throw NSError(domain:"StockVision",code:3) }
-        try writer.write { db in try db.execute(sql:"UPDATE product_variants SET name=?,volumeMl=? WHERE id=? AND isActive=1", arguments:[clean,volumeMl,id]) }
-    }
-    func archiveVariant(id: String) throws {
-        try writer.write { db in try db.execute(sql:"UPDATE product_variants SET isActive=0 WHERE id=?", arguments:[id]) }
-    }
-    func verifyReferenceImage(_ image: ProductReferenceImage, documentsDirectory: URL) throws -> Bool {
-        let url = try ReferenceImageStore.safeURL(relativePath:image.relativePath, documentsDirectory:documentsDirectory)
-        guard FileManager.default.fileExists(atPath:url.path), let data = try? Data(contentsOf:url) else { return false }
-        let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
-        return digest.caseInsensitiveCompare(image.sha256) == .orderedSame
     }
     func cleanupOrphanReferenceImages(appSupport: URL) throws -> Int {
         let known = try writer.read { db in Set(try String.fetchAll(db, sql:"SELECT relativePath FROM reference_images")) }
@@ -98,14 +61,6 @@ final class LocalDatabase {
             if !known.contains(relative) { try FileManager.default.removeItem(at:url); removed += 1 }
         }
         return removed
-    }
-    func imageCount(variantId: String) throws -> Int {
-        try writer.read { db in try Int.fetchOne(db,sql:"SELECT COUNT(*) FROM reference_images WHERE variantId=?",arguments:[variantId]) ?? 0 }
-    }
-
-    func addProduct(name: String, brand: String?, categoryId: String) throws {
-        let n = name.trimmingCharacters(in: .whitespacesAndNewlines); guard !n.isEmpty else { throw NSError(domain:"StockVision",code:1) }
-        try writer.write { db in try db.execute(sql:"INSERT INTO products(id,name,brand,categoryId,isActive,createdAt,updatedAt) VALUES(?,?,?,?,1,?,?)", arguments:[UUID().uuidString,n,brand,categoryId,Date(),Date()]) }
     }
 }
 
@@ -138,7 +93,7 @@ extension LocalDatabase {
                 let productName: String = row["productName"]
                 let variantName: String = row["variantName"]
                 active.insert(variantId)
-                names[variantId] = "\(productName) — \(variantName)"
+                names[variantId] = variantName == plainVariantName ? productName : "\(productName) — \(variantName)"
                 if let refId = row["referenceId"] as String?,
                    let path = row["relativePath"] as String?,
                    let hash = row["sha256"] as String? {

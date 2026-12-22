@@ -55,6 +55,8 @@ targets:
           - CFBundleURLName: ai.stockvision.auth
             CFBundleURLSchemes:
               - stockvision
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [ai.stockvision.app.refresh]
         NSCameraUsageDescription: "STOCKVISION AI uses the camera only when you capture a shelf count or add a product reference photo on this device."
     settings:
       base:

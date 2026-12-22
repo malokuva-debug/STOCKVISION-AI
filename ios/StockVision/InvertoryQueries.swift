@@ -45,7 +45,8 @@ extension LocalDatabase {
             return rows.map { row in
                 let id: String = row["vid"]
                 let productName: String = row["pname"]
-                let variantName: String = row["vname"]
+                let rawVariant: String = row["vname"]
+                let variantName = rawVariant == plainVariantName ? productName : rawVariant
                 let quantity: Double? = row["qty"]
                 let minimum: Double? = row["minq"]
                 let counted: Date? = row["counted"]
@@ -92,7 +93,8 @@ extension LocalDatabase {
             return rows.map { row in
                 let id: String = row["mid"]
                 let productName: String = row["pname"]
-                let variantName: String = row["vname"]
+                let rawVariant: String = row["vname"]
+                let variantName = rawVariant == plainVariantName ? productName : rawVariant
                 let previous: Double = row["prev"]
                 let next: Double = row["next"]
                 let diff: Double = row["diff"]

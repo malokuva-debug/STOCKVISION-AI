@@ -74,6 +74,7 @@ final class GoStore: ObservableObject {
     private func notify() {
         let fresh = known.map { k in recent.filter { !k.contains($0.id) } } ?? []
         known = (known ?? []).union(recent.map { $0.id })
+        GoNotifier.shared.remember(recent.map { $0.id })
         let online = Set(cameras.filter { $0.isOnline }.map { $0.id })
         let lost = (onlineBefore ?? []).subtracting(online)
         onlineBefore = online

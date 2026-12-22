@@ -11,5 +11,6 @@ Deno.serve(async req=>{
  if(!invite||invite.revoked_at||new Date(invite.expires_at)<=new Date()||invite.uses>=invite.max_uses) return json({error:'invitation is invalid, expired, revoked, or exhausted'},401);
  const hashes:Record<string,string>={},lookups:Record<string,string>={}; for(const id of invite.location_ids){hashes[id]=await hashPin(b.pin);lookups[id]=await pinLookup(pepper,id,b.pin)}
  const {data,error}=await db.rpc('redeem_join_code',{p_code_hash:codeHash,p_display_name:b.displayName.trim(),p_pin_hashes:hashes,p_pin_lookups:lookups}); if(error) return json({error:'invitation could not be redeemed'},409);
- return new Response(JSON.stringify({joined:true,employeeIds:data.employee_ids,venueCount:data.location_ids.length}),{headers:{...cors(req),'content-type':'application/json','cache-control':'no-store'}});
+ const {data:venues}=await db.from('locations').select('id,name').in('id',invite.location_ids);
+ return new Response(JSON.stringify({joined:true,venues:venues??[],employeeIds:data.employee_ids,venueCount:data.location_ids.length}),{headers:{...cors(req),'content-type':'application/json','cache-control':'no-store'}});
 });
