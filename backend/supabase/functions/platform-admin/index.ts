@@ -1,5 +1,6 @@
 // The Super Admin actions that need the auth server or send email: invite a customer, new password, test email, announcements.
 // Everything else the Super Admin does goes through database functions (migration 0016).
+import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { inviteMail, mailConfig, mailer, MailError, newLink, person, resetMail, sendOne } from '../_shared/mail.ts';
 import { type Announcement, announcementMail, languageOf, type Person } from '../_shared/mail-templates.ts';
@@ -10,7 +11,7 @@ function temporaryPassword(): string {       // 14 characters without look-alike
   while (out.length < 14) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 256 - 256 % abc.length && out.length < 14) out.push(abc[b % abc.length]);
   return out.join('');
 }
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const authorization = req.headers.get('authorization') ?? '';
   const url = Deno.env.get('SUPABASE_URL')!;

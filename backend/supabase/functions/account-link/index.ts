@@ -1,10 +1,11 @@
 // For people who are not signed in yet: use the link from an email, or ask for a password email.
+import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { json, sha256 } from '../_shared/join.ts';
 import { mailConfig, MailError, newLink, person, resetMail, sendOne } from '../_shared/mail.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;

@@ -1,0 +1,233 @@
+// Shared by all screens: drawing, languages, sign-in, server calls, dialogs.
+import { KEY, URL_BASE } from './config.js';
+import table from './i18n-data.js';
+
+// ----- drawing: text is always text. There is no innerHTML anywhere, so nothing typed by a customer can become code. -----
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'srcdoc' || k === 'selected') e[k] = v;
+    else e.setAttribute(k === 'cls' ? 'class' : k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false).map((k) => k instanceof Node ? k : String(k)));
+  return e;
+}
+const shapes = {
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', pulse: 'M3 12h4l3-8 4 16 3-8h4', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3z', venue: 'M4 21V4h10v17M14 9h6v12M7 8h4M7 12h4M7 16h4M3 21h18', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  cash: 'M3 7h18v10H3zM12 10a2 2 0 100 4 2 2 0 000-4z', brain: 'M12 5a3 3 0 00-6 1 4 4 0 00-1 7 3 3 0 003 5 3 3 0 004 1zM12 5a3 3 0 016 1 4 4 0 011 7 3 3 0 01-3 5 3 3 0 01-4 1z', person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-5 4-7 8-7s8 2 8 7', people: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2 20c0-4 3-6 7-6s7 2 7 6M16 5.5a3 3 0 010 6M18 14.5c2.5.8 4 2.5 4 5.5',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l9-9M17 6l3 3', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', check: 'M5 13l4 4L19 7', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', stop: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16v.5', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  megaphone: 'M4 10v4h3l9 5V5L7 10zM19 9c1.5 2 1.5 4 0 6', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2', cup: 'M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M8 3v2M12 3v2', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', x: 'M6 6l12 12M18 6L6 18', play: 'M7 4l13 8-13 8z', gift: 'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2-4 2 0 2 4 2 4zM12 7c5 0 5-4 2-4-2 0-2 4-2 4z', edit: 'M4 20l1-5L16 4l4 4L9 19z', box: 'M4 6h16v12H4zM8 18v3M16 18v3M8 10h.500M8 14h.500M12 10h5M12 14h5', swap: 'M4 8h14l-4-4M20 16H6l4 4', copy: 'M8 8h12v12H8zM4 16V4h12', shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', list: 'M4 6h16M4 12h16M4 18h16', power: 'M12 3v9M7 6a8 8 0 1010 0', wifi: 'M3 9c5-5 13-5 18 0M6 13c3-3 9-3 12 0M10 17c1-1 3-1 4 0',
+};
+export function icon(name, cls = '') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
+}
+export const logo = () => h('span', { cls: 'logo' }, h('img', { src: 'logo.svg', alt: '', width: 30, height: 30 }), h('b', null, 'STOCKVISION ', h('i', null, 'GO')));
+
+// ----- languages -----
+export const LANGUAGES = [['en', 'English'], ['sq', 'Shqip'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['tr', 'Türkçe'], ['pt', 'Português'], ['ar', 'العربية'], ['ru', 'Русский'], ['zh', '中文']];
+export const store = {      // a browser may refuse storage; then everything still works until the page is closed
+  get(k, s = localStorage) { try { return JSON.parse(s.getItem('sv.' + k)); } catch { return memory[k] ?? null; } },
+  set(k, v, s = localStorage) { memory[k] = v; try { v === null ? s.removeItem('sv.' + k) : s.setItem('sv.' + k, JSON.stringify(v)); } catch { /* memory only */ } },
+};
+const memory = {};
+export const hasLanguage = () => LANGUAGES.some(([c]) => c === store.get('language'));
+let english = false;
+/** The Super Admin works in English, whatever the browser speaks. */
+export function englishOnly(on) { english = on; applyLanguage(); }
+export function lang() { if (english) return 'en'; if (hasLanguage()) return store.get('language'); const own = (navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)); return own.find((l) => LANGUAGES.some(([c]) => c === l)) ?? 'en'; }
+export function setLanguage(c) { store.set('language', c); applyLanguage(); }
+export function applyLanguage() { document.documentElement.lang = lang(); document.documentElement.dir = lang() === 'ar' ? 'rtl' : 'ltr'; }
+/** Same keys and texts as the iPhone app (built from its Translations.swift). */
+export function tr(text, ...args) { let i = 0; return (table[lang()]?.[text] ?? text).replace(/%[@d]/g, () => String(args[i++] ?? '')); }
+
+const locale = () => lang() === 'en' ? 'en-GB' : lang();
+const date = (d, o) => { try { return new Intl.DateTimeFormat(locale(), o).format(new Date(d)); } catch { return new Intl.DateTimeFormat('en-GB', o).format(new Date(d)); } };
+// Browsers have no Albanian dates, so they are here.
+const sq = () => lang() === 'sq' && !Intl.DateTimeFormat.supportedLocalesOf('sq').length;
+const sqDay = (d) => { const x = new Date(d); return `${x.getDate()} ${['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'korr', 'gush', 'sht', 'tet', 'nën', 'dhj'][x.getMonth()]} ${x.getFullYear()}`; };
+export const fmt = {
+  money: (v, c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c }).format(v); } catch { return `${Number(v).toFixed(2)} ${c}`; } },
+  day: (d) => sq() ? sqDay(d) : date(d, { dateStyle: 'medium' }), time: (d) => date(d, { timeStyle: 'short' }), dateTime: (d) => sq() ? `${sqDay(d)}, ${date(d, { timeStyle: 'medium' })}` : date(d, { dateStyle: 'medium', timeStyle: 'medium' }),
+  weekday: (i) => sq() ? ['E hënë', 'E martë', 'E mërkurë', 'E enjte', 'E premte', 'E shtunë', 'E diel'][i] : date(Date.UTC(2024, 0, 1 + i, 12), { weekday: 'long', timeZone: 'UTC' }),      // 0 = Monday
+  ago(d) {
+    const s = Math.max(0, (Date.now() - new Date(d)) / 1000);
+    if (sq()) return s < 60 ? 'tani' : (s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} orë` : `${Math.round(s / 86400)} ditë`) + ' më parë';
+    const f = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' });
+    return s < 60 ? f.format(-Math.round(s), 'second') : s < 3600 ? f.format(-Math.round(s / 60), 'minute') : s < 86400 ? f.format(-Math.round(s / 3600), 'hour') : f.format(-Math.round(s / 86400), 'day');
+  },
+  greeting(name) { const n = new Date().getHours(), t = n >= 5 && n < 12 ? tr('Good Morning') : n >= 12 && n < 18 ? tr('Good Afternoon') : tr('Good Evening'); return name?.trim() ? `${t}, ${name.trim()}` : t; },
+};
+
+// ----- server -----
+export class ApiError extends Error { constructor(status, text) { super(text); this.status = status; } }
+export function message(e) {
+  if (!(e instanceof ApiError)) { if (!(e instanceof TypeError)) console.error(e); return e instanceof TypeError ? tr('No connection. Check your network and try again.') : tr('Something went wrong. Please try again.'); }
+  const t = e.message;
+  if (t.includes('camera limit of the subscription')) return tr('The subscription has no free camera. Add one there first.');
+  if (t.includes('location limit reached')) return tr('You have reached the venue limit of your account.');
+  if (/Could not find the|schema cache|does not exist/.test(t)) return tr('The server needs the latest STOCKVISION GO database update.');
+  if (e.status === 401) return tr('Your session has expired. Please sign in again.');
+  if (e.status === 403) return tr("You don't have permission to do this.");
+  if (e.status === 410) return tr('This recording has expired. Recordings are deleted after 48 hours.');
+  return tr('Something went wrong. Please try again.');
+}
+async function request(method, path, { token, body, type = 'application/json', prefer, blob, upsert } = {}) {
+  const headers = { apikey: KEY };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = type;
+  if (prefer) headers.Prefer = prefer;
+  if (upsert) headers['x-upsert'] = 'true';
+  const r = await fetch(URL_BASE + path, { method, headers, body: body === undefined ? undefined : type === 'application/json' ? JSON.stringify(body) : body, cache: 'no-store', signal: AbortSignal.timeout?.(60000) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new ApiError(r.status, j.error_description ?? j.msg ?? j.message ?? (typeof j.error === 'string' ? j.error : '')); }
+  if (blob) return r.blob();
+  const text = await r.text(); return text ? JSON.parse(text) : null;
+}
+const claims = (t) => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); } catch { return {}; } };
+
+export const auth = {
+  get session() { return store.get('session'); },
+  keep(r) { const c = claims(r.access_token); store.set('session', { access: r.access_token, refresh: r.refresh_token, until: Date.now() + Math.max(60, (r.expires_in ?? 3600) - 60) * 1000, id: c.sub, email: c.email }); },
+  async signIn(email, password) { this.keep(await request('POST', '/auth/v1/token?grant_type=password', { body: { email, password } })); },
+  forgot: (email) => request('POST', '/functions/v1/account-link', { body: { action: 'forgot', email } }),
+  async useLink(kind, token) { const r = await request('POST', '/functions/v1/account-link', { body: { action: 'use', kind, token } }); await this.verify({ type: r.type, token_hash: r.token_hash }); },
+  async verify(body) { const r = await request('POST', '/auth/v1/verify', { body }); store.set('choosePassword', true); this.keep(r); },
+  async token() {
+    const s = this.session; if (!s) throw new ApiError(401, '');
+    if (s.until > Date.now()) return s.access;
+    // One refresh at a time, also across tabs: a second one with the same key would sign the person out.
+    const work = async () => {
+      const now = this.session; if (!now) throw new ApiError(401, '');
+      if (now.until > Date.now()) return now.access;
+      try { this.keep(await request('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: now.refresh } })); }
+      catch (e) { if (e instanceof ApiError && (e.status === 400 || e.status === 401)) { this.clear(); dispatchEvent(new Event('sv-signed-out')); throw new ApiError(401, ''); } throw e; }
+      return this.session.access;
+    };
+    return navigator.locks ? navigator.locks.request('sv-refresh', work) : (refreshing ??= work().finally(() => { refreshing = null; }));
+  },
+  clear() { store.set('session', null); store.set('choosePassword', null); store.set('venue', null, sessionStorage); clearImages(); },
+  signOut() { const s = this.session; this.clear(); if (s) request('POST', '/auth/v1/logout?scope=local', { token: s.access, body: {} }).catch(() => {}); },
+};
+let refreshing = null;
+
+/** Everything a signed-in person asks for. `employee` is an employee's own token instead of the account session. */
+export class Api {
+  constructor(employee) { this.employee = employee; }
+  async token() { return this.employee ?? auth.token(); }
+  get owner() { return this.employee ? claims(this.employee).owner_id : auth.session?.id; }
+  async send(method, path, o = {}) { return request(method, path, { ...o, token: await this.token() }); }
+  rpc(name, body = {}) { return this.send('POST', '/rest/v1/rpc/' + name, { body }); }
+  rows(name, query) { return this.send('GET', `/rest/v1/${name}?${new URLSearchParams(query)}`); }
+  patch(name, id, body) { return this.send('PATCH', `/rest/v1/${name}?id=eq.${encodeURIComponent(id)}`, { body, prefer: 'return=minimal' }); }
+  fn(name, body) { return this.send('POST', '/functions/v1/' + name, { body }); }
+  cameras(venue) { return this.rows('cameras', { select: 'id,name,kind,connection_state,last_seen_at,last_health_check_at,is_active', location_id: 'eq.' + venue, is_active: 'eq.true', order: 'created_at.asc' }); }
+  activities(f = {}, limit = 30, before = null) {
+    const from = f.period === 'today' ? new Date(new Date().setHours(0, 0, 0, 0)) : f.period === 'hour' ? new Date(Date.now() - 3600e3) : null;
+    return this.rpc('activity_page', { p_location: f.venue || null, p_classifications: f.cls ? [f.cls] : null, p_status: f.status || null, p_camera: f.camera || null, p_query: f.query ?? '', p_limit: limit, p_from: from?.toISOString() ?? null, ...(before ? { p_before: before } : {}) });
+  }
+}
+export const publicFn = (name, body) => request('POST', '/functions/v1/' + name, { body });
+
+// ----- private pictures -----
+const images = new Map();
+function clearImages() { for (const u of images.values()) if (typeof u === 'string') URL.revokeObjectURL(u); images.clear(); }
+export function picture(api, name, cls, fallback = 'venue') {
+  const box = h('div', { cls: 'picture ' + cls }, icon(fallback)), key = api.owner + '/' + name;
+  const show = (u) => { if (typeof u === 'string') box.replaceChildren(h('img', { src: u, alt: '' })); };
+  if (images.has(key)) Promise.resolve(images.get(key)).then(show);
+  else { const p = api.send('GET', `/storage/v1/object/authenticated/reference-images/${key}`, { blob: true }).then((b) => { const u = URL.createObjectURL(b); images.set(key, u); return u; }, (e) => { if (!(e instanceof ApiError)) images.delete(key); return null; }); images.set(key, p); p.then(show); }
+  return box;
+}
+export function pictureButton(api, name, label, done) {
+  const input = h('input', { type: 'file', accept: 'image/*', cls: 'hidden', onchange: async () => {
+    const file = input.files[0]; input.value = ''; if (!file) return;
+    try {
+      const b = await createImageBitmap(file).catch(() => null); if (!b) { toast(tr('This image could not be read.')); return; }
+      const k = Math.min(1, 1400 / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) });
+      c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);       // drawing it again also removes the place where the photo was taken
+      const jpeg = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
+      await api.send('POST', `/storage/v1/object/reference-images/${api.owner}/${name}`, { body: jpeg, type: 'image/jpeg', upsert: true });
+      images.delete(api.owner + '/' + name); toast(tr('Photo saved.')); done?.();
+    } catch (e) { toast(message(e)); }
+  } });
+  return h('label', { cls: 'button small quiet' }, icon('camera'), label, input);
+}
+
+// ----- pieces -----
+export const card = (...k) => h('section', { cls: 'card' }, ...k);
+export const pill = (text, color = '', dot = false) => h('span', { cls: 'pill ' + color }, dot && h('i'), text);
+export const head = (title, sub, ...right) => h('header', { cls: 'head' }, h('div', null, h('h1', null, title), sub && h('p', null, sub)), h('div', { cls: 'right' }, ...right));
+export const empty = (ic, title, text, ...more) => h('div', { cls: 'empty' }, icon(ic), h('b', null, title), h('p', null, text), ...more);
+export const note = (text, color = '') => h('p', { cls: 'note ' + color }, text);
+export const spinner = () => h('div', { cls: 'spinner', role: 'status', 'aria-label': '…' });
+export const errorBar = (e, retry) => h('div', { cls: 'errorbar', role: 'alert' }, icon('warn'), h('span', null, typeof e === 'string' ? e : message(e)), retry && h('button', { cls: 'link', onclick: retry }, tr('Retry')));
+export const group = (title, footer, ...rows) => h('section', { cls: 'group' }, title && h('h2', null, title), h('div', { cls: 'rows' }, ...rows), footer && h('p', null, footer));
+export function row({ ic, color = 'blue', title, sub, value, valueColor = '', to, run, dot, danger, end }) {
+  const inner = [dot && h('i', { cls: 'dot ' + dot }), ic && h('span', { cls: 'tile ' + color }, icon(ic)), h('span', { cls: 'grow' }, h('span', { cls: danger ? 'red' : '' }, title), sub && h('small', null, sub)), value !== undefined && value !== null && h('span', { cls: 'value ' + valueColor }, value), end, (to || run) && !danger && icon('right', 'chev')];
+  return to ? h('a', { cls: 'row', href: '#/' + to }, ...inner) : run ? h('button', { cls: 'row', onclick: run }, ...inner) : h('div', { cls: 'row' }, ...inner);
+}
+export function toggle(title, on, change, sub, disabled) {
+  const input = h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: () => change(input.checked, input) });
+  return h('label', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, title), sub && h('small', null, sub)), input, h('span', { cls: 'switch' }));
+}
+export const field = (title, input, hint) => h('label', { cls: 'field' }, h('span', null, title), input, hint && h('small', null, hint));
+export const select = (options, value, change) => { const s = h('select', { onchange: () => change?.(s.value) }, options.map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
+/** A button that cannot be pressed twice while it works. What goes wrong is shown by `fail` or as a message below. */
+export function action(label, work, { cls = '', ic, fail } = {}) {
+  const b = h('button', { type: 'button', cls: 'button ' + cls, onclick: async () => {
+    if (b.disabled) return; b.disabled = true; b.classList.add('busy');
+    try { await work(b); } catch (e) { fail ? fail(e) : toast(message(e)); } finally { b.disabled = false; b.classList.remove('busy'); }
+  } }, ic && icon(ic), label);
+  return b;
+}
+export const back = (to, title) => h('a', { cls: 'back', href: '#/' + to }, icon('left'), title);
+
+let toastTimer;
+export function toast(text, { color = '', title, run } = {}) {
+  document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
+  const t = h('button', { cls: 'toast ' + color, role: 'status', onclick: () => { t.remove(); run?.(); } }, h('span', null, title && h('b', null, title), text), icon('x'));
+  document.body.append(t); toastTimer = setTimeout(() => t.remove(), 10000);
+}
+export function dialog(title, ...content) {
+  const d = h('dialog', { 'aria-label': title, onclose: () => d.remove() }, h('header', null, h('h2', null, title), h('button', { cls: 'round', 'aria-label': tr('Cancel'), onclick: () => d.close() }, icon('x'))), h('div', { cls: 'body' }, ...content));
+  document.body.append(d); d.showModal(); return d;
+}
+export function confirm(title, text, label, work, danger = true) {
+  const d = dialog(title, h('p', null, text), h('div', { cls: 'buttons' }, h('button', { cls: 'button quiet', onclick: () => d.close() }, tr('Cancel')), action(label, async () => { await work(); d.close(); }, { cls: danger ? 'danger' : '', fail: (e) => { d.close(); toast(message(e)); } })));
+}
+export async function copy(text, button) { try { await navigator.clipboard.writeText(text); if (button) { button.replaceChildren(icon('check'), ' ' + tr('Code copied')); } } catch { /* the text is on the screen */ } }
+export const timezones = (now) => { const all = Intl.supportedValuesOf?.('timeZone') ?? []; return [...new Set([now, 'UTC', ...all])].map((z) => [z, z.replaceAll('_', ' ')]); };
+export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+export const price = (t) => { const s = String(t).trim().replace(',', '.'); return /^\d{1,7}(\.\d+)?$/.test(s) ? Math.round(parseFloat(s) * 100) / 100 : null; };
+
+// ----- moving around: #/page/argument -----
+export const go = (to) => { if (location.hash === '#/' + to) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '/' + to; };
+export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split('/').map(decodeURIComponent);
+
+/** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
+export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
+  const main = h('main', null), nav = h('nav', { 'aria-label': 'STOCKVISION GO' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id }, icon(ic), h('span', null, name))));
+  root.replaceChildren(h('div', { cls: 'shell ' + accent }, nav, main));
+  let run = 0, last = '';
+  const draw = async (quiet = false) => {
+    let [name, ...args] = here(); if (!Object.hasOwn(pages, name)) { name = start; args = []; }
+    const mine = ++run, path = [name, ...args].join('/');
+    const tab = pages[name].tab ?? name; nav.querySelectorAll('a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab));
+    if (!quiet && path !== last) { main.replaceChildren(spinner()); scrollTo(0, 0); }
+    last = path;
+    try { const v = await pages[name](...args); if (mine === run) main.replaceChildren(...[v].flat(Infinity).filter(Boolean)); }
+    catch (e) { if (mine === run && !quiet) main.replaceChildren(errorBar(e, () => draw())); }
+  };
+  const changed = () => { document.querySelectorAll('dialog').forEach((d) => d.close()); draw(); };
+  addEventListener('hashchange', changed);
+  const timer = setInterval(() => {
+    if (document.hidden) return; tick?.();
+    const [name] = here(), typing = main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (live.includes(Object.hasOwn(pages, name) ? name : start) && !typing && !document.querySelector('dialog') && !main.querySelector('video')) draw(true);
+  }, 30000);
+  draw(); tick?.();
+  return { draw, stop() { run++; clearInterval(timer); removeEventListener('hashchange', changed); } };
+}

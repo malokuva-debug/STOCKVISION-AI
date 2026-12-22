@@ -1,0 +1,6 @@
+{
+  "supabase_url": "https://aafxwbtkhfisxgjtbdpy.supabase.co",
+  "gateway_id": "FROM-THE-APP",
+  "gateway_token": "FROM-THE-APP",
+  "data_dir": "/var/lib/stockvision"
+}

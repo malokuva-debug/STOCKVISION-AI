@@ -3,6 +3,7 @@
 //
 // Required secrets: EMPLOYEE_JWT_SECRET (the legacy HS256 JWT secret of the project),
 //                   PIN_PEPPER (random 32+ byte string, never leaves the server).
+import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { SignJWT } from 'https://esm.sh/jose@5.9.6';
 import { verifyPin, pinLookup, lockoutState, clientPolicy, locationPolicy, validatePinFormat } from '../_shared/pin.ts';
@@ -14,7 +15,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   if (jwtSecret.length < 32 || !Deno.env.get('PIN_PEPPER')) return json({ error: 'worker sign-in is not configured' }, 503);
   let body: { locationId?: string; pin?: string; deviceId?: string };

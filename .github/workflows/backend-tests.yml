@@ -59,6 +59,18 @@ jobs:
           sleep 3
           STARTTLS_PORT=2525 NO_COLOR=1 deno test --cert "$RUNNER_TEMP/ca.pem" --allow-net --allow-env --allow-read --allow-sys backend/supabase/tests/mail.test.ts
 
+  web:
+    name: Web version in a real browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: python3 web/build_i18n.py --check
+      - run: |
+          cd "$RUNNER_TEMP" && npm init -y > /dev/null && npm install --no-audit --no-fund playwright@1.56.1
+          WEB_BROWSER=chrome NODE_PATH="$RUNNER_TEMP/node_modules" node "$GITHUB_WORKSPACE/web/tests/run.cjs"
+
   supabase:
     name: Migrations on a real Supabase stack
     runs-on: ubuntu-latest

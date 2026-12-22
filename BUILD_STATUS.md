@@ -447,7 +447,7 @@ Not built: live picture, product model (upload or training), online payment (cas
 ## Subscriptions and camera box (migration 0017)
 
 - One subscription per venue: 150 EUR a month with everything and 1 camera, each further camera 50 EUR. Cash, confirmed by the Super Admin. Renews hourly by `cron` job `stockvision-subscriptions`, closes by itself after 7 unpaid days, opens when the cash is confirmed. Enforced by restrictive row level security policies (`venue_subscription`) and `venue_allows`.
-- Cameras need only a stream link (migration 0021). One recorder server of ours (`gateway/`, set up with Actions > Set up recorder) reads all links. Tested with a real encrypted HLS stream, not yet with a real camera; no analyser (product model) exists yet. Internet loss at a venue is a gap in the recording.
+- Camera box 0.6 (`gateway/`): records and analyses offline, sends afterwards. Tested with ffmpeg test pictures through a power cut, a wrong clock, missing internet and lost answers; not with a real camera, and no analyser (product model) exists yet.
 
 ## Accounts (migration 0018)
 
@@ -461,3 +461,9 @@ More Super Admins: Supabase > Authentication > Add user, then `select private.ma
 - Three templates in `functions/_shared/mail-templates.ts` (invitation, password, announcement), all texts in 11 languages in `mail-texts.ts`. The language is chosen per customer.
 - Announcements: Super Admin > Account > Announcements. Own text per language, no automatic translation. The app asks the server to send 5 at a time; nobody gets one twice.
 - Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.
+
+Migration 0022: a central recorder reading public links (0021) was tried and taken back. Every venue has its own recorder box, because only that records through an internet outage. Through a power cut it records as long as a UPS feeds the cameras, their switch, the DVR and the box.
+
+## Web version (migration 0023, `web/`)
+
+Same areas and languages as the app, see `web/README.md`. Functions called from the browser use `_shared/web.ts` (CORS). With a web address set, links in emails open the web version, which also offers the app on an iPhone. Tested in a real browser against a stand-in server, not yet against the live one. Stock counting stays in the app.

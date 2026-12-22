@@ -1,12 +1,13 @@
 // Mint a short-lived signed URL only for a recording linked to an activity the caller can read.
 // RLS validates owner scope or the employee's active, non-revoked venue session.
+import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const URL_TTL_SECONDS = 60;
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const authorization = req.headers.get('authorization');
   if (!authorization) return json({ error: 'unauthorized' }, 401);
