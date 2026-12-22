@@ -63,7 +63,7 @@ struct AdminSetupView: View {
             .navigationTitle(tenant?.name ?? tr("New customer")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tenantId == nil ? tr("Cancel") : tr("Continue later"), action: onClose) } }
         }
-        .preferredColorScheme(.dark).interactiveDismissDisabled()
+        .modalRoot().interactiveDismissDisabled()
         .task { if tenantId != nil { await load(); if step == .venue, venue != nil { step = next(after: .venue) } } }
     }
 

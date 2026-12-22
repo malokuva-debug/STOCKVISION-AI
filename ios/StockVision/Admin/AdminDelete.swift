@@ -52,7 +52,7 @@ struct DeleteTenantView: View {
                 Button { Task { await delete() } } label: { HStack(spacing: 8) { if busy { ProgressView().tint(.white) } else { Image(systemName: "trash.fill") }; Text(tr("Delete for ever")) }.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 15).background(SV.danger.opacity(matches && !busy ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }.buttonStyle(.plain).disabled(!matches || busy)
                 Button(tr("Cancel")) { dismiss() }.buttonStyle(SVSecondaryButtonStyle()).disabled(busy)
             }.padding(20)
-        }.scrollDismissesKeyboard(.interactively).svBackdrop().interactiveDismissDisabled(busy).preferredColorScheme(.dark)
+        }.scrollDismissesKeyboard(.interactively).svBackdrop().interactiveDismissDisabled(busy).modalRoot()
     }
     private func line(_ icon: String, _ text: String) -> some View { HStack(spacing: 12) { Image(systemName: icon).foregroundStyle(SV.danger).frame(width: 24); Text(text).font(.subheadline).foregroundStyle(.white) } }
     private func delete() async {

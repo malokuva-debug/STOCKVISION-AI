@@ -256,7 +256,7 @@ struct AnnouncementEditor: View {
             .navigationTitle(tr("New announcement")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close"), action: onClose).disabled(busy) } }
         }
-        .preferredColorScheme(.dark).interactiveDismissDisabled()
+        .modalRoot().interactiveDismissDisabled()
         .onChange(of: draft) { _, d in if !done { d.store() } }
         .onChange(of: draft.main) { _, m in language = m }
         .task { do { audience = try await api.adminAudience() } catch { message = goMessage(error) } }

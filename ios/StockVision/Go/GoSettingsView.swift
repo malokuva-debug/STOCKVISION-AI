@@ -75,7 +75,7 @@ struct GoSettingsView: View {
             .confirmationDialog(tr("Sign out?"), isPresented: $confirmSignOut, titleVisibility: .visible) { Button(tr("Sign out"), role: .destructive, action: onSignOut) }
             .fullScreenCover(isPresented: $changingPin) {
                 VenuePinView(api: store.api, venue: VenueRef(id: store.venueId, name: store.venue?.name ?? workspace.venueName), purpose: .change,
-                             onDone: { changingPin = false; pinChanged = true }, onCancel: { changingPin = false }, onForgot: { changingPin = false; onSignOut() }).preferredColorScheme(.dark)
+                             onDone: { changingPin = false; pinChanged = true }, onCancel: { changingPin = false }, onForgot: { changingPin = false; onSignOut() }).modalRoot()
             }
             .alert(tr("The venue PIN was changed."), isPresented: $pinChanged) { Button(tr("OK"), role: .cancel) {} }
         }
@@ -176,7 +176,7 @@ private struct ProfileScreen: View {
             Section { Button(tr("Save")) { Task { busy = true; message = await store.save(OwnerProfile(displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(80)), currency: currency)) ?? tr("Saved."); busy = false } }.disabled(busy) }
             if let message { Text(message).font(.footnote) }
         }
-        .svScreen().navigationTitle(tr("Profile")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Profile")).navigationBarTitleDisplayMode(.inline)
         .onAppear { if let p = store.profile { name = p.displayName; currency = p.currency } }
     }
 }
@@ -193,7 +193,7 @@ struct PasswordScreen: View {
                 footer: { Text(!two.isEmpty && one != two ? tr("The passwords do not match.") : tr("At least 8 characters.")) }
             Button(tr("Change password")) { Task { busy = true; await change(); busy = false } }.disabled(busy || one.count < 8 || one != two)
             if let message { Text(message).font(.footnote) }
-        }.svScreen().navigationTitle(tr("Change password")).navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(tr("Change password")).navigationBarTitleDisplayMode(.inline)
     }
     private func change() async {
         do { try await api.changePassword(one) } catch { message = goMessage(error); return }
@@ -247,7 +247,7 @@ private struct NotificationScreen: View {
                 }
             }.disabled(!store.prefs.enabled)
             if let error { Text(error).font(.footnote).foregroundStyle(SV.danger) }
-        }.tint(SV.accent).svScreen().navigationTitle(tr("Notifications")).navigationBarTitleDisplayMode(.inline)
+        }.tint(SV.accent).navigationTitle(tr("Notifications")).navigationBarTitleDisplayMode(.inline)
         .task { await notifier.refreshStatus() }
         .onChange(of: phase) { _, p in if p == .active { Task { await notifier.refreshStatus() } } }
         .onChange(of: store.prefs.enabled) { _, on in if on { Task { await notifier.ask() } } }
@@ -293,7 +293,7 @@ struct ScheduleScreen: View {
             } else if message == nil { ProgressView() }
             if let message { Text(message).font(.footnote) }
         }
-        .tint(SV.accent).svScreen().navigationTitle(tr("Recognition hours")).navigationBarTitleDisplayMode(.inline)
+        .tint(SV.accent).navigationTitle(tr("Recognition hours")).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 

@@ -41,7 +41,7 @@ struct WorkerPINLoginView: View {
             .navigationTitle(tr("Employee sign-in")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
-        .presentationDetents([.medium]).preferredColorScheme(.dark)
+        .presentationDetents([.medium]).modalRoot()
     }
 
     private func signIn() async {

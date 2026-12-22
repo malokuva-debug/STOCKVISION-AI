@@ -152,6 +152,6 @@ struct SubscriptionClosedView: View {
                         .padding(14).background(SV.raised)
                 }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Back"), action: onBack) }; ToolbarItem(placement: .confirmationAction) { Button(tr("Check again")) { Task { await onRecheck() } } } }
-        }.preferredColorScheme(.dark)
+        }.modalRoot()
     }
 }
