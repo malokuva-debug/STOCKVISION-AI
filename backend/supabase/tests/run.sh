@@ -15,13 +15,13 @@ for base in migrations unified; do
     if [[ $base == unified && $(basename "$f") == 0001_* ]]; then q -d "$db" -f "$root/supabase/schema.sql"; continue; fi
     q -d "$db" --single-transaction -f "$f" || { echo "FAILED: $base $(basename "$f")"; exit 1; }
   done
-  for f in 0014_owner_app 0015_venue_pin_and_simple_products 0016_platform_admin 0017_subscriptions_and_offline_cameras 0018_invited_customers 0019_own_email 0020_mail_ports_and_safe_updates; do q -d "$db" --single-transaction -f "$mig/$f.sql"; done   # must be safe to run twice
+  for f in 0014_owner_app 0015_venue_pin_and_simple_products 0016_platform_admin 0017_subscriptions_and_offline_cameras 0018_invited_customers 0019_own_email 0020_mail_ports_and_safe_updates 0021_camera_links; do q -d "$db" --single-transaction -f "$mig/$f.sql"; done   # must be safe to run twice
   q -d "$db" -c "update public.platform_settings set new_account_status = 'active', billing = '{\"trial_days\": 30}'"      # the older tests need open venues; subscriptions.sql resets this
   # Supabase loads "safeupdate" for app requests: update and delete need a where clause. Plain PostgreSQL does not, so look for it here.
   bad=$(q -d "$db" -At -c "select distinct p.proname || ': ' || left(trim(s), 120) from pg_proc p join pg_namespace n on n.oid = p.pronamespace, regexp_split_to_table(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), ';') s
     where n.nspname in ('public', 'private') and p.prolang in (select oid from pg_language where lanname in ('sql', 'plpgsql')) and s ~* '(\mupdate\s+(public|private|vault|auth)\.\w+(\s+\w+)?\s+set\M|\mdelete\s+from\M)' and s !~* '\mwhere\M'")
   [[ -z $bad ]] || { echo "FAILED: $base, update or delete without where:"; echo "$bad"; exit 1; }
-  for t in isolation owner_app venue_pin platform_admin subscriptions invited own_email; do
+  for t in isolation owner_app venue_pin platform_admin subscriptions invited own_email camera_links; do
     [[ $base == unified && $t == isolation ]] && continue    # its fixtures predate product_variants; owner_app covers both
     q -d "$db" -At -f "$here/$t.sql" > /tmp/svtest.out || { echo "FAILED: $base $t"; exit 1; }
     echo "$base / $t: $(tail -1 /tmp/svtest.out)"

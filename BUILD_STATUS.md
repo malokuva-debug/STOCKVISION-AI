@@ -447,7 +447,7 @@ Not built: live picture, product model (upload or training), online payment (cas
 ## Subscriptions and camera box (migration 0017)
 
 - One subscription per venue: 150 EUR a month with everything and 1 camera, each further camera 50 EUR. Cash, confirmed by the Super Admin. Renews hourly by `cron` job `stockvision-subscriptions`, closes by itself after 7 unpaid days, opens when the cash is confirmed. Enforced by restrictive row level security policies (`venue_subscription`) and `venue_allows`.
-- Camera box 0.6 (`gateway/`): records and analyses offline, sends afterwards. Tested with ffmpeg test pictures through a power cut, a wrong clock, missing internet and lost answers; not with a real camera, and no analyser (product model) exists yet.
+- Cameras need only a stream link (migration 0021). One recorder server of ours (`gateway/`, set up with Actions > Set up recorder) reads all links. Tested with a real encrypted HLS stream, not yet with a real camera; no analyser (product model) exists yet. Internet loss at a venue is a gap in the recording.
 
 ## Accounts (migration 0018)
 

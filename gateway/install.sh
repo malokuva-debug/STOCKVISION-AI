@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-# Installs the STOCKVISION GO camera box on Debian, Ubuntu or Raspberry Pi OS.  Usage: sudo bash gateway/install.sh
+# Installs or updates the STOCKVISION GO recorder on Debian or Ubuntu. Called by backend/deploy/recorder.sh, which also creates the config.
+# Usage: sudo bash gateway/install.sh <config.json>      (the file is moved away, it holds the recorder's key)
 set -euo pipefail
-[[ $EUID == 0 ]] || { echo "Run with sudo."; exit 1; }
+[[ $EUID == 0 && -f ${1:-} ]] || { echo "Usage: sudo bash gateway/install.sh <config.json>"; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
-apt-get install -y ffmpeg python3
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=300 update -q && apt-get -o DPkg::Lock::Timeout=300 install -yq ffmpeg python3 ca-certificates
 id stockvision >/dev/null 2>&1 || useradd --system --home /var/lib/stockvision --shell /usr/sbin/nologin stockvision
 install -d -o stockvision -g stockvision -m 700 /var/lib/stockvision /etc/stockvision
+install -o stockvision -g stockvision -m 600 "$1" /etc/stockvision/config.json && rm -f "$1"
 rm -rf /opt/stockvision && mkdir -p /opt/stockvision && cp -r "$here/stockvision_gateway" /opt/stockvision/
-if [[ ! -f /etc/stockvision/config.json ]]; then
-  read -rp "Gateway id (from the app): " id; read -rsp "Token (from the app, not shown while you paste): " token; echo
-  python3 - "$here/config.example.json" "$id" 3<<<"$token" <<'PY'
-import json, os, sys
-c = json.load(open(sys.argv[1])); c["gateway_id"] = sys.argv[2].strip(); c["gateway_token"] = os.fdopen(3).read().strip()
-with os.fdopen(os.open("/etc/stockvision/config.json", os.O_WRONLY | os.O_CREAT, 0o600), "w") as f: json.dump(c, f, indent=2)
-PY
-  chown stockvision:stockvision /etc/stockvision/config.json
-fi
 cat > /etc/systemd/system/stockvision.service <<'UNIT'
 [Unit]
-Description=STOCKVISION GO camera box
-# starts right after power returns, with or without internet
+Description=STOCKVISION GO recorder
+Wants=network-online.target
+After=network-online.target
 StartLimitIntervalSec=0
 [Service]
 Type=notify
@@ -29,13 +24,20 @@ ExecStart=/usr/bin/python3 -m stockvision_gateway.agent /etc/stockvision/config.
 Restart=always
 RestartSec=3
 WatchdogSec=180
+UMask=0077
 NoNewPrivileges=yes
+CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+PrivateDevices=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/stockvision
 [Install]
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload && systemctl enable stockvision && systemctl restart stockvision
-sleep 3; systemctl --no-pager --lines 5 status stockvision
+sleep 4; systemctl is-active stockvision
