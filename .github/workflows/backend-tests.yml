@@ -47,8 +47,14 @@ jobs:
       - run: deno check backend/supabase/functions/*/index.ts
       # the emails, sent for real to a small SMTP server with TLS on this machine
       - run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2> /dev/null
-          TLS_DIR="$RUNNER_TEMP" deno test --allow-net --allow-env --allow-read --allow-sys --unsafely-ignore-certificate-errors=localhost backend/supabase/tests/mail.test.ts
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Test CA" -keyout ca-key.pem -out ca.pem 2> /dev/null
+          openssl req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout key.pem -out server.csr 2> /dev/null
+          printf 'subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\n' > ext
+          openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -days 2 -extfile ext -out cert.pem 2> /dev/null
+          cd "$GITHUB_WORKSPACE"
+          export TLS_DIR="$RUNNER_TEMP" NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/ca.pem"
+          NO_COLOR=1 deno test --cert "$RUNNER_TEMP/ca.pem" --allow-net --allow-env --allow-read --allow-sys backend/supabase/tests/mail.test.ts
 
   supabase:
     name: Migrations on a real Supabase stack

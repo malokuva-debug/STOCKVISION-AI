@@ -7,13 +7,13 @@ import { INVITE_MINUTES, inviteMail, type Mail, type Person, RESET_MINUTES, rese
 
 export interface MailConfig { host: string; port: number; username: string; password: string; from_email: string; from_name: string }
 /** not_set_up | login | connection | recipient | refused : what the app explains to the Super Admin. */
-export class MailError extends Error { constructor(public reason: string, detail = '') { super(`${reason} ${detail}`.trim()); } }
+export class MailError extends Error { constructor(public reason: string, detail = '', cause?: unknown) { super(`${reason} ${detail}`.trim(), { cause }); } }
 
 export function reasonOf(e: unknown): MailError {
   if (e instanceof MailError) return e;
   const x = e as { code?: string; responseCode?: number; message?: string };
   const reason = x.code === 'EAUTH' ? 'login' : ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ECONNREFUSED', 'ENOTFOUND', 'ETLS'].includes(x.code ?? '') ? 'connection' : x.code === 'EENVELOPE' ? 'recipient' : 'refused';
-  return new MailError(reason, `${x.code ?? ''} ${x.responseCode ?? ''}`);       // never the message: servers may repeat the user name in it
+  return new MailError(reason, `${x.code ?? ''} ${x.responseCode ?? ''}`, e);       // log only the message of this one: servers may repeat the user name in theirs
 }
 
 /** One connection for all messages of a request. Always call close(). */
