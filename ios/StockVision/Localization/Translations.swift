@@ -17,6 +17,9 @@ enum Translations {
     ]
 
     private static let sq_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Nëse ky email ka llogari, mesazhi është nisur.",
+        "Open in the app": "Hape në aplikacion",
+        "Continue in the browser": "Vazhdo në shfletues",
         "Install the app, then open this link on your iPhone:": "Instaloni aplikacionin, pastaj hapeni këtë lidhje në iPhone:",
         "Or enter this in the app:": "Ose shkruajeni këtë në aplikacion:",
         "Choose your language": "Zgjidhni gjuhën tuaj",
@@ -518,6 +521,9 @@ enum Translations {
     ]
 
     private static let de_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Wenn es zu dieser E-Mail ein Konto gibt, ist eine Nachricht unterwegs.",
+        "Open in the app": "In der App öffnen",
+        "Continue in the browser": "Im Browser fortfahren",
         "Install the app, then open this link on your iPhone:": "Installieren Sie die App und öffnen Sie dann diesen Link auf Ihrem iPhone:",
         "Or enter this in the app:": "Oder geben Sie dies in der App ein:",
         "Choose your language": "Sprache wählen",
@@ -1019,6 +1025,9 @@ enum Translations {
     ]
 
     private static let fr_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Si un compte existe pour cet e-mail, un message est en route.",
+        "Open in the app": "Ouvrir dans l’application",
+        "Continue in the browser": "Continuer dans le navigateur",
         "Install the app, then open this link on your iPhone:": "Installez l’application, puis ouvrez ce lien sur votre iPhone :",
         "Or enter this in the app:": "Ou saisissez ceci dans l’application :",
         "Choose your language": "Choisissez votre langue",
@@ -1520,6 +1529,9 @@ enum Translations {
     ]
 
     private static let es_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Si este correo tiene una cuenta, el mensaje está en camino.",
+        "Open in the app": "Abrir en la aplicación",
+        "Continue in the browser": "Continuar en el navegador",
         "Install the app, then open this link on your iPhone:": "Instala la aplicación y abre este enlace en tu iPhone:",
         "Or enter this in the app:": "O introduce esto en la aplicación:",
         "Choose your language": "Elige tu idioma",
@@ -2021,6 +2033,9 @@ enum Translations {
     ]
 
     private static let it_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Se questa e-mail ha un account, un messaggio è in arrivo.",
+        "Open in the app": "Apri nell’app",
+        "Continue in the browser": "Continua nel browser",
         "Install the app, then open this link on your iPhone:": "Installa l’app, poi apri questo link sul tuo iPhone:",
         "Or enter this in the app:": "Oppure inserisci questo nell’app:",
         "Choose your language": "Scegli la tua lingua",
@@ -2522,6 +2537,9 @@ enum Translations {
     ]
 
     private static let tr_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Bu e-postanın hesabı varsa mesaj yolda.",
+        "Open in the app": "Uygulamada aç",
+        "Continue in the browser": "Tarayıcıda devam et",
         "Install the app, then open this link on your iPhone:": "Uygulamayı yükleyin, sonra bu bağlantıyı iPhone’unuzda açın:",
         "Or enter this in the app:": "Veya bunu uygulamaya girin:",
         "Choose your language": "Dilinizi seçin",
@@ -3023,6 +3041,9 @@ enum Translations {
     ]
 
     private static let pt_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Se este e-mail tiver uma conta, a mensagem está a caminho.",
+        "Open in the app": "Abrir na aplicação",
+        "Continue in the browser": "Continuar no navegador",
         "Install the app, then open this link on your iPhone:": "Instale a aplicação e abra esta ligação no seu iPhone:",
         "Or enter this in the app:": "Ou introduza isto na aplicação:",
         "Choose your language": "Escolha o seu idioma",
@@ -3524,6 +3545,9 @@ enum Translations {
     ]
 
     private static let ar_: [String: String] = [
+        "If this email has an account, a message is on its way.": "إذا كان لهذا البريد حساب، فالرسالة في الطريق.",
+        "Open in the app": "الفتح في التطبيق",
+        "Continue in the browser": "المتابعة في المتصفح",
         "Install the app, then open this link on your iPhone:": "ثبّت التطبيق ثم افتح هذا الرابط على جهاز iPhone:",
         "Or enter this in the app:": "أو أدخل هذا في التطبيق:",
         "Choose your language": "اختر لغتك",
@@ -4025,6 +4049,9 @@ enum Translations {
     ]
 
     private static let ru_: [String: String] = [
+        "If this email has an account, a message is on its way.": "Если для этого адреса есть аккаунт, письмо уже отправлено.",
+        "Open in the app": "Открыть в приложении",
+        "Continue in the browser": "Продолжить в браузере",
         "Install the app, then open this link on your iPhone:": "Установите приложение, затем откройте эту ссылку на iPhone:",
         "Or enter this in the app:": "Или введите это в приложении:",
         "Choose your language": "Выберите язык",
@@ -4526,6 +4553,9 @@ enum Translations {
     ]
 
     private static let zh_: [String: String] = [
+        "If this email has an account, a message is on its way.": "如果此邮箱有账户，邮件已发出。",
+        "Open in the app": "在应用中打开",
+        "Continue in the browser": "在浏览器中继续",
         "Install the app, then open this link on your iPhone:": "请安装应用，然后在 iPhone 上打开此链接：",
         "Or enter this in the app:": "或在应用中输入：",
         "Choose your language": "选择你的语言",

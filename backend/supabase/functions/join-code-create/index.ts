@@ -1,6 +1,7 @@
+import { serve } from '../_shared/web.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { cors, json, randomCode, sha256 } from '../_shared/join.ts';
-Deno.serve(async req => {
+serve(async req => {
  if(req.method==='OPTIONS') return new Response('ok',{headers:cors(req)}); if(req.method!=='POST') return json({error:'method not allowed'},405);
  const auth=req.headers.get('authorization'); if(!auth?.startsWith('Bearer ')) return json({error:'unauthorized'},401);
  const url=Deno.env.get('SUPABASE_URL')!, anon=Deno.env.get('SUPABASE_ANON_KEY')!, service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;

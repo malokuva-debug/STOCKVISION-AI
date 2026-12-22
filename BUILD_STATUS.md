@@ -463,3 +463,7 @@ More Super Admins: Supabase > Authentication > Add user, then `select private.ma
 - Tested against a small TLS mail server in the Backend Tests, not yet with a real provider.
 
 Migration 0022: a central recorder reading public links (0021) was tried and taken back. Every venue has its own recorder box, because only that records through an internet outage. Through a power cut it records as long as a UPS feeds the cameras, their switch, the DVR and the box.
+
+## Web version (migration 0023, `web/`)
+
+Same areas and languages as the app, see `web/README.md`. Functions called from the browser use `_shared/web.ts` (CORS). With a web address set, links in emails open the web version, which also offers the app on an iPhone. Tested in a real browser against a stand-in server, not yet against the live one. Stock counting stays in the app.
