@@ -36,6 +36,8 @@ final class GoScreensTests: XCTestCase {
                                                        row(3, "action_required", "disappeared", #""Coca-Cola — 330 ml""#, 65, "acknowledged"), row(4, "suspicious", "needs_review", "null", 300, "resolved")].joined(separator: ",") + "]")
             case "activity_detail": return (200, #"{"id":"d0000000-0000-4000-8000-000000000003","location_id":"\#(a)","venue_name":"Central Café","camera_id":null,"camera_name":"Counter camera","product_name":"Coca-Cola — 330 ml","classification":"action_required","kind":"disappeared","title":"Action Required","description":"D","occurred_at":"\#(iso(65))","confidence":0.88,"status":"acknowledged","fill_state":"full","recording":"available","recording_started_at":"\#(iso(66))","timeline":[{"at":"\#(iso(65))","action":"created","actor":"system"},{"at":"\#(iso(20))","action":"acknowledged","actor":"owner"}],"notes":[{"at":"\#(iso(20))","text":"Asked the morning shift."}],"related":[{"id":"d0000000-0000-4000-8000-000000000009","classification":"suspicious","title":"T","occurred_at":"\#(iso(200))","status":"open"}]}"#)
             case "cameras": return (200, #"[{"id":"c1","name":"Counter camera","kind":"rtsp","connection_state":"online","last_seen_at":"\#(iso(0.2))","last_health_check_at":"\#(iso(0.2))","is_active":true},{"id":"c2","name":"Entrance","kind":"onvif","connection_state":"online","last_seen_at":"\#(iso(30))","last_health_check_at":"\#(iso(30))","is_active":true},{"id":"c3","name":"Terrace","kind":"rtsp","connection_state":"unconfigured","last_seen_at":null,"last_health_check_at":null,"is_active":true}]"#)
+            case "venues_with_pin": return (200, #"["\#(a)"]"#)
+            case "verify_venue_pin": return (200, #"{"status":"wrong","left":4}"#)
             case "owners": return (200, #"[{"display_name":"Arta","currency":"EUR"}]"#)
             case "jpg", "venue.jpg", "profile.jpg": return (404, "{}")
             default: return (200, "[]")
@@ -68,7 +70,7 @@ final class GoScreensTests: XCTestCase {
     }
     private func tabs(_ tab: AppTab) throws -> some View {
         GoTabsView(workspace: try Workspace.openVenue(id: venue, name: "Central Café", api: api, userId: "aaaaaaaa-0000-0000-0000-000000000001"), api: api, venueId: venue,
-                   email: "arta@example.com", initialTab: tab, onOpenVenue: { _, _ in }, onSwitchVenue: {}, onSignOut: {})
+                   email: "arta@example.com", initialTab: tab, asksForNotifications: false, onOpenVenue: { _, _ in }, onSwitchVenue: {}, onSignOut: {})
             .environment(\.locale, GoFormat.locale)
     }
 
@@ -101,12 +103,61 @@ final class GoScreensTests: XCTestCase {
         } }
     }
 
+    private func database() throws -> LocalDatabase {
+        let db = try LocalDatabase(appSupport: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)); try db.seedCategories(); return db
+    }
+
+    func testProductIsNameAndPrice() throws {
+        let db = try database()
+        try db.saveProduct(id: nil, name: "  Cappuccino ", price: 1.5)
+        XCTAssertThrowsError(try db.saveProduct(id: nil, name: "cappuccino", price: 2), "no second product with the same name")
+        XCTAssertThrowsError(try db.saveProduct(id: nil, name: " ", price: 2))
+        var p = try XCTUnwrap(db.simpleProducts().first); XCTAssertEqual(p.name, "Cappuccino"); XCTAssertEqual(p.price, 1.5)
+        try db.saveProduct(id: p.id, name: "Cappuccino", price: 1.8)
+        let payload = try db.syncPayload(keys: try db.outboxKeys(), locationId: venue, ownerId: "o")
+        XCTAssertEqual(payload["products"]?.count, 1); XCTAssertEqual(payload["product_variants"]?.count, 1)
+        XCTAssertEqual(payload["location_products"]?.count, 1, "sent once, or the server refuses the batch")
+        XCTAssertEqual(payload["location_products"]?.first?["selling_price"] as? Double, 1.8)
+        XCTAssertEqual(try db.inventoryOverview().first?.variantName, "Cappuccino", "the technical variant name is never shown")
+        // the server's copy comes back: another price wins, nothing is doubled, whatever the letter case of the id
+        try db.clearOutbox(try db.outboxKeys())
+        try db.applyRemote(products: [["id": p.id.uppercased(), "name": "Cappuccino", "is_active": true]], variants: [], inventory: [], movements: [], prices: [["product_id": p.id, "selling_price": 2.0]])
+        XCTAssertEqual(try db.simpleProducts().count, 1); p = try XCTUnwrap(db.simpleProducts().first); XCTAssertEqual(p.price, 2)
+        try db.archiveProduct(id: p.id); XCTAssertTrue(try db.simpleProducts().isEmpty)
+    }
+
+    func testPriceTyping() {
+        XCTAssertEqual(ProductEditor.price("1,50"), 1.5); XCTAssertEqual(ProductEditor.price(" 2.256 "), 2.26); XCTAssertEqual(ProductEditor.price("0"), 0)
+        for bad in ["", "1,2,3", "abc", "-1"] { XCTAssertNil(ProductEditor.price(bad), bad) }
+    }
+
+    func testPinRules() async throws {
+        for weak in ["0000", "1234", "8765"] { XCTAssertTrue(VenuePinView.isWeak(weak), weak) }
+        XCTAssertFalse(VenuePinView.isWeak("7391"))
+        let r = try await api.verifyVenuePin(venue, "1111"); XCTAssertEqual(r.status, "wrong"); XCTAssertEqual(r.left, 4)
+        let withPin = try await api.venuesWithPin(); XCTAssertEqual(withPin, [venue])
+    }
+
+    func testNotificationsOnlyForNewAndWanted() async throws {
+        let list = try await api.activities(ActivityFilter()); let prefs = NotificationPrefs()
+        XCTAssertTrue(GoNotifier.fresh(list, seen: nil, prefs: prefs).isEmpty, "the first check announces nothing")
+        XCTAssertEqual(GoNotifier.fresh(list, seen: [list[1].id], prefs: prefs).map { $0.id }, [list[2].id, list[3].id], "sales are off by default, seen ones are skipped")
+        var off = prefs; off.enabled = false; XCTAssertTrue(GoNotifier.fresh(list, seen: [], prefs: off).isEmpty)
+    }
+
     func testScreens() async throws {
         try await shoot("1-dashboard", try tabs(.dashboard))
         try await shoot("2-activities", try tabs(.activities))
         try await shoot("3-camera", try tabs(.camera))
         try await shoot("4-venues", try tabs(.venues))
         try await shoot("5-settings", try tabs(.settings))
+        let lang = LanguageStore()
+        try await shoot("11-choose-venue", VenueGateView(auth: api.auth, api: api, onOpen: { _ in }, onSignOut: {}).environmentObject(lang))
+        try await shoot("12-pin", VenuePinView(api: api, venue: VenueRef(id: venue, name: "Central Café"), onDone: {}, onCancel: {}, onForgot: {}))
+        let db = try database()
+        for (n, p) in [("Cappuccino", 1.5), ("Coca-Cola", 2), ("Macchiato", 1.2)] { try db.saveProduct(id: nil, name: n, price: p) }
+        try await shoot("13-products", NavigationStack { GoProductsView(db: db, refreshToken: 0, currency: "EUR") })
+        try await shoot("14-product", ProductEditor(db: db, product: try db.simpleProducts()[0], currency: "EUR", onChange: {}))
         try await shoot("6-detail", NavigationStack { ActivityDetailScreen(api: api, id: "x", onChange: {}) })
         try await shoot("7-schedule", NavigationStack { ScheduleScreen(store: GoStore(api: api, venueId: venue), venueId: venue) })
         UserDefaults.standard.set("sq", forKey: L10nKeys.language)

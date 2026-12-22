@@ -9,10 +9,7 @@ struct GoDashboardView: View {
     let openCamera: () -> Void
 
     private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let base = hour >= 5 && hour < 12 ? tr("Good Morning") : (hour >= 12 && hour < 18 ? tr("Good Afternoon") : tr("Good Evening"))
-        let name = store.profile?.displayName.trimmingCharacters(in: .whitespaces) ?? ""
-        return name.isEmpty ? base : "\(base), \(name)"
+        GoFormat.greeting(store.profile?.displayName ?? "")
     }
     private var here: [ActivityItem] { Array(store.recent.filter { $0.locationId == store.venueId }.prefix(5)) }
 
@@ -36,7 +33,7 @@ struct GoDashboardView: View {
                     recentSection
                     HStack(spacing: 10) {
                         NavigationLink { InventoryView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Inventory"), "shippingbox") }
-                        NavigationLink { ContentView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Products"), "square.grid.2x2") }
+                        NavigationLink { GoProductsView(db: db, refreshToken: refreshToken, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR") } label: { shortcut(tr("Products"), "square.grid.2x2") }
                     }
                 }
                 .padding(16)

@@ -1,68 +1,76 @@
 import SwiftUI
 
-/// Redeems an owner-issued invitation. PIN is sent only over HTTPS to the trusted Edge Function.
+/// Venues this phone joined as a worker, so the worker can sign in again with just a PIN.
+enum WorkerVenues {
+    struct Venue: Codable, Identifiable, Hashable { let id: String; let name: String }
+    private static let key = "workerVenues"
+    static var all: [Venue] { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Venue].self, from: $0) } ?? [] }
+    static func add(_ new: [Venue]) {
+        let ids = Set(new.map { $0.id })
+        if let data = try? JSONEncoder().encode(all.filter { !ids.contains($0.id) } + new) { UserDefaults.standard.set(data, forKey: key) }
+    }
+}
+
+/// Redeems an owner-issued invitation and signs the worker in. The PIN goes only over HTTPS to the trusted Edge Function.
 struct WorkerJoinView: View {
+    @ObservedObject var store: WorkerSessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
-    @State private var displayName = ""
+    @State private var name = ""
     @State private var pin = ""
-    @State private var confirmation = ""
+    @State private var repeated = ""
     @State private var working = false
-    @State private var result: String?
     @State private var error: String?
+
+    private var ready: Bool {
+        !working && !code.trimmingCharacters(in: .whitespaces).isEmpty && !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && (4...8).contains(pin.count) && pin.allSatisfy(\.isNumber) && pin == repeated
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Invitation") {
-                    TextField("JOIN CODE", text: $code)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    TextField("Your name", text: $displayName).textContentType(.name)
-                }
-                Section("Create your venue PIN") {
-                    SecureField("4–8 digit PIN", text: $pin).keyboardType(.numberPad)
-                    SecureField("Confirm PIN", text: $confirmation).keyboardType(.numberPad)
-                    Text("Your PIN is used for employee access. Do not reuse your account password.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if let result { Text(result).foregroundStyle(.green) }
-                if let error { Text(error).foregroundStyle(.red) }
-                Button {
-                    Task { await redeem() }
-                } label: {
-                    HStack { Spacer(); if working { ProgressView() }; Text("Join business").fontWeight(.semibold); Spacer() }
-                }
-                .disabled(working || code.trimmingCharacters(in: .whitespaces).isEmpty || displayName.trimmingCharacters(in: .whitespaces).isEmpty || pin != confirmation || !(4...8).contains(pin.count) || !pin.allSatisfy(\.isNumber))
+            SVForm {
+                Section {
+                    TextField(tr("Join code"), text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.body.monospaced())
+                    TextField(tr("Your name"), text: $name).textContentType(.name)
+                } footer: { Text(tr("The owner of the venue sends you this code.")) }
+                Section {
+                    SecureField(tr("Your PIN (4 to 8 digits)"), text: $pin).keyboardType(.numberPad)
+                    SecureField(tr("Repeat the PIN"), text: $repeated).keyboardType(.numberPad)
+                } footer: { Text(tr("You sign in with this PIN from now on.")) }
+                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
+                Button { Task { await join() } } label: { HStack { Spacer(); if working { ProgressView() }; Text(tr("Join")).fontWeight(.semibold); Spacer() } }.disabled(!ready)
             }
-            .navigationTitle("Join a team")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .navigationTitle(tr("Join a team")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
         .preferredColorScheme(.dark)
     }
 
-    private func redeem() async {
-        guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey,
-              let url = URL(string: base + "/functions/v1/join-code-redeem") else {
-            error = "Online joining is not configured in this build."; return
-        }
-        working = true; error = nil; result = nil
+    private func join() async {
+        guard let base = SupabaseConfig.baseString, let key = SupabaseConfig.anonKey, let url = URL(string: base + "/functions/v1/join-code-redeem") else { error = goMessage(BackendError.notConfigured); return }
+        working = true; error = nil
         defer { working = false }
+        struct Reply: Decodable { let venues: [WorkerVenues.Venue]? }
         do {
-            var request = URLRequest(url: url)
+            var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = "POST"
-            request.timeoutInterval = 20
             request.setValue(key, forHTTPHeaderField: "apikey")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: ["code": code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), "displayName": displayName.trimmingCharacters(in: .whitespacesAndNewlines), "pin": pin])
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "displayName": name.trimmingCharacters(in: .whitespacesAndNewlines), "pin": pin])
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw BackendError.invalidResponse }
-            let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            guard (200..<300).contains(http.statusCode), payload["joined"] as? Bool == true else {
-                throw BackendError.http(http.statusCode, payload["error"] as? String ?? "Invitation could not be redeemed.")
+            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+            case 200..<300: break
+            case 401: error = tr("This code is wrong, expired or already used. Ask the owner for a new one."); return
+            case 400: error = tr("This PIN is too easy to guess. Choose another one."); return
+            case 409: error = tr("This PIN is already used at this venue. Choose another one."); return
+            case 503, 404: error = tr("Worker sign-in is not switched on yet. The owner has to finish the server setup."); return
+            default: throw BackendError.invalidResponse
             }
-            result = "Invitation accepted. Your owner can now assign your access and provide your employee sign-in details."
-            pin = ""; confirmation = ""
-        } catch { self.error = error.localizedDescription }
+            let venues = try JSONDecoder().decode(Reply.self, from: data).venues ?? []
+            WorkerVenues.add(venues)
+            guard let venue = venues.first else { throw BackendError.invalidResponse }
+            try await store.signIn(locationId: venue.id, pin: pin, deviceId: WorkerPINLoginView.installationID)
+        } catch { self.error = WorkerPINLoginView.message(error) }
     }
 }

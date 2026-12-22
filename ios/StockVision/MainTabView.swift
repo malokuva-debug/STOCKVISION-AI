@@ -131,7 +131,7 @@ struct DashboardView: View {
                                 .foregroundStyle(SV.textSecondary)
                         }
                         NavigationLink {
-                            ContentView(db: db, refreshToken: refreshToken)
+                            GoProductsView(db: db, refreshToken: refreshToken, currency: Locale.current.currency?.identifier ?? "EUR")
                         } label: {
                             Label("Products", systemImage: "square.grid.2x2")
                                 .font(.caption.weight(.semibold)).frame(maxWidth: .infinity).padding(12)
@@ -216,7 +216,7 @@ struct DashboardView: View {
     private func load() {
         items = (try? db.inventoryOverview()) ?? []
         movements = (try? db.recentMovements(limit: 5)) ?? []
-        productCount = (try? db.products().count) ?? 0
+        productCount = (try? db.simpleProducts().count) ?? 0
     }
 }
 
@@ -352,7 +352,7 @@ struct InventoryView: View {
             Group {
                 if items.isEmpty {
                     ContentUnavailableView(tr("No products yet"), systemImage: "shippingbox",
-                                           description: Text(tr("Add a product and a variant in the Products tab, then set its stock here.")))
+                                           description: Text(tr("Add a product first, then set its stock here.")))
                 } else {
                     List {
                         Section {
@@ -405,7 +405,7 @@ private struct InventoryRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.variantName).font(.headline)
-                Text(item.productName).font(.caption).foregroundStyle(.secondary)
+                if item.productName != item.variantName { Text(item.productName).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             if let quantity = item.quantity {
@@ -451,7 +451,7 @@ private struct StockEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SVForm {
                 Section(item.productName) {
                     Text(item.variantName).font(.headline)
                 }
@@ -560,7 +560,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SVForm {
                 Section {
                     HStack(spacing: 13) {
                         Image(systemName: "person.crop.circle.fill").font(.system(size: 43)).foregroundStyle(SV.textSecondary)

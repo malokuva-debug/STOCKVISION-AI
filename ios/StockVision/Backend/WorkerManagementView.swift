@@ -70,7 +70,7 @@ struct WorkerManagementView: View {
     private var ownerID: String? { api?.auth.session?.userId }
 
     var body: some View {
-        List {
+        SVForm {
             Section(tr("New invitation")) {
                 TextField(tr("Invitation label"), text: $label)
                 Picker(tr("Maximum uses"), selection: $maxUses) { ForEach([1, 3, 5, 10, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) } }
@@ -126,7 +126,7 @@ struct WorkerManagementView: View {
         .task { await load() }
         .sheet(item: $editing) { worker in
             NavigationStack {
-                Form { Section { PermissionToggles(selection: $editPermissions) } footer: { Text(tr("The worker signs in again after a change.")) } }
+                SVForm { Section { PermissionToggles(selection: $editPermissions) } footer: { Text(tr("The worker signs in again after a change.")) } }
                     .svScreen().navigationTitle(worker.display_name).navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { editing = nil } }

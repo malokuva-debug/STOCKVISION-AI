@@ -15,10 +15,12 @@ struct GoTabsView: View {
     @State private var showSchedule = false
     @State private var bannerActivity: BannerTarget?
     @Environment(\.scenePhase) private var phase
+    private let asksForNotifications: Bool
     private struct BannerTarget: Identifiable { let id: String }
 
-    init(workspace: Workspace, api: BackendAPI, venueId: String, email: String?, initialTab: AppTab = .dashboard, onOpenVenue: @escaping (String, String) -> Void,
+    init(workspace: Workspace, api: BackendAPI, venueId: String, email: String?, initialTab: AppTab = .dashboard, asksForNotifications: Bool = true, onOpenVenue: @escaping (String, String) -> Void,
          onSwitchVenue: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+        self.asksForNotifications = asksForNotifications
         self.workspace = workspace; self.email = email; self.onOpenVenue = onOpenVenue; self.onSwitchVenue = onSwitchVenue; self.onSignOut = onSignOut
         _sync = ObservedObject(wrappedValue: workspace.sync)
         _tab = State(initialValue: initialTab)
@@ -33,7 +35,7 @@ struct GoTabsView: View {
             case .activities: GoActivitiesView(store: store, filter: $filter)
             case .camera: GoCameraView(store: store, db: workspace.db, openActivities: showActivities, openSchedule: { showSchedule = true; tab = .settings })
             case .venues: GoVenuesView(store: store, workspace: workspace, path: $venuePath, openWorkspace: onOpenVenue, openActivities: showActivities)
-            case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
+            case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, products: { AnyView(GoProductsView(db: workspace.db, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? "EUR")) }, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { GoTabBar(tab: $tab, risks: store.summary?.openRisks ?? 0) }
@@ -46,8 +48,18 @@ struct GoTabsView: View {
         }
         .preferredColorScheme(.dark)
         .task { await store.run() }
+        .task {
+            guard asksForNotifications else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)       // let the venue appear first
+            if !Task.isCancelled, store.prefs.enabled { await GoNotifier.shared.ask() }
+        }
+        .onReceive(GoNotifier.shared.$openActivityId) { id in
+            guard let id else { return }
+            bannerActivity = BannerTarget(id: id)
+            Task { GoNotifier.shared.openActivityId = nil }
+        }
         .onChange(of: sync.remoteTick) { _, _ in Task { await store.refresh() } }
-        .onChange(of: phase) { _, p in if p == .active { Task { await store.refresh() } } }
+        .onChange(of: phase) { _, p in if p == .active { Task { await store.refresh(); await GoNotifier.shared.refreshStatus() } } else if p == .background { GoNotifier.shared.scheduleCheck() } }
     }
 
     private func showActivities(_ f: ActivityFilter) { filter = f; tab = .activities }

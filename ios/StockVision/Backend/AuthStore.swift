@@ -28,6 +28,8 @@ enum BackendError: LocalizedError {
 /// Supabase (GoTrue) authentication over plain REST. No third-party SDK.
 @MainActor
 final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    /// One store for the whole app: two would each use up the same refresh token and sign the owner out.
+    static let shared = AuthStore()
     @Published private(set) var session: AuthSession?
     @Published var isWorking = false
     @Published var errorMessage: String?
@@ -35,6 +37,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
 
     private let account = "supabase-session"
     private var webSession: ASWebAuthenticationSession?
+    private var refreshing: Task<Void, Error>?
 
     override init() {
         super.init()
@@ -145,14 +148,21 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     func validAccessToken() async throws -> String {
         guard let current = session else { throw BackendError.notSignedIn }
         if current.expiresAt > Date() { return current.accessToken }
-        do {
-            let json = try await authRequest(path: "auth/v1/token?grant_type=refresh_token",
-                                             body: ["refresh_token": current.refreshToken])
-            try applyTokenResponse(json)
-        } catch BackendError.http(let code, let message) where code == 400 || code == 401 {
-            signOut()
-            throw BackendError.http(code, message)
+        // Several requests can find the token expired at the same moment; they share one refresh.
+        if refreshing == nil {
+            refreshing = Task {
+                defer { refreshing = nil }
+                do {
+                    let json = try await authRequest(path: "auth/v1/token?grant_type=refresh_token",
+                                                     body: ["refresh_token": current.refreshToken])
+                    if session?.refreshToken == current.refreshToken { try applyTokenResponse(json) }     // not after a sign-out meanwhile
+                } catch BackendError.http(let code, let message) where code == 400 || code == 401 {
+                    if session?.refreshToken == current.refreshToken { signOut() }
+                    throw BackendError.http(code, message)
+                }
+            }
         }
+        try await refreshing?.value
         guard let refreshed = session else { throw BackendError.notSignedIn }
         return refreshed.accessToken
     }

@@ -120,7 +120,7 @@ private struct AddCameraSheet: View {
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            Form {
+            SVForm {
                 Section { TextField(tr("Name, e.g. Counter camera"), text: $name) }
                 Section {
                     Picker(tr("Connection"), selection: $kind) { Text("DVR / RTSP").tag("rtsp"); Text("ONVIF").tag("onvif"); Text(tr("This phone")).tag("phone") }

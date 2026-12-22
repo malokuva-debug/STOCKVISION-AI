@@ -1,54 +1,51 @@
 import SwiftUI
 
+/// Sign-in for a worker who joined on this phone before.
 struct WorkerPINLoginView: View {
-    let locationId: String
+    @ObservedObject var store: WorkerSessionStore
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var store = WorkerSessionStore()
+    @State private var venueId = WorkerVenues.all.first?.id ?? ""
     @State private var pin = ""
     @State private var working = false
-    @State private var message: String?
-    @State private var deviceId = WorkerPINLoginView.installationID
+    @State private var error: String?
 
-    private static var installationID: String {
+    static var installationID: String {
         let key = "stockvision-worker-device-id"
         if let existing = UserDefaults.standard.string(forKey: key) { return existing }
         let value = UUID().uuidString.lowercased()
         UserDefaults.standard.set(value, forKey: key)
         return value
     }
+    static func message(_ error: Error) -> String {
+        guard case BackendError.http(let code, _) = error else { return goMessage(error) }
+        switch code {
+        case 400, 401: return tr("Wrong PIN.")
+        case 429: return tr("Too many wrong attempts. Try again later.")
+        case 503, 404: return tr("Worker sign-in is not switched on yet. The owner has to finish the server setup.")
+        default: return goMessage(error)
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Employee access") {
-                    SecureField("Venue PIN", text: $pin).keyboardType(.numberPad)
-                    Text("Your owner provides the PIN for this venue. Access is limited to the permissions assigned to your account.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            SVForm {
+                Section {
+                    Picker(tr("Venue"), selection: $venueId) { ForEach(WorkerVenues.all) { Text($0.name).tag($0.id) } }
+                    SecureField(tr("Your PIN (4 to 8 digits)"), text: $pin).keyboardType(.numberPad)
                 }
-                if let message { Text(message).foregroundStyle(.red) }
-                Button {
-                    Task { await login() }
-                } label: {
-                    HStack { Spacer(); if working { ProgressView() }; Text("Sign in").fontWeight(.semibold); Spacer() }
-                }
-                .disabled(working || !(4...8).contains(pin.count) || !pin.allSatisfy(\.isNumber))
+                if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
+                Button { Task { await signIn() } } label: { HStack { Spacer(); if working { ProgressView() }; Text(tr("Sign in")).fontWeight(.semibold); Spacer() } }
+                    .disabled(working || venueId.isEmpty || !(4...8).contains(pin.count) || !pin.allSatisfy(\.isNumber))
             }
-            .navigationTitle("Employee sign in")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .navigationTitle(tr("Worker sign-in")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
-        .preferredColorScheme(.dark)
+        .presentationDetents([.medium]).preferredColorScheme(.dark)
     }
 
-    private func login() async {
-        working = true; message = nil
+    private func signIn() async {
+        working = true; error = nil
         defer { working = false }
-        do {
-            try await store.signIn(locationId: locationId, pin: pin, deviceId: deviceId)
-            // Session is securely stored; this screen intentionally does not claim the main app
-            // has switched to worker mode until the app shell consumes WorkerSessionStore.
-            message = "Signed in for \(store.session?.locationName ?? "this venue"). Close this screen to return."
-            pin = ""
-        } catch { message = error.localizedDescription }
+        do { try await store.signIn(locationId: venueId, pin: pin, deviceId: Self.installationID) } catch { pin = ""; self.error = Self.message(error) }
     }
 }

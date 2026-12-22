@@ -10,9 +10,10 @@ struct RootView: View {
     @AppStorage("activeVenueName") private var activeVenueName = ""
     @State private var workspace: Workspace?
     @State private var openError: String?
+    @State private var pinTarget: VenueRef?
 
     init() {
-        let store = AuthStore()
+        let store = AuthStore.shared
         _auth = StateObject(wrappedValue: store)
         api = BackendAPI(auth: store)
     }
@@ -39,7 +40,7 @@ struct RootView: View {
                 WorkerHomeView(session: workerSession, onSignOut: { worker.signOut() })
             } else if let workspace = workspace, let venueId = workspace.venueId, let venueApi = workspace.api {
                 GoTabsView(workspace: workspace, api: venueApi, venueId: venueId, email: auth.session?.email,
-                           onOpenVenue: { id, name in closeWorkspace(); open(venueId: id, name: name) },
+                           onOpenVenue: { id, name in pinTarget = VenueRef(id: id, name: name) },
                            onSwitchVenue: switchVenue, onSignOut: signOut)
                     .id(venueId)
             } else if let workspace = workspace {
@@ -47,17 +48,23 @@ struct RootView: View {
             } else if offlineMode {
                 ProgressView(tr("Opening…"))
             } else if auth.session == nil {
-                LoginView(auth: auth, useOffline: { offlineMode = true; openOffline() })
+                LoginView(auth: auth, worker: worker, useOffline: { offlineMode = true; openOffline() })
             } else {
-                VenuePickerView(auth: auth, api: api, onOpen: { id, name in open(venueId: id, name: name) }, onSignOut: signOut)
+                VenueGateView(auth: auth, api: api, onOpen: { pinTarget = $0 }, onSignOut: signOut)
             }
+        }
+        .fullScreenCover(item: $pinTarget) { target in
+            VenuePinView(api: api, venue: target,
+                         onDone: { pinTarget = nil; closeWorkspace(); open(venueId: target.id, name: target.name) },
+                         onCancel: { pinTarget = nil }, onForgot: signOut)
+                .environment(\.layoutDirection, language.layoutDirection).environment(\.locale, language.locale).preferredColorScheme(.dark)
         }
         .task { restore() }
         .onChange(of: worker.session) { _, newValue in
             if newValue != nil { closeWorkspace(); offlineMode = false }
         }
         .onChange(of: auth.session) { _, newValue in
-            if newValue == nil, !offlineMode { closeWorkspace() }
+            if newValue == nil, !offlineMode { pinTarget = nil; closeWorkspace() }
         }
         .alert("STOCKVISION GO", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button(tr("OK"), role: .cancel) { openError = nil }
@@ -94,7 +101,9 @@ struct RootView: View {
     }
 
     private func signOut() {
+        pinTarget = nil
         closeWorkspace()
+        GoNotifier.shared.forgetAll()
         activeVenueId = ""; activeVenueName = ""
         offlineMode = false
         auth.signOut()

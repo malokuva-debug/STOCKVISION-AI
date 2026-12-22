@@ -110,15 +110,19 @@ final class SyncEngine: ObservableObject {
             URLQueryItem(name: "verification_status", value: "eq.confirmed"),
             URLQueryItem(name: "order", value: "occurred_at.desc"), URLQueryItem(name: "limit", value: "500")])
 
+        let pricesData = try await api.send(method: "GET", path: "location_products", query: [
+            URLQueryItem(name: "location_id", value: "eq." + locationId), URLQueryItem(name: "select", value: "product_id,selling_price"),
+            URLQueryItem(name: "selling_price", value: "not.is.null"), URLQueryItem(name: "order", value: "variant_id")])
+
         func rows(_ data: Data) -> [[String: Any]] {
             ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]) ?? []
         }
         try db.applyRemote(products: rows(productsData), variants: rows(variantsData),
-                           inventory: rows(inventoryData), movements: rows(movementsData))
+                           inventory: rows(inventoryData), movements: rows(movementsData), prices: rows(pricesData))
 
         var hasher = Hasher()
         hasher.combine(productsData); hasher.combine(variantsData)
-        hasher.combine(inventoryData); hasher.combine(movementsData)
+        hasher.combine(inventoryData); hasher.combine(movementsData); hasher.combine(pricesData)
         let hash = hasher.finalize()
         defer { lastHash = hash }
         return hash != lastHash

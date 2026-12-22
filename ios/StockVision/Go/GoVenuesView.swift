@@ -19,7 +19,7 @@ struct GoVenuesView: View {
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     if store.loaded { totals }
                     ForEach(store.venues) { v in
-                        NavigationLink(value: v.id) { card(v) }.buttonStyle(.plain)
+                        NavigationLink(value: v.id) { VenueCard(api: store.api, venue: v, isOpen: v.id == store.venueId) }.buttonStyle(SVPressStyle())
                     }
                     if !store.loaded && store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 }
@@ -33,9 +33,7 @@ struct GoVenuesView: View {
             }
             .sheet(isPresented: $adding) { VenueForm(title: tr("New venue"), name: "", address: "", timezone: TimeZone.current.identifier) { name, address, zone in
                 do {
-                    guard let owner = store.api.auth.session?.userId else { throw BackendError.notSignedIn }
-                    let id = try await store.api.createLocation(ownerId: owner, email: store.api.auth.session?.email, name: name)
-                    try await store.api.updateVenue(id: id, ["address": address, "timezone": zone])
+                    _ = try await store.api.createVenue(name: name, address: address, timezone: zone)
                     await store.refresh(); return nil
                 } catch { return goMessage(error) }
             } }
@@ -52,29 +50,6 @@ struct GoVenuesView: View {
     }
     private func total(_ title: String, _ value: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) { Text(title).font(.caption2).foregroundStyle(SV.textSecondary).lineLimit(1).minimumScaleFactor(0.7); Text(value).font(SV.number(18)).foregroundStyle(color) }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func card(_ v: VenueOverview) -> some View {
-        VStack(spacing: 0) {
-            GoImage(api: store.api, name: "\(v.id)/venue.jpg", fallbackIcon: "building.2").frame(height: 118)
-                .overlay(alignment: .topLeading) { GoPill(text: v.isActive ? tr("Active") : tr("Inactive"), color: v.isActive ? SV.ok : SV.textSecondary, dot: true).background(.black.opacity(0.5), in: Capsule()).padding(10) }
-                .overlay(alignment: .topTrailing) { if v.id == store.venueId { GoPill(text: tr("Open now"), color: .white).background(SV.accent, in: Capsule()).padding(10) } }
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(v.name).font(.headline).foregroundStyle(.white)
-                    if let a = v.address, !a.isEmpty { Text(a).font(.caption).foregroundStyle(SV.textSecondary) }
-                    HStack(spacing: 6) {
-                        Text(v.camerasTotal == 0 ? tr("No cameras yet") : tr("%d of %d cameras online", v.camerasOnline, v.camerasTotal))
-                        if let last = v.lastActivityAt { Text("· " + GoFormat.ago(last)) }
-                    }.font(.caption).foregroundStyle(SV.textSecondary).lineLimit(1)
-                    if v.openRisks > 0 { GoPill(text: tr("%d to review", v.openRisks), color: SV.warn) }
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(SV.textSecondary)
-            }.padding(13)
-        }
-        .background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(SV.stroke, lineWidth: 1))
     }
 }
 
@@ -154,7 +129,7 @@ struct VenueDetailScreen: View {
     private func setActive(_ on: Bool) async { do { try await store.api.updateVenue(id: venueId, ["is_active": on]); await store.refresh() } catch { self.error = goMessage(error) } }
 }
 
-private struct VenueForm: View {
+struct VenueForm: View {
     let title: String
     @State var name: String
     @State var address: String
@@ -165,7 +140,7 @@ private struct VenueForm: View {
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            Form {
+            SVForm {
                 Section { TextField(tr("Name"), text: $name); TextField(tr("Address"), text: $address) }
                 Section { Picker(tr("Time zone"), selection: $timezone) { ForEach(TimeZone.knownTimeZoneIdentifiers.contains(timezone) ? TimeZone.knownTimeZoneIdentifiers : [timezone] + TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.pickerStyle(.navigationLink) }
                     footer: { Text(tr("Sales per day and recognition hours use this time zone.")) }
