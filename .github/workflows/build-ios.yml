@@ -45,41 +45,35 @@ jobs:
           echo "CocoaPods:"
           pod --version || true
 
-      # Install XcodeGen directly from source.
-      # This avoids relying on Homebrew's Intel bottle support.
+      # The finished program from the XcodeGen release, for Intel and Apple Macs. Homebrew has none for Intel and would compile it.
       - name: Install XcodeGen
         run: |
           set -euo pipefail
-
-          git clone \
-            --depth 1 \
-            --branch 2.49.1 \
-            https://github.com/yonaskolb/XcodeGen.git \
-            /tmp/XcodeGen
-
-          cd /tmp/XcodeGen
-
-          swift build \
-            --configuration release \
-            --jobs 4
-
-          mkdir -p "$HOME/.local/bin"
-
-          cp .build/release/xcodegen "$HOME/.local/bin/xcodegen"
-
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-          "$HOME/.local/bin/xcodegen" --version
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
 
       # Optional generic on-device object detector.
       # If export fails, the app falls back to Apple Vision rectangle proposals.
+      - name: Reuse the detector of an earlier build
+        id: detector-cache
+        uses: actions/cache@v4
+        with:
+          path: ios/StockVision/Resources/StockCounter.mlpackage
+          key: detector-yolov8n-torch2.2.2-ultralytics8.3.40-coremltools8.1
+
       - name: Set up Python 3.11 for detector export
+        if: steps.detector-cache.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Export generic object detector (optional)
         id: detector
+        if: steps.detector-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: |
           set -eux
@@ -87,10 +81,11 @@ jobs:
           python -m venv /tmp/yolo-venv
           source /tmp/yolo-venv/bin/activate
 
+          # 2.2.2 is the last PyTorch for Intel Macs
           pip install --quiet \
             "numpy<2" \
-            "torch==2.4.1" \
-            "torchvision==0.19.1" \
+            "torch==2.2.2" \
+            "torchvision==0.17.2" \
             "ultralytics==8.3.40" \
             "coremltools==8.1"
 
