@@ -1,4 +1,5 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
+import { teaching } from './teach.js';
 import { action, Api, auth, back, badge, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 import { reportPage } from './report.js';
@@ -67,7 +68,7 @@ export function adminApp(root, signOut) {
       owner && custom && action(tr('Use the platform default'), async () => { await api.rpc('admin_set_ai', { p_owner: owner, p_ai: null }); done?.(); }, { cls: 'quiet' }));
   };
   const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('No model available yet')), note(tr('The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.')))));
-  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
+  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
 
   // ----- a new customer, step by step; everything is saved at once, so it can be continued later -----
   const STEPS = [tr('Customer'), tr('Venue'), tr('Subscription'), tr('Cameras'), tr('AI'), tr('Products'), tr('Ready')];
@@ -148,7 +149,8 @@ export function adminApp(root, signOut) {
         t.confirmed === false && inviteCard(id, t.email, t.language), (t.setup_done === false || !t.venues.length) && h('a', { cls: 'button wide', href: '#/setup/' + id }, tr('Continue the setup')),
         h('div', { cls: 'columns' }, h('div', { cls: 'stack' },
           group(tr('Venues, cameras and PIN'), null, t.venues.length ? t.venues.map((v) => row({ ic: 'venue', color: v.is_active ? 'green' : 'gray', title: v.name, value: v.cameras.length ? tr('%@/%@ online', v.cameras.filter((c) => c.online).length, v.cameras.length) : tr('No cameras'), to: `location/${id}/${v.id}` })) : note(tr('No venue yet.'))),
-          group(tr('Services'), tr('Changes work at once. The server refuses a service that is off, whatever version of the app is used.'), SERVICES.map(([s, n, sub]) => toggle(n, t.services.includes(s), (on) => save({ p_services: on ? [...t.services, s] : t.services.filter((x) => x !== s) }), sub)))),
+          group(tr('Services'), tr('Changes work at once. The server refuses a service that is off, whatever version of the app is used.'), SERVICES.map(([s, n, sub]) => toggle(n, t.services.includes(s), (on) => save({ p_services: on ? [...t.services, s] : t.services.filter((x) => x !== s) }), sub)),
+            t.teaches !== undefined && toggle(tr('Owner can teach products'), t.teaches, async (on) => { try { await api.rpc('admin_set_teaching', { p_owner: id, p_on: on }); } catch (e) { toast(message(e)); } again(); }, tr('Off: only you take the pictures for the camera.')))),
         h('div', { cls: 'stack' }, group(tr('Emails'), tr('Invitation, password emails and announcements use this language.'), h('div', { cls: 'row' }, h('span', { cls: 'grow' }, tr('Language')), select(LANGS, t.language, (l) => mail(l, t.announcements))), toggle(tr('Gets announcements'), t.announcements, (on) => mail(t.language, on))),
           group(tr('Account'), null, row({ ic: 'brain', color: 'purple', title: tr('AI rules'), value: t.ai_custom ? tr('Own rules') : tr('Platform default'), to: 'rules/' + id }), t.confirmed && row({ ic: 'mail', title: tr('Email a password link'), run: () => fn({ action: 'email_password_link', ownerId: id }).then(() => toast(tr('Sent. The link works for 60 minutes.'), { color: 'green' }), (e) => toast(mailText(e))) }),
             row({ ic: 'key', color: 'orange', title: tr('Reset password'), run: () => confirm(tr('Reset the password?'), tr('The owner is signed out and needs the new temporary password. They choose their own at the next sign-in.'), tr('Reset password'), async () => { const r = await fn({ action: 'reset_password', ownerId: id }); setTimeout(() => secret(tr('New temporary password'), tr('Give it to the owner, in person or by phone.'), [[tr('Temporary password'), r.password]]), 50); }) })),

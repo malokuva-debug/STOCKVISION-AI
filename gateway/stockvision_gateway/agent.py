@@ -5,12 +5,12 @@ when there is a connection: events first, then the video clips that belong to th
 a row is only deleted after the server has answered for it. Nothing is kept longer than 48 hours.
 """
 from __future__ import annotations
-import fcntl, json, os, shutil, socket, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import fcntl, importlib.util, json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 KEEP_SECONDS = 48 * 3600
 OUTAGE_SECONDS = 60                                                  # shorter interruptions are not worth a message
 SPACE = uuid.UUID("5f0c1f56-3a0b-4c0e-9a53-6a7f5f0b7a11")          # event ids are computed, so analysing a file again gives the same ids
@@ -171,6 +171,7 @@ class Box:
         self.alive: dict[str, float] = {}
         self.synced_at: float | None = None
         self.stopping = threading.Event()
+        self.learn_after = 0.0
         try:                                                         # power is back, the internet maybe not: record with the last known cameras
             saved = json.loads(self.cache.read_text()); self.cameras, self.recordings = saved["cameras"], saved["recordings"]
         except (OSError, ValueError, KeyError): pass
@@ -230,12 +231,19 @@ class Box:
 
     def analyse_step(self) -> bool:
         """One file, oldest first. The analyser is a separate program: it gets the file and prints a JSON list of events."""
-        command = self.config.get("analyzer_command")
+        command = self.config.get("analyzer_command") or self.own_analyser()
+        if command is None: self.store.run("update segments set analysed = 1 where analysed = 0")          # nothing is taught: do not count old hours as soon as the first product is
+        if command and not self.config.get("analyzer_command") and self.store.get("looked_at") != self.store.get("taught"):
+            # new pictures: look at them once. Recording goes on, the files wait. A few minutes for many products.
+            if time.monotonic() < self.learn_after: return False
+            version, self.learn_after = self.store.get("taught"), time.monotonic() + 300                       # after a failure try again, but not all the time
+            subprocess.run([*command[:3], "--learn", *command[3:]], check=True, timeout=7200, stdin=subprocess.DEVNULL); self.store.put("looked_at", version); self.learn_after = 0.0; log("pictures learned")
         row = self.store.all("select path, camera, boot, begun, tries from segments where analysed = 0 order by rowid limit 1") if command else []
         if not row: return False
         path, camera, boot, begun, tries = row[0]
         try:
-            done = subprocess.run([*command, path, camera], capture_output=True, text=True, timeout=float(self.config.get("analyzer_timeout", 300)), check=True)
+            extra = [] if self.config.get("analyzer_command") else [boot, repr(begun)]
+            done = subprocess.run([*command, path, camera, *extra], capture_output=True, text=True, timeout=float(self.config.get("analyzer_timeout", 300)), check=True)
             found = json.loads(done.stdout or "[]")
             statements = []
             for e in found:
@@ -249,6 +257,40 @@ class Box:
             return False
         self.store.together(*statements, ("update segments set analysed = 1 where path = ?", path))      # both or neither
         return True
+
+    def own_analyser(self) -> list[str] | None:
+        """The recogniser that comes with the box: when its models are installed and at least one product has pictures."""
+        models = Path(self.config.get("models_dir", "/opt/stockvision/models"))
+        if not (self.root / "examples.json").exists() or not all((models / m).exists() for m in ("detector.onnx", "features.onnx")) or not importlib.util.find_spec("cv2"): return None
+        return [sys.executable, "-m", "stockvision_gateway.recognise", str(self.root), str(models)]
+
+    def learn(self, version: str) -> None:
+        """Gets the pictures of the products when somebody changed them in the app. Until all are here the old ones stay in use."""
+        listing = self.root / "examples.json"
+        if version == self.store.get("taught", "none"): return
+        answer = self.call("gateway-examples", b"{}", timeout=60)
+        folder = self.root / "examples"; folder.mkdir(exist_ok=True, mode=0o700); wanted = set()
+        for product in answer["products"]:
+            for picture in product["pictures"]:
+                name = str(uuid.UUID(picture["id"])) + ".jpg"; url = picture.pop("url", None)
+                if not (folder / name).exists():
+                    if not url: continue                              # the file is gone on the server
+                    if not re.match(r"https?://", url): raise ValueError("strange link")
+                    with urllib.request.urlopen(url, timeout=60) as r: data = r.read(8_000_001)
+                    if len(data) > 8_000_000: continue
+                    (folder / name).with_suffix(".tmp").write_bytes(data); os.replace((folder / name).with_suffix(".tmp"), folder / name)
+                wanted.add(name)
+            product["pictures"] = [p for p in product["pictures"] if str(uuid.UUID(p["id"])) + ".jpg" in wanted]
+        if wanted: write_private(listing, json.dumps(answer))
+        else: listing.unlink(missing_ok=True)
+        for f in folder.glob("*"):
+            if f.name not in wanted: f.unlink(missing_ok=True)
+        self.store.put("taught", answer["version"]); log("products taught:", len(answer["products"]))
+
+    def try_to_learn(self, answer: dict[str, Any]) -> None:
+        if "teach" not in answer: return
+        try: self.learn(str(answer["teach"]))
+        except (OSError, ValueError, KeyError, TypeError) as error: log("pictures not loaded yet:", type(error).__name__)      # again at the next contact; everything else goes on
 
     # --- 3. send: whenever there is a connection ---
 
@@ -282,7 +324,7 @@ class Box:
         events = self.store.all("select id, camera, boot, at, body from events")
         events = sorted(({"id": i, "camera_id": c, "at": iso(self.clock.real(b, t)), **json.loads(body)} for i, c, b, t, body in events), key=lambda e: e["at"])[:100]
         outages = [{"id": i, "kind": k, "from": iso(a), "to": iso(b)} for i, k, a, b in self.store.all("select id, kind, begun, ended from outages limit 100")]
-        answer = self.call("gateway-sync", json.dumps({"events": events, "outages": outages, "cameras": states}).encode(), timeout=60)
+        answer = self.call("gateway-sync", json.dumps({"events": events, "outages": outages, "cameras": states, "taught": self.store.get("looked_at", "none") if self.own_analyser() else "none"}).encode(), timeout=60)
         self.apply(answer); self.back_online()
         results = {r["id"]: r for r in answer["results"]}
         statements: list[tuple] = [("delete from outages where id = ?", o["id"]) for o in outages]
@@ -292,6 +334,7 @@ class Box:
                 statements.append(("insert or ignore into clips(id, camera, at) values(?,?,?)", e["id"], e["camera_id"], datetime.fromisoformat(e["at"]).timestamp()))
             statements.append(("delete from events where id = ?", e["id"]))
         self.store.together(*statements)
+        self.try_to_learn(answer)
         return sum(e["id"] in results for e in events)
 
     def send_clip(self) -> bool:
@@ -364,7 +407,7 @@ class Box:
         self.clean()
         for name, step, pause in (("record", self.record_step, lambda _: 2), ("analyse", self.analyse_step, lambda more: 0 if more else 3), ("send", self.send_step, lambda _: 3 if self.offline_since is None else 10), ("clean", lambda: (self.clock.tick(), self.clean()), lambda _: 30)):
             self.alive[name] = time.monotonic(); threading.Thread(target=self.loop, args=(name, step, pause), daemon=True).start()
-        log("Gastro Smart camera box", VERSION, "- analyser", "installed" if self.config.get("analyzer_command") else "not installed")
+        log("Gastro Smart camera box", VERSION, "- recognition", "ready" if self.config.get("analyzer_command") or self.own_analyser() else "waits for products with pictures")
         notify("READY=1")
         while True:                                                  # systemd restarts the box when this stops, for example because recording hangs
             time.sleep(10)

@@ -1,4 +1,5 @@
 // The owner's screens: the same as in the iPhone app.
+import { taughtSign, teachDialog, teaching } from './teach.js';
 import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
 import { svg } from './glass.js';
 import { kindOf } from './kinds.js';
@@ -215,7 +216,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
     },
     async products() {
       const list = await api.rpc('owner_products', { p_location: id }), s = await api.rpc('dashboard_summary', { p_location: id });
-      return productsPage(list, s.currency, { api, owner: api.owner, save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
+      return productsPage(list, s.currency, { api, owner: api.owner, teach: await teaching(api), save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
     },
     async subscription() { return [back('settings', tr('Settings')), h('h1', null, tr('Subscription')), ...await subscriptionCards(api)]; },
     async schedule(vid = id) { return schedulePage(api, venues.find((v) => v.id === vid) ?? (await loadVenues(), venues.find((v) => v.id === vid))); },
@@ -254,6 +255,7 @@ export function productsPage(list, currency, on, top, name) {
         try { if (photo) await saveProductPhoto(on.api, on.owner, id ?? p.id, photo); else if (gone && had) await removeProductPhoto(on.api, on.owner, p.id); } catch (e) { toast(`${tr('The product is saved, but not its photo.')} ${message(e)}`); }
         d.close(); on.again();
       }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e.status === 409 ? tr('You already have a product with this name.') : e)) }),
+      p && on.teach?.allowed && h('button', { type: 'button', cls: 'button quiet wide', onclick: () => { d.close(); teachDialog(on.api, on.owner, p, on.again); } }, icon('camera'), h('span', null, tr('Teach the camera')), taughtSign(on.teach, p.id)),
       p && action(tr('Delete product'), async () => { d.close(); confirm(tr('Delete this product?'), `${p.name}. ${tr('It disappears from all your venues. Past sales stay.')}`, tr('Delete'), async () => { await on.remove(p.id); on.again(); }); }, { cls: 'quiet red' }));
     if (!p) n.focus();
   };
@@ -261,10 +263,11 @@ export function productsPage(list, currency, on, top, name) {
   const draw = () => {
     chips.replaceChildren(...[['', tr('All')], ...kinds].map(([k, t]) => h('button', { cls: 'chip blue' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); } }, t)));
     const shown = all.filter((p) => (!kind || p.kind[0] === kind) && p.name.toLowerCase().includes(words.trim().toLowerCase()));
-    goods.replaceChildren(...(shown.length ? shown.map((p) => h('button', { cls: 'good', onclick: () => edit(p) }, productArt(on.api, p.id, p.name, '', on.owner), h('b', null, p.name), p.price === null ? h('span', { cls: 'orange' }, tr('Add price')) : h('span', null, currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2)))) : [note(tr('Nothing found'))]));
+    goods.replaceChildren(...(shown.length ? shown.map((p) => h('button', { cls: 'good', onclick: () => edit(p) }, taughtSign(on.teach, p.id), productArt(on.api, p.id, p.name, '', on.owner), h('b', null, p.name), p.price === null ? h('span', { cls: 'orange' }, tr('Add price')) : h('span', null, currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2)))) : [note(tr('Nothing found'))]));
   };
   draw();
-  return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length > 6 && h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search products'), 'aria-label': tr('Search products'), oninput: (e) => { words = e.target.value; draw(); } })), kinds.length > 1 && chips, list.length ? goods : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
+  const left = on.teach?.allowed ? list.filter((p) => !on.teach.products[p.id]?.ready).length : 0;
+  return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length > 6 && h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search products'), 'aria-label': tr('Search products'), oninput: (e) => { words = e.target.value; draw(); } })), kinds.length > 1 && chips, on.teach?.allowed && list.length > 0 && h('div', { cls: 'teachline' }, icon('camera'), h('span', null, left ? tr('Products that still need pictures for the camera: %d', left) : on.teach.boxes_ready < on.teach.boxes ? tr('All products have pictures. The recorder box is loading them.') : tr('The camera knows all products.'))), list.length ? goods : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
 }
 
 /** Encrypted employee names and notes: what it is, and the way back after a forgotten password. */

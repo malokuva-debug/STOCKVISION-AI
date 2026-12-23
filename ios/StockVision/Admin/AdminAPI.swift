@@ -48,6 +48,7 @@ struct AdminTenantDetail: Decodable, Equatable {
     let announcements: Bool?
     let services: [String]
     let maxVenues: Int
+    var teaches: Bool?               // the owner may take the pictures for the camera too
     let note: String
     let ai: AIRules
     let aiCustom: Bool

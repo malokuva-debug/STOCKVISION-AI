@@ -12,8 +12,11 @@ class Server:
     """Stands in for the Gastro Smart server. Remembers by event id, and loses some answers after it has stored the data."""
     def __init__(self, port=0, lose=0):
         me = self; self.events, self.received, self.outages, self.clips, self.states, self.lose, self.allowed = {}, 0, {}, {}, [], lose, True
+        me.teach, me.taught, me.pictures = None, None, {}
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
+            def do_GET(self):
+                body = me.pictures.get(self.path); self.send_response(200 if body else 404); self.end_headers(); self.wfile.write(body or b"")
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["content-length"]))
                 if not me.allowed: self.send_response(401); self.end_headers(); return
@@ -25,7 +28,9 @@ class Server:
                     for o in data.get("outages", []): me.outages[o["id"]] = o
                     me.states += data.get("cameras", [])
                     if events and me.lose > 0: me.lose -= 1; self.connection.close(); return
-                    answer = {"server_time": time.time(), "recordings": True, "cameras": [{"camera_id": CAM, "url": "rtsp://u:p@cam/1"}], "results": results}
+                    me.taught = data.get("taught", me.taught)
+                    answer = {**({"teach": me.teach["version"]} if me.teach else {}), "server_time": time.time(), "recordings": True, "cameras": [{"camera_id": CAM, "url": "rtsp://u:p@cam/1"}], "results": results}
+                elif self.path.endswith("gateway-examples"): answer = me.teach
                 else: me.clips[self.headers["x-activity-record-id"]] = body
                 out = json.dumps(answer).encode(); self.send_response(200); self.send_header("content-length", str(len(out))); self.end_headers(); self.wfile.write(out)
         self.http = ThreadingHTTPServer(("127.0.0.1", port), Handler); self.port = self.http.server_port
@@ -115,6 +120,27 @@ class Parts(unittest.TestCase):
             box = self.box(d, analyzer_command=["false"]); self.segment(box, 10, analysed=0)
             for _ in range(3): self.assertFalse(box.analyse_step())
             self.assertEqual(box.store.all("select analysed from segments"), [(2,)])
+
+    def test_pictures_of_products_come_change_and_go(self):
+        with tempfile.TemporaryDirectory() as d:
+            server = Server(); box = self.box(d, server.port, models_dir=d); link = lambda n: f"http://127.0.0.1:{server.port}/{n}"; ids = [f"00000000-0000-4000-8000-00000000000{n}" for n in range(3)]
+            product = lambda *n: [{"item": "i", "name": "Cola", "pictures": [{"id": ids[k], "state": "full", "url": link(k)} for k in n]}]
+            server.pictures = {"/0": b"a", "/1": b"b"}; server.teach = {"version": "v1", "stable_ms": 3000, "products": product(0, 1)}
+            box.send_step(); box.sync(); files = lambda: {f.stem for f in (box.root / "examples").glob("*.jpg")}
+            self.assertEqual(files(), {ids[0], ids[1]}); self.assertIn("Cola", (box.root / "examples.json").read_text()); self.assertNotIn("http", (box.root / "examples.json").read_text())
+            server.teach = {"version": "v2", "stable_ms": 3000, "products": product(1, 2)}; box.sync()             # the third picture cannot be loaded: nothing changes
+            self.assertEqual(files(), {ids[0], ids[1]}); self.assertEqual(box.store.get("taught"), "v1")
+            server.pictures["/2"] = b"c"; box.sync(); self.assertEqual(files(), {ids[1], ids[2]}); self.assertEqual(box.store.get("taught"), "v2")
+            server.teach = {"version": "none", "stable_ms": 3000, "products": []}; box.sync(); self.assertEqual(files(), set()); self.assertFalse((box.root / "examples.json").exists()); server.close()
+
+    def test_the_recogniser_learns_first_and_old_hours_are_not_counted(self):
+        with tempfile.TemporaryDirectory() as d:
+            box = self.box(d); self.segment(box, 10, "a", 0); self.assertFalse(box.analyse_step()); self.assertEqual(box.store.all("select analysed from segments"), [(1,)], "nothing taught: not counted later either")
+            told = Path(d) / "calls"; fake = Path(d) / "fake.py"
+            fake.write_text(f"import sys\nopen({str(told)!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\nprint('[]')")
+            box.own_analyser = lambda: [sys.executable, str(fake), "-", "DATA", "MODELS"]; box.store.put("taught", "v1"); f = self.segment(box, 5, "b", 0)
+            self.assertTrue(box.analyse_step()); self.assertFalse(box.analyse_step()); first, second = told.read_text().splitlines()
+            self.assertEqual(first, "- --learn DATA MODELS"); self.assertTrue(second.startswith(f"- DATA MODELS {f} {CAM} {box.clock.boot} ")); self.assertEqual(box.store.get("looked_at"), "v1")
 
     def test_a_damaged_database_is_replaced(self):
         with tempfile.TemporaryDirectory() as d:

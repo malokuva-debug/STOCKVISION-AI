@@ -27,7 +27,7 @@ for base in migrations unified; do
   bad=$(q -d "$db" -At -c "select distinct p.proname || ': ' || left(trim(s), 120) from pg_proc p join pg_namespace n on n.oid = p.pronamespace, regexp_split_to_table(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), ';') s
     where n.nspname in ('public', 'private') and p.prolang in (select oid from pg_language where lanname in ('sql', 'plpgsql')) and s ~* '(\mupdate\s+(public|private|vault|auth)\.\w+(\s+\w+)?\s+set\M|\mdelete\s+from\M)' and s !~* '\mwhere\M'")
   [[ -z $bad ]] || { echo "FAILED: $base, update or delete without where:"; echo "$bad"; exit 1; }
-  for t in isolation owner_app venue_pin platform_admin subscriptions invited own_email venue_box web private_data invite_alerts_photos; do
+  for t in isolation owner_app venue_pin platform_admin subscriptions invited own_email venue_box web private_data invite_alerts_photos teach_products; do
     [[ $base == unified && $t == isolation ]] && continue    # its fixtures predate product_variants; owner_app covers both
     q -d "$db" -At -f "$here/$t.sql" > /tmp/svtest.out || { echo "FAILED: $base $t"; exit 1; }
     echo "$base / $t: $(tail -1 /tmp/svtest.out)"

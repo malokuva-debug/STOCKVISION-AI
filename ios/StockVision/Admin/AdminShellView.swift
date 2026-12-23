@@ -200,6 +200,12 @@ struct AdminTenantView: View {
             Toggle(tr("Gets announcements"), isOn: Binding(get: { t.announcements ?? true }, set: { on in Task { await saveMail(t.language ?? "sq", on) } })).foregroundStyle(.white).tint(SV.accent).padding(14)
         }.disabled(busy)
 
+        if let teaches = t.teaches {
+            SettingsGroup(title: tr("Teach the camera"), footer: tr("Off: only you take the pictures for the camera.")) {
+                Toggle(tr("Owner can teach products"), isOn: Binding(get: { teaches }, set: { on in Task { do { try await api.setTeaching(owner: t.id, on: on); error = nil } catch { self.error = goMessage(error) }; await load() } })).foregroundStyle(.white).tint(SV.accent).padding(14)
+            }.disabled(busy)
+        }
+
         SettingsGroup(title: tr("Employees"), footer: t.encrypted == true ? tr("Names and notes are encrypted with the customer's own key. Nobody at Gastro Smart can read them.") : tr("Names are not shown here. They are encrypted at the customer's next sign-in.")) {
             let teams = t.venues.map { v in (v, t.workers.filter { $0.venue == v.name && $0.active }.count) }.filter { $0.1 > 0 }
             if teams.isEmpty { Text(tr("None")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }

@@ -30,15 +30,24 @@ Nothing is kept longer than 48 hours, so an interruption of the internet longer 
 The camera addresses are cached in `/var/lib/stockvision/cameras.json`, readable only by the service, because the box must be able to start without internet.
 Deleting the gateway in the app makes the box delete that file at its next contact.
 
-## Analyser
+## Recognition
 
-Recognition is a separate program, so a trained model can be added without touching the recorder. In `/etc/stockvision/config.json`:
-`"analyzer_command": ["/opt/analyser/run"]`. It is called with `<video file> <camera id>` and prints a JSON list:
+There is no common dataset and no training. Every customer teaches the own products in the app (product > **Teach the camera**): at least 5 pictures full and
+3 empty, better 10 and 5, taken from where the camera looks. The box loads them within a minute and compares (`stockvision_gateway/recognise.py`):
 
-`[{"type": "placed", "offset_seconds": 3.2, "confidence": 0.94, "item": "<product id or null>", "track": "<id of this object>", "fill": "full", "stable_ms": 4000}]`
+1. A general detector (YOLOX-S) and a comparison with how the counter looked before find things on the counter.
+2. PP-ResNet50 and a colour comparison say which taught product it looks like, how sure that is, and whether it is full, half full or empty.
+3. It is followed until it leaves. Full, recognised and still for 3 seconds = one sale. A hand in front of it or pushing it aside does not count twice.
+   Unsure = "needs review". Empty = nothing. Something nobody taught is never a sale.
 
-Types: placed, picked_up, moved, returned, removed_unverified, unknown_product. `track` must stay the same for one object across files and never be reused, because the server counts one sale per track.
-**No analyser is installed yet**: until then the box records and reports the cameras, but finds no sales or suspicious activity.
-Files of the last 48 hours are analysed as soon as one is installed.
+`install.sh` installs opencv and downloads both models (Apache 2.0, `models.sh`, checked by hash). Without them the box only records.
+Another program can be used instead: `"analyzer_command": ["/opt/analyser/run"]` in `/etc/stockvision/config.json`. It is called with `<video file> <camera id>` and prints
 
-Tests: `python3 -m unittest discover -s tests` (needs ffmpeg; pretends a power cut, a wrong clock, missing internet and lost answers against the real program).
+`[{"type": "placed", "offset_seconds": 3.2, "confidence": 0.94, "item": "<item id or null>", "track": "<id of this object>", "fill": "full", "stable_ms": 4000}]`
+
+Types: placed, picked_up, moved, returned, removed_unverified, unknown_product. `track` must stay the same for one object across files and never be reused.
+
+**Tested so far only with films put together on a computer** (`tests/scene.py`), not with a real counter. Measure it there before relying on the numbers.
+On two CPU cores 20 seconds of a quiet counter take about 3 seconds, with constant movement about 35: then it falls behind and catches up later.
+
+Tests: `bash models.sh tests/models && python3 -m unittest discover -s tests` (needs ffmpeg, opencv and scikit-image for the recognition; pretends a power cut, a wrong clock, missing internet and lost answers against the real program).

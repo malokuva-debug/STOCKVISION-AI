@@ -145,15 +145,21 @@ export function picture(api, name, cls, fallback = 'venue') {
   load(api, api.owner + '/' + name).then((u) => { if (typeof u === 'string') box.replaceChildren(h('img', { src: u, alt: '' })); });
   return box;
 }
-/** Lets the person choose a photo and hands it over small. Drawing it again also removes the place where it was taken. */
+export const loadPicture = (api, key) => load(api, key).then((u) => typeof u === 'string' ? u : null), forgetPicture = (key) => images.delete(key);
+/** Small, as JPEG. Drawing it again also removes the place where it was taken. Null when it is no picture. */
+export async function readPhoto(file, size) {
+  const b = await createImageBitmap(file).catch(() => null); if (!b) return null;
+  const k = Math.min(1, size / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+/** Lets the person choose a photo and hands it over small. */
 export function photoButton(label, got, size = 1400) {
   const input = h('input', { type: 'file', accept: 'image/*', cls: 'hidden', onchange: async () => {
     const file = input.files[0]; input.value = ''; if (!file) return;
     try {
-      const b = await createImageBitmap(file).catch(() => null); if (!b) { toast(tr('This image could not be read.')); return; }
-      const k = Math.min(1, size / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), x = c.getContext('2d');
-      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-      await got(await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82)));
+      const jpeg = await readPhoto(file, size); if (!jpeg) { toast(tr('This image could not be read.')); return; }
+      await got(jpeg);
     } catch (e) { toast(message(e)); }
   } });
   return h('label', { cls: 'button small quiet' }, icon('camera'), h('span', null, label), input);
