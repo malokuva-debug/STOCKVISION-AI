@@ -1,6 +1,6 @@
 // Revenue on the screen and as PDF: an owner's sales, or what Gastro Smart received. Same page, different numbers.
 import { svg } from './glass.js';
-import { action, card, empty, errorBar, field, fmt, group, h, head, icon, lang, myZone, note, pill, row, select, spinner, tr } from './core.js';
+import { action, card, empty, errorBar, field, fmt, group, h, head, icon, lang, myZone, note, pill, productArt, row, select, spinner, tr } from './core.js';
 
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const span = (id) => { const n = new Date(), y = n.getFullYear(), m = n.getMonth(), to = day(n); return { today: [to, to], week: [day(new Date(y, m, n.getDate() - 6)), to], month: [day(new Date(y, m, 1)), to], last: [day(new Date(y, m - 1, 1)), day(new Date(y, m, 0))], year: [day(new Date(y, 0, 1)), to], before: [day(new Date(y - 1, 0, 1)), day(new Date(y - 1, 11, 31))] }[id]; };
@@ -23,7 +23,7 @@ export function trendCard(days, currency) {
     svg('path', { d: `M${points.join('L')}L${x(days.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: 'url(#gold)' }), svg('path', { d: `M${points.join('L')}`, fill: 'none', stroke: '#f5b82e', 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
     ...days.flatMap((d, i) => [svg('circle', { cx: x(i), cy: y(d.total), r: 3.6, fill: '#f5b82e' }), text(name(d.day), { x: x(i), y: H - 6, 'text-anchor': 'middle' })])) : note(tr('No sales in this period')));
 }
-const share = (name, value, all, text, sub) => h('div', { cls: 'share' }, h('div', { cls: 'between' }, h('span', { cls: 'grow' }, name, sub && h('small', null, sub)), h('b', null, text)), h('i', null, h('i', { style: `width:${all > 0 ? Math.max(1, value / all * 100).toFixed(1) : 0}%` })));
+const share = (name, value, all, text, sub, art) => h('div', { cls: 'share' }, h('div', { cls: 'between' }, art, h('span', { cls: 'grow' }, name, sub && h('small', null, sub)), h('b', null, text)), h('i', null, h('i', { style: `width:${all > 0 ? Math.max(1, value / all * 100).toFixed(1) : 0}%` })));
 
 export function reportPage(api, kind, top, venues = []) {
   const c = chosen[kind], admin = kind === 'admin', presets = admin ? [['month', tr('This month')], ['last', tr('Last month')], ['year', tr('This year')], ['before', tr('Last year')]] : [['today', tr('Today')], ['week', tr('7 days')], ['month', tr('This month')], ['last', tr('Last month')], ['year', tr('This year')]];
@@ -35,7 +35,7 @@ export function reportPage(api, kind, top, venues = []) {
     own.hidden = c.id !== 'own'; if (c.id === 'own') own.replaceChildren(field(tr('From'), date('from')), field(tr('To'), date('to')));
     if (from > to || noon(to) - noon(from) > 366 * 864e5) { box.replaceChildren(errorBar(tr('Choose up to one year, from an earlier to a later day.'))); pdf.disabled = true; return; }
     box.replaceChildren(spinner());
-    try { const r = await api.rpc(admin ? 'admin_report' : 'owner_report', { p_from: from, p_to: to, ...(admin ? { p_timezone: myZone() } : { p_location: c.venue || null }) }); if (mine === run) { box.replaceChildren(...(admin ? income(r) : sales(r)).flat().filter(Boolean)); pdf.disabled = false; } }
+    try { const r = await api.rpc(admin ? 'admin_report' : 'owner_report', { p_from: from, p_to: to, ...(admin ? { p_timezone: myZone() } : { p_location: c.venue || null }) }); if (mine === run) { box.replaceChildren(...(admin ? income(r) : sales(r, api)).flat().filter(Boolean)); pdf.disabled = false; } }
     catch (e) { if (mine === run) box.replaceChildren(errorBar(e, load)); }
   };
   const pdf = action(tr('Export PDF'), async () => {
@@ -49,13 +49,13 @@ export function reportPage(api, kind, top, venues = []) {
 const compared = (now, before) => { if (!(before > 0)) return null; const p = Math.round((now - before) / before * 100); return pill(tr('%@ vs previous period', (p >= 0 ? '+' : '') + p + '%'), p >= 0 ? 'green' : 'orange'); };
 const tile = (name, value, under, cls = '') => h('div', { cls: 'stat ' + cls }, h('span', null, name), h('b', null, value), under);
 
-function sales(r) {
+function sales(r, api) {
   const cash = (v) => fmt.money(v, r.currency), long = r.days.length > 62, months = {}; for (const d of r.days) months[d.day.slice(0, 7)] = (months[d.day.slice(0, 7)] ?? 0) + d.total;
   if (!r.sales) return [empty('cash', tr('No sales in this period'), tr('Sales your cameras confirm appear here.'))];
   const plot = chart(long ? Object.entries(months).map(([m, value]) => ({ name: monthOf(m), value })) : r.days.map((d) => ({ name: `${Number(d.day.slice(8))}.${Number(d.day.slice(5, 7))}.`, value: d.total })), cash);
   return [h('div', { cls: 'stats' }, tile(tr('Revenue'), cash(r.total), compared(r.total, r.previous), 'main'), tile(tr('Sales'), r.sales), tile(tr('Items sold'), Number(r.items)), tile(tr('Average sale'), cash(r.total / r.sales))),
     r.unpriced > 0 && note(tr('%@ sales had no price and count as 0.', r.unpriced), 'orange'), plot && card(h('h2', null, long ? tr('Revenue per month') : tr('Revenue per day')), plot),
-    h('div', { cls: 'columns' }, card(h('h2', null, tr('Products')), r.products.slice(0, 10).map((p) => share(p.name, p.total, r.total, cash(p.total), tr('%@ sold', Number(p.items)))), r.products.length > 10 && note(tr('All %@ products are in the PDF.', r.products.length))),
+    h('div', { cls: 'columns' }, card(h('h2', null, tr('Products')), r.products.slice(0, 10).map((p) => share(p.name, p.total, r.total, cash(p.total), tr('%@ sold', Number(p.items)), productArt(api, p.id, p.name))), r.products.length > 10 && note(tr('All %@ products are in the PDF.', r.products.length))),
       h('div', { cls: 'stack' }, r.venues.length > 1 && card(h('h2', null, tr('Venues')), r.venues.map((v) => share(v.name, v.total, r.total, cash(v.total), tr('%@ sales', v.sales)))), card(h('h2', null, tr('Time of day')), chart(Array.from({ length: 24 }, (_, i) => ({ name: `${i}h`, value: r.hours.find((x) => x.hour === i)?.total ?? 0 })), cash)))) ];
 }
 function income(r) {

@@ -182,12 +182,22 @@ struct GoErrorBar: View {
     }
 }
 
+/// Every row shows what it is about: the photo of the product, with a small sign for sale or problem.
 struct ActivityRowView: View {
     let item: ActivityItem
+    let api: BackendAPI
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.classification.icon).font(.system(size: 14, weight: .bold)).foregroundStyle(item.classification.color)
-                .frame(width: 38, height: 38).background(item.classification.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if let name = item.productName {
+                ProductArt(api: api, id: item.productId, name: name).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: item.classification.icon).font(.system(size: 9, weight: .heavy)).foregroundStyle(.white).frame(width: 19, height: 19)
+                            .background(item.classification.color, in: Circle()).overlay(Circle().stroke(SV.surface, lineWidth: 2)).offset(x: 5, y: 5)
+                    }
+            } else {
+                Image(systemName: item.classification.icon).font(.system(size: 15, weight: .bold)).foregroundStyle(item.classification.color)
+                    .frame(width: 46, height: 46).background(item.classification.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.productName ?? item.displayTitle).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
                 Text([item.productName == nil ? nil : item.displayTitle, item.venueName, item.cameraName].compactMap { $0 }.joined(separator: " · "))

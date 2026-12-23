@@ -6,7 +6,7 @@ struct OwnerReport: Decodable {
     struct Day: Decodable { let day: String; let total: Double; let sales: Int }
     struct Hour: Decodable { let hour: Int; let total: Double; let sales: Int }
     struct Venue: Decodable { let name: String; let total: Double; let sales: Int; let items: Double }
-    struct Product: Decodable { let name: String; let items: Double; let total: Double }
+    struct Product: Decodable { var id: String?; let name: String; let items: Double; let total: Double }
     let currency: String
     let total: Double, items: Double, previous: Double
     let sales: Int, unpriced: Int
@@ -96,7 +96,7 @@ struct ReportView: View {
                 }
                 if !period.isValid { Text(tr("Choose up to one year, from an earlier to a later day.")).font(.footnote).foregroundStyle(SV.warn) }
                 else if let error { GoErrorBar(message: error) { Task { await load() } } }
-                else if let sales { SalesReport(r: sales) }
+                else if let sales { SalesReport(api: api, r: sales) }
                 else if let income { Income(r: income) }
                 else { ProgressView().tint(SV.accent).frame(maxWidth: .infinity).padding(60) }
             }.padding(16)
@@ -150,8 +150,10 @@ private struct BarsCard: View {
         }
     }
 }
-private struct Share: Identifiable { let id: Int; let name: String; let note: String?; let value: Double; let text: String }
+private struct Share: Identifiable { let id: Int; let name: String; let note: String?; let value: Double; let text: String; var product: String? }
 private struct SharesCard: View {
+    /// Set for products: every line starts with the photo.
+    var photos: BackendAPI?
     let title: String
     let all: Double
     let rows: [Share]
@@ -161,7 +163,8 @@ private struct SharesCard: View {
             Text(title).font(.headline).foregroundStyle(.white)
             ForEach(rows) { r in
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack {
+                        if let photos { ProductArt(api: photos, id: r.product, name: r.name).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(.trailing, 4) }
                         VStack(alignment: .leading, spacing: 2) { Text(r.name).font(.subheadline).foregroundStyle(.white); if let n = r.note { Text(n).font(.caption).foregroundStyle(SV.textSecondary) } }
                         Spacer(minLength: 10); Text(r.text).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
                     }
@@ -180,9 +183,9 @@ private struct HeadCard: View {
     let before: Double
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline).foregroundStyle(.white.opacity(0.85))
-            Text(value).font(SV.number(38)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
-            if let c = GoFormat.change(now, before) { Label(tr("%@ vs previous period", c.text), systemImage: c.up ? "arrow.up.right" : "arrow.down.right").font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(0.18), in: Capsule()) }
+            Text(title).font(.subheadline).foregroundStyle(SV.onAccent.opacity(0.8))
+            Text(value).font(SV.number(38)).foregroundStyle(SV.onAccent).lineLimit(1).minimumScaleFactor(0.5)
+            if let c = GoFormat.change(now, before) { Label(tr("%@ vs previous period", c.text), systemImage: c.up ? "arrow.up.right" : "arrow.down.right").font(.caption.weight(.semibold)).foregroundStyle(SV.onAccent).padding(.horizontal, 10).padding(.vertical, 5).background(SV.onAccent.opacity(0.14), in: Capsule()) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20)
         .background(SV.money, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -200,6 +203,7 @@ private struct SmallTile: View {
 }
 
 private struct SalesReport: View {
+    let api: BackendAPI
     let r: OwnerReport
     private func cash(_ v: Double) -> String { GoFormat.money(v, r.currency) }
     private var bars: [Bar] {
@@ -215,7 +219,7 @@ private struct SalesReport: View {
             if r.unpriced > 0 { Label(tr("%@ sales had no price and count as 0.", "\(r.unpriced)"), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(SV.warn) }
             BarsCard(title: r.days.count > 62 ? tr("Revenue per month") : tr("Revenue per day"), bars: bars)
             if r.venues.count > 1 { SharesCard(title: tr("Venues"), all: r.total, rows: r.venues.enumerated().map { Share(id: $0.offset, name: $0.element.name, note: tr("%@ sales", "\($0.element.sales)"), value: $0.element.total, text: cash($0.element.total)) }) }
-            SharesCard(title: tr("Products"), all: r.total, rows: r.products.prefix(10).enumerated().map { Share(id: $0.offset, name: $0.element.name, note: tr("%@ sold", whole($0.element.items)), value: $0.element.total, text: cash($0.element.total)) }, footer: r.products.count > 10 ? tr("All %@ products are in the PDF.", "\(r.products.count)") : nil)
+            SharesCard(photos: api, title: tr("Products"), all: r.total, rows: r.products.prefix(10).enumerated().map { Share(id: $0.offset, name: $0.element.name, note: tr("%@ sold", whole($0.element.items)), value: $0.element.total, text: cash($0.element.total), product: $0.element.id) }, footer: r.products.count > 10 ? tr("All %@ products are in the PDF.", "\(r.products.count)") : nil)
             BarsCard(title: tr("Time of day"), bars: (0..<24).map { h in Bar(id: h, name: "\(h)h", value: r.hours.first { $0.hour == h }?.total ?? 0) })
         }
     }

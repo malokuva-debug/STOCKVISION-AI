@@ -2,6 +2,7 @@
 import { KEY, URL_BASE } from './config.js';
 import { glassBar } from './glass.js';
 import table from './i18n-data.js';
+import { kindOf } from './kinds.js';
 
 // ----- drawing: text is always text. There is no innerHTML anywhere, so nothing typed by a customer can become code. -----
 export function h(tag, props, ...kids) {
@@ -133,28 +134,53 @@ export const publicFn = (name, body) => request('POST', '/functions/v1/' + name,
 
 // ----- private pictures -----
 const images = new Map();
-function clearImages() { for (const u of images.values()) if (typeof u === 'string') URL.revokeObjectURL(u); images.clear(); }
+function clearImages() { for (const u of images.values()) if (typeof u === 'string') URL.revokeObjectURL(u); images.clear(); photoLists.clear(); }
+function load(api, key) {
+  if (images.has(key)) return Promise.resolve(images.get(key));
+  const p = api.send('GET', `/storage/v1/object/authenticated/reference-images/${key}`, { blob: true }).then((b) => { const u = URL.createObjectURL(b); images.set(key, u); return u; }, (e) => { if (!(e instanceof ApiError)) images.delete(key); return null; });
+  images.set(key, p); return p;
+}
 export function picture(api, name, cls, fallback = 'venue') {
-  const box = h('div', { cls: 'picture ' + cls }, icon(fallback)), key = api.owner + '/' + name;
-  const show = (u) => { if (typeof u === 'string') box.replaceChildren(h('img', { src: u, alt: '' })); };
-  if (images.has(key)) Promise.resolve(images.get(key)).then(show);
-  else { const p = api.send('GET', `/storage/v1/object/authenticated/reference-images/${key}`, { blob: true }).then((b) => { const u = URL.createObjectURL(b); images.set(key, u); return u; }, (e) => { if (!(e instanceof ApiError)) images.delete(key); return null; }); images.set(key, p); p.then(show); }
+  const box = h('div', { cls: 'picture ' + cls }, icon(fallback));
+  load(api, api.owner + '/' + name).then((u) => { if (typeof u === 'string') box.replaceChildren(h('img', { src: u, alt: '' })); });
   return box;
 }
-export function pictureButton(api, name, label, done) {
+/** Lets the person choose a photo and hands it over small. Drawing it again also removes the place where it was taken. */
+export function photoButton(label, got, size = 1400) {
   const input = h('input', { type: 'file', accept: 'image/*', cls: 'hidden', onchange: async () => {
     const file = input.files[0]; input.value = ''; if (!file) return;
     try {
       const b = await createImageBitmap(file).catch(() => null); if (!b) { toast(tr('This image could not be read.')); return; }
-      const k = Math.min(1, 1400 / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) });
-      c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);       // drawing it again also removes the place where the photo was taken
-      const jpeg = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
-      await api.send('POST', `/storage/v1/object/reference-images/${api.owner}/${name}`, { body: jpeg, type: 'image/jpeg', upsert: true });
-      images.delete(api.owner + '/' + name); toast(tr('Photo saved.')); done?.();
+      const k = Math.min(1, size / Math.max(b.width, b.height)), c = h('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+      await got(await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82)));
     } catch (e) { toast(message(e)); }
   } });
-  return h('label', { cls: 'button small quiet' }, icon('camera'), label, input);
+  return h('label', { cls: 'button small quiet' }, icon('camera'), h('span', null, label), input);
 }
+const upload = (api, key, jpeg) => api.send('POST', `/storage/v1/object/reference-images/${key}`, { body: jpeg, type: 'image/jpeg', upsert: true }).then(() => { images.delete(key); });
+export const pictureButton = (api, name, label, done) => photoButton(label, async (jpeg) => { await upload(api, `${api.owner}/${name}`, jpeg); toast(tr('Photo saved.')); done?.(); });
+
+// ----- product photos: <owner>/products/<product>.jpg. The list says which products have one, so nothing is asked for in vain. -----
+const photoLists = new Map(), photoKey = (owner, id) => `${owner}/products/${id}.jpg`;
+function photoList(api, owner) {
+  const have = photoLists.get(owner); if (have && Date.now() - have.at < 120000) return have.list;
+  const list = api.send('POST', '/storage/v1/object/list/reference-images', { body: { prefix: owner + '/products', limit: 1000, offset: 0 } }).then((l) => {
+    const now = new Map((l ?? []).map((f) => [f.name, f.updated_at]));
+    if (have) have.list.then((old) => { for (const [n, at] of old) if (now.get(n) !== at) images.delete(`${owner}/products/${n}`); });      // changed on another device
+    return now;
+  }).catch(() => { photoLists.delete(owner); return new Map(); });
+  photoLists.set(owner, { at: Date.now(), list }); return list;
+}
+/** What the product looks like: its photo, or a drawing of its kind until there is one. */
+export function productArt(api, id, name, cls = '', owner = api.owner) {
+  const box = h('span', { cls: 'art ' + cls }, icon(kindOf(name ?? '')[1]));
+  if (id && owner) photoList(api, owner).then(async (l) => { if (!l.has(id + '.jpg')) return; const u = await load(api, photoKey(owner, id)); if (typeof u === 'string') { box.classList.add('photo'); box.replaceChildren(h('img', { src: u, alt: name ?? '' })); } });
+  return box;
+}
+export const saveProductPhoto = async (api, owner, id, jpeg) => { await upload(api, photoKey(owner, id), jpeg); photoLists.delete(owner); };
+export const removeProductPhoto = async (api, owner, id) => { await api.send('DELETE', `/storage/v1/object/reference-images/${photoKey(owner, id)}`); images.delete(photoKey(owner, id)); photoLists.delete(owner); };
+export const hasProductPhoto = async (api, owner, id) => (await photoList(api, owner)).has(id + '.jpg');
 
 // ----- pieces -----
 export const card = (...k) => h('section', { cls: 'card' }, ...k);
@@ -208,6 +234,8 @@ export const go = (to) => { if (location.hash === '#/' + to) dispatchEvent(new H
 export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split('/').map(decodeURIComponent);
 
 /** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
+/** A small red number on a tab, e.g. how many boxes are silent. */
+export const badge = (tab, n) => document.querySelectorAll(`[data-tab="${tab}"]`).forEach((e) => { if (n > 0) e.dataset.badge = n > 99 ? '99+' : n; else delete e.dataset.badge; });
 export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
   const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), h('div', { cls: 'tabs' }, tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id, draggable: 'false' }, icon(ic), h('span', null, name)))));
   const glass = glassBar(nav, tabs.map(([id, name, ic]) => [id, () => [icon(ic), h('span', null, name)]]), go);

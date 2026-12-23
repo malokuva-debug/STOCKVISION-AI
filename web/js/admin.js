@@ -1,5 +1,5 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
-import { action, Api, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
+import { action, Api, auth, back, badge, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 import { reportPage } from './report.js';
 
@@ -20,7 +20,7 @@ function secret(title, text, rows) {
 }
 
 export function adminApp(root, signOut) {
-  const api = new Api(), fn = (body) => api.fn('platform-admin', body), tenant = (id) => api.rpc('admin_tenant', { p_owner: id });
+  const api = new Api(), alerts = async (a) => { try { await api.rpc('admin_set_alerts', { p_on: a.on, p_language: a.language }); toast(tr('Saved.'), { color: 'green' }); } catch (e) { toast(message(e)); } go('system'); }, count = () => api.rpc('admin_system').then((s) => badge('system', s.boxes_offline?.length ?? 0), () => {}), fn = (body) => api.fn('platform-admin', body), tenant = (id) => api.rpc('admin_tenant', { p_owner: id });
 
   // ----- invitation: sent by email, or a link and a code to pass on -----
   function inviteCard(owner, email, language, first) {
@@ -67,7 +67,7 @@ export function adminApp(root, signOut) {
       owner && custom && action(tr('Use the platform default'), async () => { await api.rpc('admin_set_ai', { p_owner: owner, p_ai: null }); done?.(); }, { cls: 'quiet' }));
   };
   const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('No model available yet')), note(tr('The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.')))));
-  const products = async (vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
+  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
 
   // ----- a new customer, step by step; everything is saved at once, so it can be continued later -----
   const STEPS = [tr('Customer'), tr('Venue'), tr('Subscription'), tr('Cameras'), tr('AI'), tr('Products'), tr('Ready')];
@@ -95,7 +95,7 @@ export function adminApp(root, signOut) {
     }
     if (step === 3) return steps(3, t, [h('h1', null, tr('Connect the cameras')), h('p', null, tr('First the recorder box at the venue, then the link of every camera. You can skip this and do it on site.')), ...cameras(v, again), more(v.cameras.length ? tr('Next') : tr('Skip for now'))]);
     if (step === 4) return steps(4, t, [h('h1', null, tr('AI recognition')), noModel(), rules(id, t.ai, t.ai_custom, again), more(tr('Next'))]);
-    if (step === 5) return steps(5, t, [...await products(v.id, h('p', null, tr('Name and price. The owner can add or change them later, so you can skip this.')), again), more(v.products ? tr('Next') : tr('Skip for now'))]);
+    if (step === 5) return steps(5, t, [...await products(id, v.id, h('p', null, tr('Name and price. The owner can add or change them later, so you can skip this.')), again), more(v.products ? tr('Next') : tr('Skip for now'))]);
     const check = (ok, yes, no) => h('div', { cls: 'row' }, icon(ok ? 'check' : 'clock', ok ? 'green' : 'orange'), h('span', { cls: 'grow' }, ok ? yes : no));
     return steps(6, t, [h('h1', null, tr('%@ is set up', t.name)), h('p', null, tr('Open points can be finished any time in Tenants.')), h('div', { cls: 'rows' }, check(t.confirmed, tr('Customer accepted the invitation'), tr('Waiting for the customer')), check(!!v, tr('Venue created'), ''), check(on, tr('Subscription runs'), tr('No subscription, the venue is closed')), check(v.cameras.some((c) => c.online), tr('Camera online'), v.cameras.length ? tr('Camera added, not online yet') : tr('No camera yet')), check(false, '', tr('AI model: not available yet')), check(v.products > 0, tr('%@ products', v.products), tr('No products yet, the owner can add them'))),
       !t.confirmed && inviteCard(id, t.email, t.language), action(tr('Finish'), async () => { await api.rpc('admin_finish_setup', { p_owner: id }); go('tenant/' + id); }, { cls: 'wide' })]);
@@ -162,7 +162,7 @@ export function adminApp(root, signOut) {
       return [back('tenant/' + tid, t.name), head(v.name, v.address), group(tr('Venue'), null, row({ ic: 'cash', color: 'green', title: tr('Subscription and cameras paid for'), to: 'subscription/' + vid }), row({ ic: 'cup', color: 'orange', title: tr('Products'), value: v.products, to: `products/${tid}/${vid}` })), ...cameras(v, again),
         group(tr('Venue PIN'), null, v.has_pin ? row({ ic: 'lock', color: 'purple', title: tr('Remove the PIN'), run: () => confirm(tr('Remove the PIN?'), tr('The owner chooses a new one the next time the venue is opened.'), tr('Remove PIN'), async () => { await api.rpc('admin_reset_venue_pin', { p_location: vid }); again(); }) }) : note(tr('No PIN set. The owner chooses one when opening the venue.')))];
     },
-    async products(tid, vid) { return products(vid, back(`location/${tid}/${vid}`, tr('Venue')), () => go(`products/${tid}/${vid}`)); },
+    async products(tid, vid) { return products(tid, vid, back(`location/${tid}/${vid}`, tr('Venue')), () => go(`products/${tid}/${vid}`)); },
     async rules(id) { const t = await tenant(id); return [back('tenant/' + id, t.name), h('h1', null, tr('AI rules')), h('div', { cls: 'narrow' }, rules(id, t.ai, t.ai_custom, () => go('rules/' + id)))]; },
     async billing() {
       const d = await api.rpc('admin_billing'), c = d.settings.currency, open = d.venues.reduce((n, s) => n + s.open_amount, 0), rank = (s) => s.open_amount > 0 ? (s.state === 'unpaid' ? 0 : 1) : s.state === 'none' ? 2 : s.state === 'active' ? 3 : 4, stat = (t, v, k = '') => h('div', { cls: 'stat' }, h('span', null, t), h('b', { cls: k }, fmt.money(v, c)));
@@ -190,8 +190,10 @@ export function adminApp(root, signOut) {
         action(tr('Save'), async () => { await api.rpc('admin_set_billing', { p: { base: Number(a.value), camera: Number(b.value), grace_days: Math.trunc(Number(g.value)), trial_days: Math.trunc(Number(t.value)), contact: c.value.trim() } }); toast(tr('Saved.'), { color: 'green' }); }, { cls: 'wide' })))];
     },
     async system() {
-      const s = await api.rpc('admin_system'), bad = s.recordings_overdue + s.deletions_failed, stat = (t, v, n, ok) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, v), pill(n, ok ? 'green' : 'orange'));
+      const s = await api.rpc('admin_system'); badge('system', s.boxes_offline?.length ?? 0); const bad = s.recordings_overdue + s.deletions_failed, stat = (t, v, n, ok) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, v), pill(n, ok ? 'green' : 'orange'));
       return [head(tr('System'), tr('Health of the whole platform')), h('div', { cls: 'stats' }, stat(tr('Active tenants'), s.tenants_active, s.tenants_pending ? tr('%@ waiting', s.tenants_pending) : tr('None waiting'), !s.tenants_pending), stat(tr('Cameras online'), `${s.cameras_online} / ${s.cameras_total}`, s.cameras_online === s.cameras_total ? tr('OK') : tr('%d offline', s.cameras_total - s.cameras_online), s.cameras_online === s.cameras_total), stat(tr('Boxes online'), `${s.gateways_online} / ${s.gateways_total}`, s.gateways_online === s.gateways_total ? tr('OK') : tr('Check'), s.gateways_online === s.gateways_total), stat(tr('48 h deletion'), bad ? bad : tr('OK'), bad ? tr('Overdue videos') : tr('Nothing overdue'), !bad)),
+        s.boxes_offline && [group(tr('Recorder boxes offline'), null, s.boxes_offline.length ? s.boxes_offline.map((b) => row({ ic: 'warn', color: 'red', title: `${b.venue} · ${b.box}`, sub: [b.tenant, tr('last signal %@', fmt.ago(b.last_seen_at)), b.told_at && tr('email sent')].filter(Boolean).join(' · '), to: 'tenant/' + b.tenant_id })) : note(tr('No problems'))),
+          group(tr('Problem alerts'), tr('You get an email when a recorder box has given no signal for 10 minutes, and another one when it works again.'), toggle(tr('Email me about offline boxes'), s.alerts.on, (on) => alerts({ ...s.alerts, on })), h('div', { cls: 'row' }, h('span', { cls: 'grow' }, tr('Language of these emails')), select(LANGS, s.alerts.language, (language) => alerts({ ...s.alerts, language }))))],
         group(tr('Camera problems'), null, s.camera_problems.length ? s.camera_problems.map((p) => row({ dot: 'red', title: `${p.camera} · ${p.venue}`, sub: [p.tenant, cameraProblem(p.error, p.state), p.last_seen_at && tr('last picture %@', fmt.ago(p.last_seen_at))].filter(Boolean).join(' · '), to: 'tenant/' + p.tenant_id })) : note(tr('No problems'))),
         group(tr('What the team changed'), null, s.log.length ? s.log.map((e) => row({ title: LOG(e.action), sub: e.tenant, value: fmt.ago(e.at) })) : note(tr('Nothing yet')))];
     },
@@ -224,5 +226,5 @@ export function adminApp(root, signOut) {
     write,
   };
   for (const [p, t] of Object.entries({ tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
-  return shell(root, { title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
+  return shell(root, { tick: count, title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
 }

@@ -89,7 +89,7 @@ struct EmployeeShellView: View {
         .glassTabBar(tabs, selection: $tab)
         .modalRoot()
         .task { await store.run() }
-        .alert(tr("Your sign-in has ended"), isPresented: Binding(get: { store.ended }, set: { _ in })) { Button(tr("Sign in again"), action: onSignOut) } message: { Text(tr("Sign in again with your PIN. If that does not work, ask the owner of the venue.")) }
+        .alert(tr("Your sign-in has ended"), isPresented: Binding(get: { store.ended }, set: { _ in })) { Button(tr("Sign in again"), action: onSignOut) } message: { Text(tr("Sign in again with your email and PIN. If that does not work, ask the owner of the venue.")) }
     }
 
     @ViewBuilder private var home: some View {
@@ -123,7 +123,7 @@ struct EmployeeShellView: View {
     }
 
     private func row(_ item: ActivityItem) -> some View {
-        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }, can: { store.session.allows($0) }) } label: { ActivityRowView(item: item).svCard(padding: 13) }.buttonStyle(SVPressStyle())
+        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }, can: { store.session.allows($0) }) } label: { ActivityRowView(item: item, api: store.api).svCard(padding: 13) }.buttonStyle(SVPressStyle())
     }
 
     @ViewBuilder private var cameras: some View {
@@ -142,15 +142,15 @@ struct EmployeeShellView: View {
     @ViewBuilder private var products: some View {
         GoHeader(title: tr("Products"), subtitle: tr("%d products", store.products.count))
         if store.loaded && store.products.isEmpty { GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("The owner adds the products of this venue.")) }
-        ForEach(store.products) { p in
-            HStack { Text(p.name).font(.body.weight(.medium)).foregroundStyle(.white); Spacer(); if let price = p.locationProducts.compactMap({ $0.sellingPrice }).first { Text(price.formatted(.number.precision(.fractionLength(2)).locale(GoFormat.locale))).font(SV.number(16)).foregroundStyle(.white) } }.svCard(padding: 14)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 180), spacing: 10)], spacing: 10) {
+            ForEach(store.products) { p in ProductTile(api: store.api, id: p.id, name: p.name) { Text(p.locationProducts.compactMap { $0.sellingPrice }.first.map { $0.formatted(.number.precision(.fractionLength(2)).locale(GoFormat.locale)) } ?? "—").foregroundStyle(.white) } }
         }
     }
 
     @ViewBuilder private var account: some View {
         HStack(spacing: 15) {
-            Text(String((store.session.employeeName ?? "?").prefix(1)).uppercased()).font(.title2.bold()).foregroundStyle(SV.accent).frame(width: 62, height: 62).background(SV.accent.opacity(0.15), in: Circle())
-            VStack(alignment: .leading, spacing: 4) { Text(store.session.employeeName ?? tr("Employee")).font(.title3.weight(.semibold)).foregroundStyle(.white); Text(store.venueName).font(.footnote).foregroundStyle(SV.textSecondary) }
+            Text(String((store.session.employeeName ?? store.session.employeeEmail ?? "?").prefix(1)).uppercased()).font(.title2.bold()).foregroundStyle(SV.accent).frame(width: 62, height: 62).background(SV.accent.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 4) { Text(store.session.employeeName ?? store.session.employeeEmail ?? tr("Employee")).font(.title3.weight(.semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7); Text(store.venueName).font(.footnote).foregroundStyle(SV.textSecondary) }
             Spacer()
         }.svCard()
         SettingsGroup(title: tr("What you can do")) {

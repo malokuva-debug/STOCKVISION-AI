@@ -16,20 +16,23 @@ extension LocalDatabase {
     }
 
     /// Creates (id == nil) or changes a product. The price belongs to this venue: every venue has its own database file.
-    func saveProduct(id: String?, name: String, price: Double) throws {
+    @discardableResult
+    func saveProduct(id: String?, name: String, price: Double) throws -> String {
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
         guard !clean.isEmpty, price >= 0, price < 10_000_000 else { throw ProductError.invalid }
-        try writer.write { db in
+        return try writer.write { db in
             let others = try String.fetchAll(db, sql: "SELECT name FROM products WHERE isActive = 1 AND id <> ?", arguments: [id ?? ""])
             guard !others.contains(where: { $0.compare(clean, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) else { throw ProductError.duplicate }
             let now = Date()
             if let id {
                 try db.execute(sql: "UPDATE products SET name = ?, price = ?, updatedAt = ? WHERE id = ?", arguments: [clean, price, now, id])
+                return id
             } else {
                 let new = UUID().uuidString.lowercased()
                 guard let category = try String.fetchOne(db, sql: "SELECT id FROM categories WHERE isActive = 1 ORDER BY name = 'General Supplies' DESC, name LIMIT 1") else { throw ProductError.invalid }
                 try db.execute(sql: "INSERT INTO products(id, name, categoryId, price, isActive, createdAt, updatedAt) VALUES(?,?,?,?,1,?,?)", arguments: [new, clean, category, price, now, now])
                 try db.execute(sql: "INSERT INTO product_variants(id, productId, name, unitOfMeasure, isActive) VALUES(?,?,?,?,1)", arguments: [UUID().uuidString.lowercased(), new, plainVariantName, "unit"])
+                return new
             }
         }
     }
@@ -37,6 +40,7 @@ extension LocalDatabase {
 
 struct GoProductsView: View {
     let db: LocalDatabase
+    var api: BackendAPI?
     let refreshToken: Int
     let currency: String
     @State private var products: [SimpleProduct] = []
@@ -73,7 +77,7 @@ struct GoProductsView: View {
                     GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("Add what you sell with its price. Sales are calculated from these prices."), action: (tr("Add product"), { editing = Target(product: nil) }))
                 } else if shown.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 180), spacing: 10)], spacing: 10) {
-                    ForEach(shown) { p in Button { editing = Target(product: p) } label: { good(p) }.buttonStyle(SVPressStyle()) }
+                    ForEach(shown) { p in Button { editing = Target(product: p) } label: { ProductTile(api: api, id: p.id, name: p.name) { if let price = p.price { Text(GoFormat.money(price, currency)).foregroundStyle(.white) } else { Text(tr("Add price")).foregroundStyle(SV.warn) } } }.buttonStyle(SVPressStyle()) }
                 }
             }.padding(16)
         }
@@ -82,7 +86,7 @@ struct GoProductsView: View {
         .navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .onAppear(perform: load)
         .onChange(of: refreshToken) { _, _ in load() }
-        .sheet(item: $editing) { target in ProductEditor(db: db, product: target.product, currency: currency, onChange: load) }
+        .sheet(item: $editing) { target in ProductEditor(db: db, api: api, product: target.product, currency: currency, onChange: load) }
     }
 
     private func chip(_ title: String, _ group: ProductKind.Group?) -> some View {
@@ -90,22 +94,12 @@ struct GoProductsView: View {
             .buttonStyle(.plain).accessibilityAddTraits(kind == group ? .isSelected : [])
     }
 
-    private func good(_ p: SimpleProduct) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: ProductKind.of(p.name).icon).font(.system(size: 32, weight: .light)).foregroundStyle(SV.accent).frame(maxWidth: .infinity).frame(height: 82)
-                .background { SV.raised; RadialGradient(colors: [SV.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 58) }
-            Text(p.name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
-            if let price = p.price { Text(GoFormat.money(price, currency)).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7) } else { Text(tr("Add price")).font(.caption.weight(.semibold)).foregroundStyle(SV.warn) }
-        }
-        .padding(.bottom, 11).background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1)).contentShape(Rectangle()).accessibilityElement(children: .combine)
-    }
-
     private func load() { do { products = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
 }
 
 struct ProductEditor: View {
     let db: LocalDatabase
+    let api: BackendAPI?
     let product: SimpleProduct?
     let currency: String
     let onChange: () -> Void
@@ -115,11 +109,17 @@ struct ProductEditor: View {
     @State private var message: String?
     @State private var added: String?
     @State private var confirmDelete = false
+    @State private var photo: UIImage?
+    @State private var removed = false
+    @State private var had = false
+    @State private var busy = false
+    /// A new product that is saved already, while its photo still has to be sent.
+    @State private var savedId: String?
     @FocusState private var focus: Field?
     private enum Field { case name, price }
 
-    init(db: LocalDatabase, product: SimpleProduct?, currency: String, onChange: @escaping () -> Void) {
-        self.db = db; self.product = product; self.currency = currency; self.onChange = onChange
+    init(db: LocalDatabase, api: BackendAPI? = nil, product: SimpleProduct?, currency: String, onChange: @escaping () -> Void) {
+        self.db = db; self.api = api; self.product = product; self.currency = currency; self.onChange = onChange
         _name = State(initialValue: product?.name ?? "")
         _priceText = State(initialValue: product?.price.map { $0.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(GoFormat.locale)) } ?? "")
     }
@@ -139,15 +139,16 @@ struct ProductEditor: View {
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(SV.textSecondary).frame(width: 32, height: 32).background(SV.raised, in: Circle()) }.accessibilityLabel(tr("Cancel"))
             }
+            if api != nil { photoRow }
             field(tr("Name"), .name) { TextField(tr("e.g. Cappuccino"), text: $name).focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .price } }
             field(tr("Price"), .price) {
                 HStack { TextField("0", text: $priceText).keyboardType(.decimalPad).focused($focus, equals: .price); Text(currency).font(.subheadline.weight(.semibold)).foregroundStyle(SV.textSecondary) }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(SV.danger) }
             else if let added { Label(tr("%@ was added", added), systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
-            Button(tr("Save")) { if save() { dismiss() } }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave)
+            Button { Task { if await save() { dismiss() } } } label: { if busy { ProgressView().tint(SV.onAccent) } else { Text(tr("Save")) } }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave || busy)
             if product == nil {
-                Button(tr("Save and add another")) { let saved = name.trimmingCharacters(in: .whitespaces); if save() { added = saved; name = ""; priceText = ""; focus = .name } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave)
+                Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
             } else {
                 Button(tr("Delete product"), role: .destructive) { confirmDelete = true }.font(.subheadline.weight(.semibold)).tint(SV.danger).frame(maxWidth: .infinity).padding(.top, 2)
             }
@@ -155,8 +156,9 @@ struct ProductEditor: View {
         }
         .padding(20)
         .svBackdrop()
-        .presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).modalRoot()
+        .presentationDetents([.height(api == nil ? 430 : 550), .large]).presentationDragIndicator(.visible).modalRoot()
         .onAppear { if product == nil { focus = .name } }
+        .task { if let api, let id = product?.id { had = await ProductPhotos.shared.has(api, owner: nil, id: id) } }
         .confirmationDialog(tr("Delete this product?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(tr("Delete product"), role: .destructive) { if let p = product { do { try db.archiveProduct(id: p.id); onChange(); dismiss() } catch { message = goMessage(error) } } }
         } message: { Text(tr("It disappears from all your venues. Past sales stay.")) }
@@ -171,10 +173,49 @@ struct ProductEditor: View {
         }
     }
 
-    private func save() -> Bool {
+    /// How the product looks. It is shown in lists and next to every sale.
+    private var photoRow: some View {
+        let some = photo != nil || (had && !removed)
+        return HStack(spacing: 16) {
+            Group { if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { ProductArt(api: api, id: removed ? nil : product?.id, name: name, symbol: 34) } }
+                .frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 10) {
+                PhotoChoice(got: { if let image = $0 { photo = image; removed = false; message = nil } else { message = tr("This image could not be read.") } }) { Label(some ? tr("Change photo") : tr("Add photo"), systemImage: "camera").font(.subheadline.weight(.semibold)) }
+                if some { Button(tr("Remove photo"), role: .destructive) { photo = nil; removed = true }.font(.subheadline.weight(.semibold)).tint(SV.danger) }
+            }.tint(SV.accent)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func save() async -> Bool {
         guard let price = Self.price(priceText) else { return false }
-        do { try db.saveProduct(id: product?.id, name: name, price: price); message = nil; onChange(); return true }
+        busy = true; message = nil
+        defer { busy = false }
+        let id: String
+        do { id = try db.saveProduct(id: product?.id ?? savedId, name: name, price: price); savedId = id; onChange() }
         catch ProductError.duplicate { message = tr("You already have a product with this name."); return false }
         catch { message = goMessage(error); return false }
+        guard let api else { return true }
+        do {
+            if let photo { try await ProductPhotos.shared.save(api, owner: nil, id: id, image: photo) } else if removed, had { try await ProductPhotos.shared.remove(api, owner: nil, id: id) }
+            return true
+        } catch { message = tr("The product is saved, but not its photo.") + " " + goMessage(error); return false }
+    }
+}
+
+/// A product in a grid: photo, name, price.
+struct ProductTile<Price: View>: View {
+    let api: BackendAPI?
+    let id: String
+    let name: String
+    @ViewBuilder let price: Price
+    var body: some View {
+        VStack(spacing: 5) {
+            ProductArt(api: api, id: id, name: name, symbol: 32).frame(maxWidth: .infinity).frame(height: 96)
+            Text(name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
+            price.font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.bottom, 11).background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1)).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }

@@ -30,3 +30,16 @@ Deno.test('reports are complete PDF files, in both languages, also when empty or
     for (const [i, line] of text.slice(at).split('\n').slice(3).entries()) { if (!/^\d{10} 00000 n/.test(line)) break; ok(text.slice(Number(line.slice(0, 10))).startsWith(`${i + 1} 0 obj`), 'object ' + (i + 1)); }
   }
 });
+
+Deno.test('an invitation works only with its email, and guessing is stopped', async () => {
+  const w = await import('../functions/_shared/worker.ts'), pepper = 'p'.repeat(32), must = (c: unknown, m: string) => { if (!c) throw new Error(m); };
+  for (let i = 0; i < 300; i++) must(/^[A-HJ-NP-Z][2-9A-HJ-NP-Z]{3}-[2-9A-HJ-NP-Z]{4}$/.test(w.workerCode()), 'code');
+  must(w.cleanEmail(' Ben@X.al ') === 'ben@x.al' && w.cleanEmail('ben') === null && w.cleanEmail(5) === null, 'email');
+  must(await w.codeHash(pepper, 'ben@x.al', 'k7qm 4tx9') === await w.codeHash(pepper, 'ben@x.al', 'K7QM-4TX9'), 'typed differently');
+  must(await w.codeHash(pepper, 'ben@x.al', 'K7QM-4TX9') !== await w.codeHash(pepper, 'eve@x.al', 'K7QM-4TX9'), 'another email');
+  const now = Date.now(), row = (who: string, client_key: string, i: number, success = false) => ({ who, client_key, success, attempted_at: new Date(now - i * 1000).toISOString() }), many = (n: number, f: (i: number) => ReturnType<typeof row>) => Array.from({ length: n }, (_, i) => f(i + 1));
+  must(w.waitSeconds(many(4, (i) => row('a', '1', i)), 'a', '1', now) === 0 && w.waitSeconds(many(5, (i) => row('a', '1', i)), 'a', '1', now) > 0, 'five from one place');
+  must(w.waitSeconds(many(5, (i) => row('a', '1', i)), 'a', '2', now) === 0 && w.waitSeconds(many(20, (i) => row('a', 'x' + i, i)), 'a', '2', now) > 0, 'twenty from many places');
+  must(w.waitSeconds(many(60, (i) => row('m' + i, '1', i)), 'a', '1', now) > 0 && w.waitSeconds(many(60, (i) => row('m' + i, '1', i)), 'a', '2', now) === 0, 'many emails from one place');
+  must(w.waitSeconds([row('a', '1', 0, true), ...many(9, (i) => row('a', '1', i))], 'a', '1', now) === 0, 'a right one starts again');
+});

@@ -99,7 +99,7 @@ struct AdminSetupView: View {
             if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
         case .products:
             heading(tr("Products"), tr("Name and price. The owner can add or change them later, so you can skip this."))
-            if let v = venue { AdminProductList(api: api, venueId: v.id) { Task { await load() } } }
+            if let v = venue { AdminProductList(api: api, owner: tenantId, venueId: v.id) { Task { await load() } } }
         case .done: donePage
         }
     }
@@ -293,6 +293,8 @@ struct AdminCameraSetup: View {
 
 struct AdminProductList: View {
     let api: BackendAPI
+    /// The customer the products and their photos belong to.
+    let owner: String?
     let venueId: String
     var onChange: () -> Void = {}
     @State private var products: [AdminProduct] = []
@@ -315,13 +317,21 @@ struct AdminProductList: View {
             if !products.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(products) { p in
-                        HStack { Button { editing = p; name = p.name; price = p.price.map { $0.formatted(.number.grouping(.never)) } ?? "" } label: { HStack { Text(p.name).foregroundStyle(.white); Spacer(); Text(p.price.map { String(format: "%.2f", $0) } ?? tr("No price")).foregroundStyle(SV.textSecondary) }.contentShape(Rectangle()) }
+                        HStack(spacing: 12) { photo(p); Button { editing = p; name = p.name; price = p.price.map { $0.formatted(.number.grouping(.never)) } ?? "" } label: { HStack { Text(p.name).foregroundStyle(.white); Spacer(); Text(p.price.map { String(format: "%.2f", $0) } ?? tr("No price")).foregroundStyle(SV.textSecondary) }.contentShape(Rectangle()) }
                             Button { act { try await api.adminRemoveProduct(p.id) } } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 40, height: 36) }.accessibilityLabel(tr("Remove %@", "\(p.name)")) }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
                         if p.id != products.last?.id { SettingsDivider() }
                     }
                 }.background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }.buttonStyle(.plain).task { await load() }
+    }
+    /// Tapping the picture chooses another one.
+    private func photo(_ p: AdminProduct) -> some View {
+        PhotoChoice(got: { image in
+            guard let image else { error = tr("This image could not be read."); return }
+            act { try await ProductPhotos.shared.save(api, owner: owner, id: p.id, image: image) }
+        }) { ProductArt(api: api, id: p.id, name: p.name, owner: owner).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
+            .accessibilityLabel(tr("Change photo"))
     }
     private func clear() { editing = nil; name = ""; price = ""; nameFocused = true }
     private func save() { guard let value = ProductEditor.price(price) else { return }; let id = editing?.id, n = name; act { try await api.adminSaveProduct(venue: venueId, id: id, name: n, price: value); clear() } }

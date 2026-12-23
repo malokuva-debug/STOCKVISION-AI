@@ -9,6 +9,7 @@ struct AdminShellView: View {
     let onSignOut: () -> Void
     @State private var tab: Tab
     @State private var path: [String] = []
+    @State private var silent = 0
 
     init(api: BackendAPI, email: String?, initialTab: Tab = .tenants, onSignOut: @escaping () -> Void) { self.api = api; self.email = email; self.onSignOut = onSignOut; _tab = State(initialValue: initialTab) }
 
@@ -22,9 +23,10 @@ struct AdminShellView: View {
             case .account: AdminAccountView(api: api, email: email, onSignOut: onSignOut)
             }
         }
-        .glassTabBar([GlassTab(id: .tenants, title: tr("Tenants"), icon: "building.2.fill"), GlassTab(id: .billing, title: tr("Billing"), icon: "banknote.fill"), GlassTab(id: .system, title: tr("System"), icon: "waveform.path.ecg"),
+        .glassTabBar([GlassTab(id: .tenants, title: tr("Tenants"), icon: "building.2.fill"), GlassTab(id: .billing, title: tr("Billing"), icon: "banknote.fill"), GlassTab(id: .system, title: tr("System"), icon: "waveform.path.ecg", badge: silent > 0),
                       GlassTab(id: .ai, title: tr("AI"), icon: "brain"), GlassTab(id: .account, title: tr("Account"), icon: "person.badge.shield.checkmark.fill")], selection: $tab, onReselect: { if $0 == .tenants { path = [] } })
         .modalRoot()
+        .task { while !Task.isCancelled { if let s = try? await api.adminSystem() { silent = s.boxesOffline?.count ?? 0 }; try? await Task.sleep(nanoseconds: 60_000_000_000) } }
     }
 }
 
@@ -260,7 +262,7 @@ struct AdminVenueView: View {
                     SettingsGroup(title: tr("Venue")) {
                         NavigationLink { AdminSubscriptionView(api: api, venueId: v.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Subscription and cameras paid for")) }
                         SettingsDivider()
-                        NavigationLink { ScrollView { AdminProductList(api: api, venueId: v.id).padding(16) }.svBackdrop().navigationTitle(tr("Products")).navigationBarTitleDisplayMode(.inline) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products"), value: v.products.map { "\($0)" }) }
+                        NavigationLink { ScrollView { AdminProductList(api: api, owner: tenantId, venueId: v.id).padding(16) }.svBackdrop().navigationTitle(tr("Products")).navigationBarTitleDisplayMode(.inline) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products"), value: v.products.map { "\($0)" }) }
                     }
                     SettingsGroup(title: tr("1. Recorder box"), footer: tr("Records at the venue without internet and sends everything afterwards. For power cuts, put cameras, DVR, network switch and this box on a UPS.")) {
                         ForEach(v.gateways) { g in
@@ -437,6 +439,26 @@ struct AdminSystemView: View {
                         GridRow { tile(tr("Active tenants"), "\(s.tenantsActive)", s.tenantsPending > 0 ? tr("%@ waiting", "\(s.tenantsPending)") : tr("None waiting"), s.tenantsPending > 0 ? SV.warn : SV.ok); tile(tr("Cameras online"), "\(s.camerasOnline) / \(s.camerasTotal)", s.camerasOnline == s.camerasTotal ? tr("OK") : tr("%d offline", s.camerasTotal - s.camerasOnline), s.camerasOnline == s.camerasTotal ? SV.ok : SV.warn) }
                         GridRow { tile(tr("Boxes online"), "\(s.gatewaysOnline) / \(s.gatewaysTotal)", s.gatewaysOnline == s.gatewaysTotal ? tr("OK") : tr("Check"), s.gatewaysOnline == s.gatewaysTotal ? SV.ok : SV.warn); tile(tr("48 h deletion"), s.recordingsOverdue + s.deletionsFailed == 0 ? tr("OK") : "\(s.recordingsOverdue + s.deletionsFailed)", s.recordingsOverdue + s.deletionsFailed == 0 ? tr("Nothing overdue") : tr("Overdue videos"), s.recordingsOverdue + s.deletionsFailed == 0 ? SV.ok : SV.danger) }
                     }
+                    if let boxes = s.boxesOffline {
+                        SettingsGroup(title: tr("Recorder boxes offline")) {
+                            if boxes.isEmpty { Text(tr("No problems")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                            ForEach(Array(boxes.enumerated()), id: \.offset) { i, b in
+                                Button { openTenant(b.tenantId) } label: { silentRow(b) }.buttonStyle(.plain)
+                                if i < boxes.count - 1 { SettingsDivider() }
+                            }
+                        }
+                    }
+                    if let alerts = s.alerts {
+                        SettingsGroup(title: tr("Problem alerts"), footer: tr("You get an email when a recorder box has given no signal for 10 minutes, and another one when it works again.")) {
+                            Toggle(tr("Email me about offline boxes"), isOn: Binding(get: { alerts.on }, set: { on in save(AdminSystem.Alerts(on: on, language: alerts.language)) })).foregroundStyle(.white).padding(14)
+                            SettingsDivider()
+                            HStack {
+                                Text(tr("Language of these emails")).foregroundStyle(.white)
+                                Spacer()
+                                Picker(tr("Language of these emails"), selection: Binding(get: { alerts.language }, set: { l in save(AdminSystem.Alerts(on: alerts.on, language: l)) })) { ForEach(AppLanguage.all, id: \.code) { Text($0.nativeName).tag($0.code) } }.labelsHidden().tint(SV.accent)
+                            }.padding(.horizontal, 14).padding(.vertical, 6)
+                        }
+                    }
                     SettingsGroup(title: tr("Camera problems")) {
                         if s.cameraProblems.isEmpty { Text(tr("No problems")).font(.footnote).foregroundStyle(SV.textSecondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                         ForEach(Array(s.cameraProblems.enumerated()), id: \.offset) { i, p in
@@ -459,6 +481,17 @@ struct AdminSystemView: View {
     }
     private func tile(_ title: String, _ value: String, _ note: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) { Text(title).font(.caption).foregroundStyle(SV.textSecondary); Text(value).font(SV.number(24)).foregroundStyle(.white); GoPill(text: note, color: color) }.svCard(padding: 13)
+    }
+    private func silentRow(_ b: AdminSystem.SilentBox) -> some View {
+        let parts: [String?] = [b.tenant, b.lastSeenAt.map { tr("last signal %@", GoFormat.ago($0)) }, b.toldAt == nil ? nil : tr("email sent")]
+        return HStack(spacing: 13) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(SV.danger).frame(width: 33, height: 33).background(SV.danger.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) { Text("\(b.venue) · \(b.box)").foregroundStyle(.white); Text(parts.compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(SV.textSecondary) }
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+    private func save(_ a: AdminSystem.Alerts) {
+        s?.alerts = a
+        Task { do { try await api.adminSetAlerts(a); error = nil } catch { self.error = goMessage(error) }; await load() }
     }
     private func load() async { do { s = try await api.adminSystem(); error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }

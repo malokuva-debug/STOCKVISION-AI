@@ -41,10 +41,7 @@ select public.t_ok((select display_name from public.employees where id = 'eeeeee
 select public.t_no('insert into public.employees (owner_id, location_id, display_name) values (''aaaaaaaa-0000-0000-0000-000000000001'', ''11111111-0000-0000-0000-000000000001'', ''Readable'')', '22023');
 select public.t_no('update public.employees set display_name = ''Readable'' where id = ''eeeeeeee-0000-0000-0000-000000000001''', '22023');
 update public.employees set is_active = false where id = 'eeeeeeee-0000-0000-0000-000000000001';
-insert into public.join_codes (id, owner_id, code_hash, label, scope, location_ids, permissions, expires_at, max_uses, created_by) values ('dddddddd-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('a', 64), public.t_sealed(400), 'venue', '{11111111-0000-0000-0000-000000000001}', '{activities.view}', now() + interval '1 day', 5, 'aaaaaaaa-0000-0000-0000-000000000001');
 select public.t_as('service');
-select public.redeem_join_code(repeat('a', 64), public.t_sealed(500), '{"11111111-0000-0000-0000-000000000001":"h"}', '{"11111111-0000-0000-0000-000000000001":"l"}');
-select public.t_no('select public.redeem_join_code(repeat(''a'', 64), ''Readable'', ''{"11111111-0000-0000-0000-000000000001":"h"}'', ''{"11111111-0000-0000-0000-000000000001":"m"}'')', '22023');
 -- notes
 insert into public.activity_records (id, owner_id, location_id, camera_name, product_name, classification, title, description, occurred_at) values ('cccccccc-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000001', 'Bar', 'Tea', 'suspicious', 'x', 'y', now());
 set local role authenticated; select public.t_as('a');

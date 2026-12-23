@@ -1,5 +1,5 @@
 // The owner's screens: the same as in the iPhone app.
-import { Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
+import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
 import { svg } from './glass.js';
 import { kindOf } from './kinds.js';
 import { reportPage, trendCard } from './report.js';
@@ -165,7 +165,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
           tile(tr('Risk Activities'), String(s.open_risks), 'shield', s.open_risks > 0 ? tr('Needs attention') : tr('All clear'), s.open_risks > 0 ? 'orange' : 'green', () => activities({ venue: id, status: 'unresolved' }))),
         week && trendCard(week, s.currency),
         h('a', { cls: 'feature', href: '#/report' }, icon('chart'), h('span', { cls: 'grow' }, h('b', null, tr('Sales report')), h('small', null, tr('Revenue, products and venues, also as PDF'))), icon('right', 'chev')),
-        h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: id }) }, tr('View All'))), recent.length ? activityList(recent) : noActivities()];
+        h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: id }) }, tr('View All'))), recent.length ? activityList(recent, api) : noActivities()];
     },
     async activities() { if (!venues.length) await loadVenues(); return activitiesPage(api, filter, () => venues, back('dashboard', tr('Dashboard')))(); },
     activity: activityPage(api),
@@ -193,8 +193,8 @@ export function ownerApp(root, account, switchVenue, signOut) {
         vid !== id && h('button', { cls: 'button wide', onclick: () => { const d = dialog(tr('Venue PIN'), pinPad(api, v, false, () => { d.close(); store.set('venue', { id: v.id, name: v.name }, sessionStorage); location.hash = '/dashboard'; location.reload(); })); } }, tr('Open this venue')),
         h('div', { cls: 'stats three' }, n(tr('Sales Today'), fmt.money(s.sales_today, s.currency)), n(tr('48 Hours Sales'), fmt.money(s.sales_48h, s.currency)), n(tr('To review'), s.open_risks)),
         group(tr('Cameras'), null, cameras.length ? cameras.map((c) => { const [t, color] = cameraState(c); return row({ dot: color || 'gray', title: c.name, value: t }); }) : note(tr('No cameras yet'))),
-        h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: vid }) }, tr('View All'))), recent.length ? activityList(recent) : note(tr('No activities in the last 48 hours')),
-        group(tr('Manage'), null, has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), to: 'schedule/' + vid }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Workers and join codes'), to: 'workers' }),
+        h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: vid }) }, tr('View All'))), recent.length ? activityList(recent, api) : note(tr('No activities in the last 48 hours')),
+        group(tr('Manage'), null, has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), to: 'schedule/' + vid }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Employees'), to: 'workers' }),
           row({ ic: 'edit', color: 'gray', title: tr('Name, address and time zone'), run: () => venueForm(tr('Edit venue'), v, async (x) => { await api.patch('locations', vid, x); again(); }) }),
           row({ ic: 'power', color: v.is_active ? 'orange' : 'green', title: v.is_active ? tr('Deactivate venue') : tr('Activate venue'), run: () => confirm(v.is_active ? tr('Deactivate venue') : tr('Activate venue'), v.name, v.is_active ? tr('Deactivate venue') : tr('Activate venue'), async () => { await api.patch('locations', vid, { is_active: !v.is_active }); again(); }, v.is_active) }))];
     },
@@ -203,7 +203,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
       return [h('h1', null, tr('Settings')), h('a', { cls: 'row boxed', href: '#/profile' }, picture(api, 'profile.jpg', 'circle', 'person'), h('span', { cls: 'grow' }, h('b', null, profile[0]?.display_name || tr('Add your name')), h('small', null, auth.session?.email), pill(tr('Business owner'), 'blue')), icon('right', 'chev')),
         h('button', { cls: 'row boxed', onclick: switchVenue }, picture(api, id + '/venue.jpg', 'square'), h('span', { cls: 'grow' }, h('small', null, tr('Open now')), h('b', null, v?.name ?? open.name)), pill(tr('Switch venue'), 'blue')),
         group(tr('Venue'), null, row({ ic: 'chart', title: tr('Sales report'), value: 'PDF', to: 'report' }), row({ ic: 'cash', color: 'green', title: tr('Subscription'), value: sub && subState(sub), valueColor: sub?.open_amount > 0 ? 'orange' : '', to: 'subscription' }),
-          has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), value: v?.recognition_enabled === false ? tr('Off') : tr('On'), to: 'schedule/' + id }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Workers and join codes'), to: 'workers' }),
+          has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), value: v?.recognition_enabled === false ? tr('Off') : tr('On'), to: 'schedule/' + id }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Employees'), to: 'workers' }),
           row({ ic: 'lock', color: 'purple', title: tr('Venue PIN'), value: tr('Change'), run: () => { const d = dialog(tr('Venue PIN'), pinPad(api, { id, name: v?.name ?? open.name }, true, () => { d.close(); toast(tr('The venue PIN was changed.'), { color: 'green' }); })); } })),
         group(tr('General'), null, row({ ic: 'bell', color: 'red', title: tr('Notifications'), value: !prefs.enabled ? tr('Off') : globalThis.Notification?.permission === 'denied' ? tr('Blocked') : tr('On'), to: 'notifications' }), row({ ic: 'globe', color: 'green', title: tr('Language'), value: LANGUAGES.find(([c]) => c === lang())[1], to: 'language' })),
         group(tr('Security'), tr('Recordings and activities are deleted automatically after 48 hours. This cannot be extended.'), vault.state !== 'off' && row({ ic: 'shield', color: 'purple', title: tr('Private data'), value: vault.state === 'open' ? tr('Encrypted') : vault.state === 'locked' ? tr('Locked') : tr('Not encrypted yet'), valueColor: vault.state === 'open' ? 'green' : 'orange', to: 'private' }), row({ ic: 'key', color: 'gray', title: tr('Change password'), to: 'password' }), row({ ic: 'out', color: 'red', title: tr('Sign out'), danger: true, run: () => confirm(tr('Sign out?'), auth.session?.email ?? '', tr('Sign out'), async () => signOut()) }))];
@@ -215,7 +215,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
     },
     async products() {
       const list = await api.rpc('owner_products', { p_location: id }), s = await api.rpc('dashboard_summary', { p_location: id });
-      return productsPage(list, s.currency, { save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
+      return productsPage(list, s.currency, { api, owner: api.owner, save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
     },
     async subscription() { return [back('settings', tr('Settings')), h('h1', null, tr('Subscription')), ...await subscriptionCards(api)]; },
     async schedule(vid = id) { return schedulePage(api, venues.find((v) => v.id === vid) ?? (await loadVenues(), venues.find((v) => v.id === vid))); },
@@ -238,18 +238,30 @@ export function ownerApp(root, account, switchVenue, signOut) {
 
 /** Name and price, nothing else. Also used by the Super Admin. */
 export function productsPage(list, currency, on, top, name) {
-  const edit = (p) => {
+  const edit = async (p) => {
     const n = h('input', { value: p?.name ?? '', maxlength: 120 }), v = h('input', { value: p?.price ?? '', inputmode: 'decimal', placeholder: '0.00' }), problem = h('div');
-    const d = dialog(p ? tr('Edit product') : tr('New product'), field(tr('Name'), n), field(tr('Price') + (currency ? ` (${currency})` : ''), v), problem,
-      action(tr('Save'), async () => { const x = price(v.value); if (!n.value.trim()) return n.focus(); if (x === null) return v.focus(); await on.save(n.value.trim(), x, p?.id ?? null); d.close(); on.again(); }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e.status === 409 ? tr('You already have a product with this name.') : e)) }),
+    let photo = null, gone = false, had = p ? await hasProductPhoto(on.api, on.owner, p.id) : false;
+    // the photo is only for the eye: how the product looks, in lists and next to every sale
+    const show = h('div', { cls: 'preview' }), draw = () => {
+      const url = photo && URL.createObjectURL(photo), some = photo || (had && !gone);
+      show.replaceChildren(photo ? h('span', { cls: 'art photo' }, h('img', { src: url, alt: '', onload: () => URL.revokeObjectURL(url) })) : productArt(on.api, gone ? null : p?.id, p?.name ?? '', '', on.owner),
+        h('div', { cls: 'buttons' }, photoButton(some ? tr('Change photo') : tr('Add photo'), (jpeg) => { photo = jpeg; gone = false; draw(); }, 900), some && h('button', { type: 'button', cls: 'link red', onclick: () => { photo = null; gone = true; draw(); } }, tr('Remove photo'))));
+    }; draw();
+    const d = dialog(p ? tr('Edit product') : tr('New product'), show, field(tr('Name'), n), field(tr('Price') + (currency ? ` (${currency})` : ''), v), problem,
+      action(tr('Save'), async () => {
+        const x = price(v.value); if (!n.value.trim()) return n.focus(); if (x === null) return v.focus();
+        const id = await on.save(n.value.trim(), x, p?.id ?? null);
+        try { if (photo) await saveProductPhoto(on.api, on.owner, id ?? p.id, photo); else if (gone && had) await removeProductPhoto(on.api, on.owner, p.id); } catch (e) { toast(`${tr('The product is saved, but not its photo.')} ${message(e)}`); }
+        d.close(); on.again();
+      }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e.status === 409 ? tr('You already have a product with this name.') : e)) }),
       p && action(tr('Delete product'), async () => { d.close(); confirm(tr('Delete this product?'), `${p.name}. ${tr('It disappears from all your venues. Past sales stay.')}`, tr('Delete'), async () => { await on.remove(p.id); on.again(); }); }, { cls: 'quiet red' }));
-    n.focus();
+    if (!p) n.focus();
   };
   let kind = '', words = ''; const goods = h('div', { cls: 'goods' }), chips = h('div', { cls: 'chips' }), all = list.map((p) => ({ ...p, kind: kindOf(p.name) })), kinds = [['drink', tr('Drinks')], ['food', tr('Food')], ['other', tr('Other')]].filter(([k]) => all.some((p) => p.kind[0] === k));
   const draw = () => {
     chips.replaceChildren(...[['', tr('All')], ...kinds].map(([k, t]) => h('button', { cls: 'chip blue' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); } }, t)));
     const shown = all.filter((p) => (!kind || p.kind[0] === kind) && p.name.toLowerCase().includes(words.trim().toLowerCase()));
-    goods.replaceChildren(...(shown.length ? shown.map((p) => h('button', { cls: 'good', onclick: () => edit(p) }, h('span', { cls: 'art' }, icon(p.kind[1])), h('b', null, p.name), p.price === null ? h('span', { cls: 'orange' }, tr('Add price')) : h('span', null, currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2)))) : [note(tr('Nothing found'))]));
+    goods.replaceChildren(...(shown.length ? shown.map((p) => h('button', { cls: 'good', onclick: () => edit(p) }, productArt(on.api, p.id, p.name, '', on.owner), h('b', null, p.name), p.price === null ? h('span', { cls: 'orange' }, tr('Add price')) : h('span', null, currency ? fmt.money(p.price, currency) : Number(p.price).toFixed(2)))) : [note(tr('Nothing found'))]));
   };
   draw();
   return [top, head(name, null, h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length > 6 && h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search products'), 'aria-label': tr('Search products'), oninput: (e) => { words = e.target.value; draw(); } })), kinds.length > 1 && chips, list.length ? goods : empty('cup', tr('No products yet'), tr('Add what you sell with its price. Sales are calculated from these prices.'))];
@@ -282,22 +294,26 @@ async function schedulePage(api, v) {
 }
 
 async function workersPage(api, venues, current) {
-  const hidden = tr('Encrypted'), clear = async (list, k) => Promise.all(list.map(async (x) => ({ ...x, [k]: await vault.read(x[k]) ?? hidden, unread: isSealed(x[k]) && await vault.read(x[k]) === null })));
-  const [invites, workers] = await Promise.all([api.rows('join_codes', { select: 'id,label,location_ids,permissions,expires_at,max_uses,uses', owner_id: 'eq.' + api.owner, revoked_at: 'is.null', expires_at: 'gt.' + new Date().toISOString(), order: 'created_at.desc' }).then((l) => clear(l, 'label')), api.rpc('owner_list_workers').then((l) => clear(l, 'display_name'))]);
+  const hidden = tr('Encrypted'), clear = async (list, k) => Promise.all(list.map(async (x) => ({ ...x, email: x.email && (await vault.read(x.email) ?? hidden), [k]: await vault.read(x[k]) ?? hidden, unread: isSealed(x[k]) && await vault.read(x[k]) === null })));
+  const [invites, workers] = await Promise.all([api.rows('join_codes', { select: 'id,label,email,location_ids,permissions,expires_at', owner_id: 'eq.' + api.owner, revoked_at: 'is.null', uses: 'eq.0', expires_at: 'gt.' + new Date().toISOString(), order: 'created_at.desc' }).then((l) => clear(l, 'label')), api.rpc('owner_list_workers').then((l) => clear(l, 'display_name'))]);
   const rename = (w) => { const n = h('input', { value: w.unread ? '' : w.display_name, maxlength: 80 }), d = dialog(tr('Change name'), field(tr('Name'), n), action(tr('Save'), async () => { if (!n.value.trim()) return n.focus(); await api.rpc('seal_my_texts', { p: [{ kind: 'employee', id: w.employee_id, text: await seal(vault.key.pub, n.value.trim()) }] }); d.close(); again(); }, { cls: 'wide' })); n.focus(); };
   const nameOf = (x) => venues.find((v) => v.id === x)?.name ?? '—', again = () => go('workers'), checks = (set) => PERMISSIONS.map((p) => toggle(permissionName(p), set.has(p), (on) => on ? set.add(p) : set.delete(p)));
-  const invite = () => {
-    const places = new Set([current]), rights = new Set(['activities.view']), label = h('input', { maxlength: 100 }), uses = select([1, 3, 5, 10, 25, 50, 100].map((n) => [n, n]), 1), days = select([1, 3, 7, 14, 30, 60, 90].map((n) => [n, tr('%d days', n)]), 7), problem = h('div');
-    const d = dialog(tr('New invitation'), field(tr('Invitation label'), label), h('div', { cls: 'two' }, field(tr('Maximum uses'), uses), field(tr('Expires after'), days)), group(tr('Venue access'), null, venues.map((v) => toggle(v.name, places.has(v.id), (on) => on ? places.add(v.id) : places.delete(v.id)))), group(tr('Worker permissions'), null, checks(rights)), problem,
-      action(tr('Create join code'), async () => {
-        if (!places.size || !rights.size) return;
-        const r = await api.fn('join-code-create', { label: label.value.trim() || 'Worker invitation', locationIds: [...places], permissions: [...rights], expiresAt: new Date(Date.now() + days.value * 86400e3).toISOString(), maxUses: Number(uses.value) }); d.close(); again();
-        const b = h('button', { cls: 'button wide', onclick: () => copy(r.code, b) }, icon('copy'), tr('Copy code')); setTimeout(() => dialog(tr('Join code'), note(tr('Copy this code now. It will not be shown again.')), h('p', { cls: 'code' }, r.code), b), 50);
+  const invite = (w) => {
+    const places = new Set([w?.location_id ?? current]), rights = new Set(w?.permissions ?? ['activities.view']), name = h('input', { maxlength: 80, autocomplete: 'off', value: w?.display_name ?? '' }), email = h('input', { type: 'email', maxlength: 200, autocomplete: 'off', autocapitalize: 'off', value: w?.email ?? '' }), days = select([1, 3, 7, 14, 30].map((n) => [n, n === 1 ? tr('1 day') : tr('%d days', n)]), 7), problem = h('div');
+    const d = dialog(tr('Invite employee'), field(tr('Name'), name), field(tr('Email'), email, tr('Only this email can use the code.')), group(tr('Venue access'), null, venues.map((v) => toggle(v.name, places.has(v.id), (on) => on ? places.add(v.id) : places.delete(v.id)))), group(tr('Worker permissions'), null, checks(rights)), field(tr('Code expires after'), days), problem,
+      action(tr('Create code'), async () => {
+        const who = name.value.trim(), to = email.value.trim().toLowerCase(); if (!who) return name.focus(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return email.focus();
+        if (!places.size || !rights.size) { problem.replaceChildren(errorBar(tr('Choose at least one venue and one permission.'))); return; }
+        const r = await api.fn('join-code-create', { name: who, email: to, locationIds: [...places], permissions: [...rights], expiresAt: new Date(Date.now() + days.value * 86400e3).toISOString() }); d.close(); again();
+        const text = `Gastro Smart\n\n${tr('Open the app or this page, press “I have a code” and enter:')}\n${location.origin}\n\n${tr('Email')}: ${to}\n${tr('Code')}: ${r.code}`, line = (k, v, cls) => h('div', { cls: 'fact' }, h('span', null, k), h('b', { cls }, v));
+        const b = h('button', { cls: 'button wide', onclick: async () => { if (navigator.share) try { await navigator.share({ text }); return; } catch { /* copied instead */ } copy(text); b.lastChild.textContent = tr('Copied'); } }, icon('copy'), h('span', null, tr('Send to the employee')));
+        setTimeout(() => dialog(tr('Invitation for %@', who), card(line(tr('Name'), who), line(tr('Email'), to)), h('p', { cls: 'code' }, r.code), note(tr('The code is shown only once. It works once, only with this email.')), b), 50);
       }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e)) }));
+    if (!w) name.focus();
   };
-  return [back('settings', tr('Settings')), head(tr('Workers and join codes'), null, h('button', { cls: 'button small', onclick: invite }, icon('plus'), tr('New invitation'))), vault.state === 'locked' && h('a', { cls: 'feature orange', href: '#/private' }, icon('lock'), h('span', { cls: 'grow' }, h('b', null, tr('Names are locked')), h('small', null, tr('Open them with your recovery code'))), icon('right', 'chev')),
-    group(tr('Active invitations'), null, invites.length ? invites.map((i) => row({ title: i.label, sub: `${i.location_ids.map(nameOf).join(', ')} · ${tr('%d of %d used', i.uses, i.max_uses)} · ${tr('Expires %@', fmt.day(i.expires_at))}`, end: action(tr('Revoke'), async () => { await api.fn('join-code-revoke', { id: i.id }); toast(tr('Invitation revoked')); again(); }, { cls: 'small quiet red' }) })) : note(tr('No active invitations.'))),
-    group(tr('Team members'), null, workers.length ? workers.map((w) => h('div', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, w.display_name), h('small', null, nameOf(w.location_id)), h('small', null, (w.permissions ?? []).map(permissionName).join(' · '))), h('span', { cls: 'end' }, pill(w.active ? tr('Active') : tr('Access removed'), w.active ? 'green' : ''), h('span', { cls: 'buttons' }, vault.state === 'open' && h('button', { cls: 'link', onclick: () => rename(w) }, tr('Change name')),
-      w.active && h('button', { cls: 'link', onclick: () => { const set = new Set(w.permissions ?? []), d = dialog(w.display_name, h('div', { cls: 'rows' }, checks(set)), note(tr('The worker signs in again after a change.')), action(tr('Save'), async () => { await api.rpc('owner_update_worker_permissions', { p_employee_id: w.employee_id, p_location_id: w.location_id, p_permissions: [...set].sort() }); d.close(); again(); }, { cls: 'wide' })); } }, tr('Change permissions')),
+  return [back('settings', tr('Settings')), head(tr('Employees'), null, h('button', { cls: 'button small', onclick: () => invite() }, icon('plus'), tr('Invite employee'))), vault.state === 'locked' && h('a', { cls: 'feature orange', href: '#/private' }, icon('lock'), h('span', { cls: 'grow' }, h('b', null, tr('Names are locked')), h('small', null, tr('Open them with your recovery code'))), icon('right', 'chev')),
+    group(tr('Active invitations'), null, invites.length ? invites.map((i) => row({ title: i.label, sub: [i.email, i.location_ids.map(nameOf).join(', '), tr('Expires %@', fmt.day(i.expires_at))].filter(Boolean).join(' · '), end: action(tr('Revoke'), async () => { await api.fn('join-code-revoke', { id: i.id }); toast(tr('Invitation revoked')); again(); }, { cls: 'small quiet red' }) })) : note(tr('No active invitations.'))),
+    group(tr('Team members'), null, workers.length ? workers.map((w) => h('div', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, w.display_name), h('small', { cls: w.email ? '' : 'orange' }, w.email ?? tr('No email yet. Invite this person again, so they can sign in.')), h('small', null, nameOf(w.location_id)), h('small', null, (w.permissions ?? []).map(permissionName).join(' · '))), h('span', { cls: 'end' }, pill(w.active ? tr('Active') : tr('Access removed'), w.active ? 'green' : ''), h('span', { cls: 'buttons' }, vault.state === 'open' && h('button', { cls: 'link', onclick: () => rename(w) }, tr('Change name')),
+      w.active && w.email && w.email !== hidden && h('button', { cls: 'link', onclick: () => invite(w) }, tr('New code')), w.active && h('button', { cls: 'link', onclick: () => { const set = new Set(w.permissions ?? []), d = dialog(w.display_name, h('div', { cls: 'rows' }, checks(set)), note(tr('The worker signs in again after a change.')), action(tr('Save'), async () => { await api.rpc('owner_update_worker_permissions', { p_employee_id: w.employee_id, p_location_id: w.location_id, p_permissions: [...set].sort() }); d.close(); again(); }, { cls: 'wide' })); } }, tr('Change permissions')),
       h('button', { cls: 'link ' + (w.active ? 'red' : ''), onclick: () => confirm(w.active ? tr('Remove access') : tr('Restore access'), w.display_name, w.active ? tr('Remove access') : tr('Restore access'), async () => { await api.rpc('owner_set_worker_active', { p_employee_id: w.employee_id, p_active: !w.active }); again(); }, w.active) }, w.active ? tr('Remove access') : tr('Restore access')))))) : note(tr('No workers yet.')))];
 }

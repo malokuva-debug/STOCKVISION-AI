@@ -1,6 +1,6 @@
 // Activities: list, filters, details with recording and review. Used by owners and employees.
 import { isSealed, vault } from './vault.js';
-import { action, back, card, empty, errorBar, fmt, go, h, head, icon, message, note, pill, row, select, spinner, toast, tr } from './core.js';
+import { action, back, card, empty, errorBar, fmt, go, h, head, icon, message, note, pill, productArt, row, select, spinner, toast, tr } from './core.js';
 
 export const CLASSES = { confirmed_sale: ['green', 'check'], suspicious: ['orange', 'warn'], action_required: ['red', 'stop'] };
 export const className = (c) => c === 'confirmed_sale' ? tr('Confirmed Sale') : c === 'suspicious' ? tr('Suspicious') : tr('Action Required');
@@ -14,13 +14,14 @@ export function title(a) {
 const detail = (a) => a.kind === 'confirmed_sale' ? tr('The order was on the counter, complete, identified and stable.') : a.kind === 'needs_review' ? tr('The system could not identify this item with enough confidence.')
   : a.kind === 'disappeared' ? tr('An item disappeared from view in a way normal movement does not explain.') : a.kind === 'left_without_sale' ? tr('A complete order left the counter and no matching sale was recorded.') : a.description;
 
-export function activityRow(a) {
+export function activityRow(a, api) {
   const [color, ic] = CLASSES[a.classification] ?? CLASSES.suspicious;
-  return h('a', { cls: 'row activity', href: '#/activity/' + a.id }, h('span', { cls: 'tile soft ' + color }, icon(ic)),
+  return h('a', { cls: 'row activity', href: '#/activity/' + a.id }, a.product_name ? h('span', { cls: 'sold' }, productArt(api, a.product_id, a.product_name), h('i', { cls: color }, icon(ic))) : h('span', { cls: 'tile soft ' + color }, icon(ic)),
     h('span', { cls: 'grow' }, h('span', null, a.product_name ?? title(a)), h('small', null, [a.product_name ? title(a) : null, a.venue_name, a.camera_name].filter(Boolean).join(' · '))),
     h('span', { cls: 'end' }, h('small', null, fmt.ago(a.occurred_at)), a.classification !== 'confirmed_sale' && pill(statusName(a.status), a.status === 'resolved' ? 'green' : color)));
 }
-export const activityList = (list) => h('div', { cls: 'rows' }, list.map(activityRow));
+/** Every row shows what it is about: the photo of the product, with a small sign for sale or problem. */
+export const activityList = (list, api) => h('div', { cls: 'rows' }, list.map((a) => activityRow(a, api)));
 export const noActivities = () => empty('pulse', tr('No activities in the last 48 hours'), tr('Sales and events your cameras detect will appear here.'));
 
 /** The filters live as long as the page is open. `venues` is null for an employee, who has only one. */
@@ -39,7 +40,7 @@ export function activitiesPage(api, filter, venues, top = null) {
     const filtered = () => filter.cls || filter.status || filter.camera || filter.query || filter.venue || filter.period;
     const draw = (counts, more) => {
       chips.replaceChildren(...Object.entries(CLASSES).map(([c, [color]]) => h('button', { cls: `chip ${color}${filter.cls === c ? ' on' : ''}`, 'aria-pressed': String(filter.cls === c), onclick: () => { filter.cls = filter.cls === c ? '' : c; load(); } }, `${c === 'confirmed_sale' ? tr('Sales') : className(c)} ${counts[c] ?? 0}`)));
-      list.replaceChildren(shown.length ? activityList(shown) : filtered() ? empty('search', tr('Nothing matches these filters'), tr('Try fewer filters.'), action(tr('Reset filters'), () => { for (const k of Object.keys(filter)) filter[k] = ''; go('activities'); }, { cls: 'quiet' })) : noActivities());
+      list.replaceChildren(shown.length ? activityList(shown, api) : filtered() ? empty('search', tr('Nothing matches these filters'), tr('Try fewer filters.'), action(tr('Reset filters'), () => { for (const k of Object.keys(filter)) filter[k] = ''; go('activities'); }, { cls: 'quiet' })) : noActivities());
       if (more) list.append(action('↓', async () => {
         const last = shown.at(-1), next = await api.activities(filter, 30, new Date(new Date(last.occurred_at).getTime() + 1000).toISOString()), have = new Set(shown.map((x) => x.id)), fresh = next.filter((x) => !have.has(x.id));
         shown = shown.concat(fresh); draw(counts, fresh.length > 0 && next.length === 30);
@@ -86,6 +87,7 @@ export function activityPage(api, can = () => true) {
     const notes = await Promise.all((d.notes ?? []).map(async (n) => ({ at: n.at, sealed: isSealed(n.text), text: await vault.read(n.text) })));
     const step = { created: tr('Detected'), acknowledged: tr('Acknowledged'), resolved: tr('Resolved') };
     return [back('activities', tr('Activities')), h('div', { cls: 'columns' }, h('div', { cls: 'stack' },
+      d.product_name && h('div', { cls: 'soldbig' }, productArt(api, d.product_id, d.product_name), h('b', null, d.product_name)),
       card(h('div', { cls: 'pills' }, pill(className(d.classification), color, true), !sale && pill(statusName(d.status))), h('h1', null, title(d)), h('p', null, detail(d)), d.classification === 'action_required' && h('p', { cls: 'red' }, tr('The same behaviour was detected more than three times on this camera within 24 hours.'))),
       evidence,
       review.length > 0 && card(h('h2', null, tr('Review')), ...review)), h('div', { cls: 'stack' },
