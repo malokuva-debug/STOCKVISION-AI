@@ -15,7 +15,7 @@ enum SV {
     static let danger = Color(red: 0xF2 / 255, green: 0x54 / 255, blue: 0x4D / 255)         // action required
     static let textSecondary = Color(red: 0xA2 / 255, green: 0xA4 / 255, blue: 0xAC / 255)
     static let gold = LinearGradient(colors: [Color(red: 0xF9 / 255, green: 0xC5 / 255, blue: 0x44 / 255), Color(red: 0xEF / 255, green: 0xAE / 255, blue: 0x20 / 255)], startPoint: .top, endPoint: .bottom)
-    static let money = LinearGradient(colors: [Color(red: 0x08 / 255, green: 0x94 / 255, blue: 0x46 / 255), Color(red: 0x19 / 255, green: 0xB8 / 255, blue: 0x62 / 255)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let money = LinearGradient(colors: [Color(red: 0xFF / 255, green: 0xD2 / 255, blue: 0x5E / 255), Color(red: 0xF5 / 255, green: 0xB8 / 255, blue: 0x2E / 255), Color(red: 0xD9 / 255, green: 0x8F / 255, blue: 0x12 / 255)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
     static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .rounded).monospacedDigit() }

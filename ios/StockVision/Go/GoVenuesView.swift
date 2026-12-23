@@ -111,7 +111,7 @@ struct VenueDetailScreen: View {
                     }
                     list(tr("Recent Activities")) {
                         if recent.isEmpty { Text(tr("No activities in the last 48 hours")).font(.footnote).foregroundStyle(SV.textSecondary) }
-                        ForEach(recent) { item in NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await load(); await store.refresh() } }) } label: { ActivityRowView(item: item) }.buttonStyle(.plain) }
+                        ForEach(recent) { item in NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await load(); await store.refresh() } }) } label: { ActivityRowView(item: item, api: store.api) }.buttonStyle(.plain) }
                         if !recent.isEmpty { Button(tr("View All")) { openActivities(ActivityFilter(venueId: venueId)) }.font(.footnote.weight(.semibold)).tint(SV.accent) }
                     }
                     list(tr("Manage")) {

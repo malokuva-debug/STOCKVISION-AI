@@ -8,6 +8,7 @@ struct InventoryItem: Identifiable, Hashable {
     let quantity: Double?     // nil = no opening stock recorded yet
     let minimumQuantity: Double?
     let lastCountedAt: Date?
+    var productId: String?
 
     var isSetUp: Bool { quantity != nil }
     var isLow: Bool {
@@ -33,7 +34,7 @@ extension LocalDatabase {
     func inventoryOverview() throws -> [InventoryItem] {
         try writer.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT v.id AS vid, p.name AS pname, v.name AS vname,
+                SELECT v.id AS vid, p.id AS pid, p.name AS pname, v.name AS vname,
                        i.quantity AS qty, i.minimumQuantity AS minq, i.lastCountedAt AS counted
                 FROM product_variants v
                 JOIN products p ON p.id = v.productId
@@ -51,7 +52,7 @@ extension LocalDatabase {
                 let minimum: Double? = row["minq"]
                 let counted: Date? = row["counted"]
                 return InventoryItem(id: id, productName: productName, variantName: variantName,
-                                     quantity: quantity, minimumQuantity: minimum, lastCountedAt: counted)
+                                     quantity: quantity, minimumQuantity: minimum, lastCountedAt: counted, productId: row["pid"])
             }
         }
     }

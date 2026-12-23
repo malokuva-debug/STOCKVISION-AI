@@ -61,7 +61,7 @@ struct GoActivitiesView: View {
             }
         }
         ForEach(items) { item in
-            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh(); await load() } }) } label: { ActivityRowView(item: item).svCard(padding: 13) }
+            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh(); await load() } }) } label: { ActivityRowView(item: item, api: store.api).svCard(padding: 13) }
                 .buttonStyle(.plain)
                 .onAppear { if item.id == items.last?.id { Task { await more() } } }
         }
@@ -166,6 +166,13 @@ struct ActivityDetailScreen: View {
     }
 
     @ViewBuilder private func loaded(_ d: ActivityDetail) -> some View {
+        if let name = d.productName {
+            HStack(spacing: 16) {
+                ProductArt(api: api, id: d.productId, name: name, symbol: 40).frame(width: 104, height: 104).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Text(name).font(.title3.bold()).foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }.svCard(padding: 12)
+        }
         VStack(alignment: .leading, spacing: 10) {
             HStack { GoPill(text: d.classification.label, color: d.classification.color, dot: true); if d.classification != .confirmedSale { GoPill(text: d.status.label, color: SV.textSecondary) } }
             Text(ActivityText.title(kind: d.kind, classification: d.classification, server: d.title)).font(.title3.bold()).foregroundStyle(.white)

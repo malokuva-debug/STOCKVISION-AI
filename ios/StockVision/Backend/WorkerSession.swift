@@ -10,7 +10,9 @@ struct WorkerSession: Codable, Equatable {
     let locationName: String
     let permissions: Set<String>
     let employeeId: String?
+    /// Only when the owner's names are not encrypted; otherwise the app shows the email.
     let employeeName: String?
+    var employeeEmail: String?
 
     var isExpired: Bool { expiresAt <= Date() }
     func allows(_ permission: String) -> Bool { !isExpired && permissions.contains(permission) }
@@ -22,6 +24,7 @@ final class WorkerSessionStore: ObservableObject {
     private let key = "stockvision-worker-session-v1"
 
     init() {
+        WorkerAccess.forgetOldVersions()
         if let data = KeychainStore.load(account: key),
            let saved = try? JSONDecoder().decode(WorkerSession.self, from: data), !saved.isExpired {
             session = saved
@@ -30,40 +33,25 @@ final class WorkerSessionStore: ObservableObject {
         }
     }
 
-    func signIn(locationId: String, pin: String, deviceId: String) async throws {
-        guard let base = SupabaseConfig.baseString, let anon = SupabaseConfig.anonKey,
-              let url = URL(string: base + "/functions/v1/employee-pin-login") else {
-            throw BackendError.notConfigured
+    /// Signs in with email and PIN. Somebody who works at several venues gets them back to choose from, and calls again with one.
+    func signIn(email: String, pin: String, venueId: String? = nil) async throws -> [WorkerAccess.Venue] {
+        struct Reply: Decodable {
+            struct Employee: Decodable { let id: String; let name: String? }
+            let venues: [WorkerAccess.Venue]?, token: String?, expiresInSeconds: Double?, location: WorkerAccess.Venue?, permissions: [String]?, employee: Employee?
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue(anon, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "locationId": locationId, "pin": pin, "deviceId": deviceId
-        ])
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw BackendError.invalidResponse }
-        let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        guard (200..<300).contains(http.statusCode), let token = payload["token"] as? String,
-              let seconds = payload["expiresInSeconds"] as? NSNumber,
-              let location = payload["location"] as? [String: Any],
-              let returnedId = location["id"] as? String,
-              let returnedName = location["name"] as? String else {
-            let message = payload["error"] as? String ?? "Employee sign-in failed (\(http.statusCode))."
-            throw BackendError.http(http.statusCode, message)
-        }
-        // Do not trust a response for a different venue than the one selected by the user.
-        guard returnedId.lowercased() == locationId.lowercased() else { throw BackendError.invalidResponse }
-        let employee = payload["employee"] as? [String: Any]
-        let grants = Set(payload["permissions"] as? [String] ?? [])
-        let newSession = WorkerSession(accessToken: token,
-            expiresAt: Date().addingTimeInterval(seconds.doubleValue),
-            locationId: returnedId, locationName: returnedName, permissions: grants,
-            employeeId: employee?["id"] as? String, employeeName: (employee?["name"] as? String) ?? (employee?["id"] as? String).flatMap { WorkerNames.name($0) })
-        session = newSession
-        if let encoded = try? JSONEncoder().encode(newSession) { KeychainStore.save(encoded, account: key) }
+        let address = email.trimmingCharacters(in: .whitespaces).lowercased()
+        var body: [String: Any] = ["email": address, "pin": pin]
+        if let venueId { body["locationId"] = venueId }
+        let reply = try JSONDecoder().decode(Reply.self, from: await WorkerAccess.call("employee-pin-login", body))
+        if let venues = reply.venues, venueId == nil { return venues }
+        guard let token = reply.token, let seconds = reply.expiresInSeconds, let place = reply.location else { throw BackendError.invalidResponse }
+        // Do not trust a response for a different venue than the one that was chosen.
+        if let venueId, venueId.lowercased() != place.id.lowercased() { throw BackendError.invalidResponse }
+        let new = WorkerSession(accessToken: token, expiresAt: Date().addingTimeInterval(seconds), locationId: place.id, locationName: place.name, permissions: Set(reply.permissions ?? []),
+                                employeeId: reply.employee?.id, employeeName: reply.employee?.name, employeeEmail: address)
+        session = new
+        if let encoded = try? JSONEncoder().encode(new) { KeychainStore.save(encoded, account: key) }
+        return []
     }
 
     func signOut() {

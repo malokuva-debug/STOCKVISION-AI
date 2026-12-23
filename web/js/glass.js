@@ -17,7 +17,7 @@ export function glassBar(nav, tabs, go) {
   const fill = svg('path', { fill: `url(#${id}f)` }), glow = svg('path', { fill: 'none', stroke: '#f5b82e', 'stroke-width': 7, filter: `url(#${id}b)` }), rim = svg('path', { fill: 'none', stroke: `url(#${id}r)`, 'stroke-width': 1 }), inside = svg('path', {});
   const drawing = svg('svg', {}, svg('defs', {}, svg('linearGradient', { id: id + 'f', x1: 0, y1: 0, x2: 0, y2: 1 }, stop(0, 0.21), stop(1, 0.08)), svg('linearGradient', { id: id + 'r', x1: 0, y1: 0, x2: 1, y2: 1 }, stop(0, 0.85), stop(0.5, 0.15), stop(1, 0.5)), svg('filter', { id: id + 'b', x: '-40%', y: '-40%', width: '180%', height: '180%' }, svg('feGaussianBlur', { stdDeviation: 4 })), svg('clipPath', { id: id + 'c' }, inside)), fill, svg('g', { 'clip-path': `url(#${id}c)` }, glow), rim);
   const lens = document.createElement('div'), glass = document.createElement('div'); lens.className = 'lens'; glass.className = 'glass'; glass.setAttribute('aria-hidden', 'true');
-  const shown = tabs.map(([, make]) => { const e = document.createElement('div'); e.append(...make()); return e; }); lens.append(...shown); glass.append(drawing, lens); nav.append(glass);
+  const shown = tabs.map(([id, make]) => { const e = document.createElement('div'); e.dataset.tab = id; e.append(...make()); return e; }); lens.append(...shown); glass.append(drawing, lens); nav.append(glass);
 
   let index = -1, head = 0, tail = 0, press = 0, vh = 0, vt = 0, vp = 0, target = 0, held = false, frame = 0, last = 0, width = 0, pointer = null;
   const inset = 5, cell = () => (width - 2 * inset) / tabs.length, middle = (i) => inset + cell() * (i + 0.5), nearest = (x) => Math.min(tabs.length - 1, Math.max(0, Math.floor((x - inset) / cell())));

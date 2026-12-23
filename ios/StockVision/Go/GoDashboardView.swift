@@ -36,7 +36,7 @@ struct GoDashboardView: View {
                     if !week.isEmpty { TrendCard(days: week, currency: store.summary?.currency ?? "EUR") }
                     NavigationLink { report } label: { ReportBanner(title: tr("Sales report"), text: tr("Revenue, products and venues, also as PDF")) }.buttonStyle(SVPressStyle())
                     recentSection
-                    NavigationLink { InventoryView(db: db, refreshToken: refreshToken) } label: { shortcut(tr("Inventory"), "shippingbox") }
+                    NavigationLink { InventoryView(db: db, refreshToken: refreshToken, api: store.api) } label: { shortcut(tr("Inventory"), "shippingbox") }
                 }
                 .padding(16)
             }
@@ -77,7 +77,7 @@ struct GoDashboardView: View {
         }.buttonStyle(SVPressStyle()).accessibilityLabel("\(tr("Switch venue")): \(store.venue?.name ?? "")")
     }
 
-    /// The green card: what came in today.
+    /// The golden card: what came in today.
     private var today: some View {
         let s = store.summary, change = s.flatMap { GoFormat.change($0.salesToday, $0.salesYesterday) }
         return Button { openActivities(ActivityFilter(venueId: store.venueId, classification: .confirmedSale, period: .today)) } label: {
@@ -89,9 +89,9 @@ struct GoDashboardView: View {
                     else { Text(s.map { tr("%d sales", $0.salesTodayCount) } ?? " ").font(.footnote.weight(.semibold)) }
                 }
                 Spacer(minLength: 12)
-                HStack(alignment: .bottom, spacing: 5) { ForEach([20, 33, 52], id: \.self) { h in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.white.opacity(0.62)).frame(width: 15, height: CGFloat(h)) } }.padding(.bottom, 4).accessibilityHidden(true)
+                HStack(alignment: .bottom, spacing: 5) { ForEach([20, 33, 52], id: \.self) { h in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(SV.onAccent.opacity(0.3)).frame(width: 15, height: CGFloat(h)) } }.padding(.bottom, 4).accessibilityHidden(true)
             }
-            .foregroundStyle(.white).padding(18).frame(maxWidth: .infinity).background(SV.money, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(SV.onAccent).padding(18).frame(maxWidth: .infinity).background(SV.money, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }.buttonStyle(SVPressStyle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
 
@@ -142,7 +142,7 @@ struct GoDashboardView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(here) { item in
-                        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item).padding(.vertical, 11) }
+                        NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item, api: store.api).padding(.vertical, 11) }
                             .buttonStyle(.plain)
                         if item.id != here.last?.id { Divider().overlay(SV.stroke) }
                     }

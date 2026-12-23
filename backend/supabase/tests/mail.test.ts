@@ -1,10 +1,11 @@
 // Run by .github/workflows/backend-tests.yml. The SMTP server below speaks just enough to receive a message.
 import { mailer, MailError, startsEncrypted } from '../functions/_shared/mail.ts';
-import { announcementMail, INVITE_MINUTES, inviteMail, languageOf, RESET_MINUTES, resetMail } from '../functions/_shared/mail-templates.ts';
+import { announcementMail, boxMail, INVITE_MINUTES, inviteMail, languageOf, RESET_MINUTES, resetMail } from '../functions/_shared/mail-templates.ts';
 import { spans, texts } from '../functions/_shared/mail-texts.ts';
 
 const ok = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg); };
 const person = (language: string) => ({ name: 'Bar "<b>Nr. 1</b>"', email: 'owner@example.com', language, timezone: 'Europe/Belgrade' });
+const silent = { id: 'x', tenant: 'Kafe <b>Nr', email: 'owner@example.com', venue: 'Central\nCafé', box: 'Main <script>x</script>', since: '2026-12-23T08:00:00Z', until: '2026-12-23T09:00:00Z', timezone: 'Europe/Belgrade' };
 const link = 'https://example.com/open?t=abc&k=invite';
 const news = { category: 'news', main: 'en', url: 'https://example.com', texts: { en: { title: 'Hello\nall', body: 'One <script>x</script>\n\nTwo', button: 'Open' }, sq: { title: 'Lajm', body: 'Tekst' } } };
 
@@ -14,7 +15,7 @@ Deno.test('every language is complete and nothing is left unfilled', () => {
   for (const l of Object.keys(texts)) {
     ok(shape(texts[l]) === shape(texts.en), l + ' has every text');
     ok(texts[l].invite.safetyText.includes('{days}') && texts[l].reset.soonText.includes('{minutes}') && texts[l].news.stop.includes('{contact}'), l + ' says how long and whom to write to');
-    for (const m of [inviteMail(person(l), link), resetMail(person(l), link), announcementMail(person(l), { ...news, main: 'en' }, 'info@example.com')]) {
+    for (const m of [inviteMail(person(l), link), resetMail(person(l), link), announcementMail(person(l), { ...news, main: 'en' }, 'info@example.com'), boxMail(l, [silent], false), boxMail(l, [silent, silent], false), boxMail(l, [silent], true), boxMail(l, [silent, silent], true)]) {
       ok(!/\{\w+\}|undefined/.test(m.html.replace(/<style>[\s\S]*<\/style>/, '') + m.text + m.subject), l + ' has a gap');
       ok(!m.html.includes('<b>Nr') && !m.html.includes('<script>'), 'names and texts are never HTML');
       ok(m.html.includes('<html lang='), 'html'); ok(m.html.split('cid:icon@gastrosmart').length === 2, 'logo in the header'); ok(!m.subject.includes('\n'), 'one line');

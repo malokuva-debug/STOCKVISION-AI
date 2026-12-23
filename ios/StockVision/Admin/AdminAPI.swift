@@ -61,6 +61,11 @@ struct AdminSystem: Decodable {
     let ai: AIRules
     let tenantsActive: Int, tenantsPending: Int, camerasTotal: Int, camerasOnline: Int, gatewaysTotal: Int, gatewaysOnline: Int, deletionsFailed: Int, recordingsOverdue: Int
     let cameraProblems: [Problem]
+    /// Missing until the database has migration 0026.
+    struct SilentBox: Decodable { let tenantId: String; let tenant: String?; let venue: String; let box: String; let lastSeenAt: Date?; let toldAt: Date? }
+    struct Alerts: Decodable, Equatable { var on: Bool; var language: String }
+    var boxesOffline: [SilentBox]?
+    var alerts: Alerts?
     let log: [Entry]
 }
 struct GatewaySecret: Decodable { let id: String, token: String }
@@ -69,6 +74,7 @@ extension BackendAPI {
     func adminTenants() async throws -> [AdminTenant] { try Self.goDecoder.decode([AdminTenant].self, from: await rpc("admin_tenants")) }
     func adminTenant(_ id: String) async throws -> AdminTenantDetail { try Self.goDecoder.decode(AdminTenantDetail.self, from: await rpc("admin_tenant", ["p_owner": id])) }
     func adminSystem() async throws -> AdminSystem { try Self.goDecoder.decode(AdminSystem.self, from: await rpc("admin_system")) }
+    func adminSetAlerts(_ a: AdminSystem.Alerts) async throws { _ = try await rpc("admin_set_alerts", ["p_on": a.on, "p_language": a.language]) }
     func adminSetTenant(_ id: String, status: String, services: [String], maxVenues: Int, note: String) async throws {
         _ = try await rpc("admin_set_tenant", ["p_owner": id, "p_status": status, "p_services": services, "p_max_venues": maxVenues, "p_note": note])
     }

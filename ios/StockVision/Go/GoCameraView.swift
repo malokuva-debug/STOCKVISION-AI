@@ -101,7 +101,7 @@ struct GoCameraView: View {
     private func latestCard(_ item: ActivityItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack { Text(tr("Latest detection")).font(.caption).foregroundStyle(SV.textSecondary); Spacer(); Button(tr("See all")) { openActivities(ActivityFilter(venueId: store.venueId)) }.font(.caption.weight(.semibold)).tint(SV.accent) }
-            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item) }.buttonStyle(.plain)
+            NavigationLink { ActivityDetailScreen(api: store.api, id: item.id, onChange: { Task { await store.refresh() } }) } label: { ActivityRowView(item: item, api: store.api) }.buttonStyle(.plain)
         }.svCard(padding: 13)
     }
 

@@ -50,6 +50,7 @@ struct ActivityItem: Decodable, Identifiable, Equatable {
     let venueName: String
     let cameraName: String?
     let productName: String?
+    var productId: String?
     let classification: ActivityClass
     let kind: String
     let title: String
@@ -67,6 +68,7 @@ struct ActivityDetail: Decodable {
     let venueName: String
     let cameraName: String?
     let productName: String?
+    var productId: String?
     let classification: ActivityClass
     let kind: String
     let title: String

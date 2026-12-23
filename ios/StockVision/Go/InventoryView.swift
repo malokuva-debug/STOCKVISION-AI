@@ -12,6 +12,7 @@ private func formatQuantity(_ value: Double) -> String {
 struct InventoryView: View {
     let db: LocalDatabase
     let refreshToken: Int
+    var api: BackendAPI?
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", low = "Low", notSet = "Not set"
@@ -54,7 +55,7 @@ struct InventoryView: View {
                         .listRowBackground(Color.clear)
                         Section {
                             ForEach(filtered) { item in
-                                Button { editing = item } label: { InventoryRow(item: item) }
+                                Button { editing = item } label: { InventoryRow(item: item, api: api) }
                                     .buttonStyle(.plain)
                             }
                         }
@@ -90,9 +91,11 @@ struct InventoryView: View {
 
 private struct InventoryRow: View {
     let item: InventoryItem
+    let api: BackendAPI?
 
     var body: some View {
         HStack {
+            ProductArt(api: api, id: item.productId, name: item.productName).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(.trailing, 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.variantName).font(.headline)
                 if item.productName != item.variantName { Text(item.productName).font(.caption).foregroundStyle(.secondary) }

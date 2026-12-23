@@ -1,4 +1,4 @@
-// The three emails: invitation, password reset, announcement. One design, every text from mail-texts.ts.
+// The emails: invitation, password reset, announcement, and the box alert for the Super Admin. One design, every text from mail-texts.ts.
 import { ICON_CID } from './mail-icon.ts';
 import { type MailTexts, spans, texts } from './mail-texts.ts';
 
@@ -156,4 +156,23 @@ ${x.button?.trim() && a.url ? `<div style="margin:28px 0;">${button(language, x.
   const why = fill(t.why), stop = fill(t.stop, { contact });
   return { subject: oneLine(x.title), html: page(language, { title: oneLine(x.title), preview: oneLine(x.intro?.trim() || x.body).slice(0, 140), body, footer: `${esc(why)}<br>${esc(stop)}` }),
     text: [`${all.hello} ${p.name},`, x.intro?.trim(), x.body.trim(), x.highlight?.trim(), x.button?.trim() && a.url ? `${x.button.trim()}: ${a.url}` : '', fill(t.team), `${why} ${stop}`].filter(Boolean).join('\n\n') };
+}
+
+export interface BoxAlert { id: string; tenant: string | null; email: string; venue: string; box: string; since: string; until?: string; timezone: string }
+/** For the Super Admin: recorder boxes that went silent, or are back. */
+export function boxMail(wanted: string, list: BoxAlert[], back: boolean): Mail {
+  const language = languageOf(wanted), all = texts[language], t = all.box, at = (iso: string, b: BoxAlert) => when(new Date(iso), language, b.timezone);
+  const subject = oneLine(fill(list.length > 1 ? (back ? t.onMany : t.offMany) : (back ? t.on : t.off), { venue: list[0].venue, n: String(list.length) }));
+  const facts = (b: BoxAlert): [string, string][] => [[t.box, b.box], ...(back ? [[t.from, at(b.since, b)], [t.until, b.until ? at(b.until, b) : '']] : [[t.since, at(b.since, b)]]) as [string, string][], [t.contact, [b.tenant, b.email].filter(Boolean).join(' · ')]];
+  const cards = list.map((b) => `<table width="100%" cellpadding="0" cellspacing="0" style="background:#f7f7f8;border:1px solid #e6e6e9;border-radius:14px;margin:0 0 14px;"><tr><td style="padding:20px;">
+<div style="font-size:17px;font-weight:bold;color:#1b1c20;margin-bottom:8px;">${esc(b.venue)}</div>
+<div style="font-size:13px;line-height:1.8;color:#5b5e66;">${facts(b).map(([k, v]) => `${esc(k)} <strong style="color:#1b1c20;">${esc(v)}</strong>`).join('<br>')}</div>
+</td></tr></table>`).join('\n');
+  const body = `${label(back ? t.labelBack : t.label)}
+${list.length > 1 ? `<h1 class="hero-title" style="font-size:34px;line-height:1.2;letter-spacing:-1px;color:#17181c;margin:24px 0 16px;">${esc(subject)}</h1>` : headline(back ? t.back1 : t.title1, back ? t.back2 : t.title2)}
+<p style="font-size:15px;line-height:1.8;color:#5b5e66;margin:0 0 22px;">${esc(back ? t.introBack : t.intro)}</p>
+${cards}
+${back ? '' : notice(t.check, `${esc(t.checkText)}<br>${esc(t.lost)}`, false)}`;
+  return { subject, html: page(language, { title: subject, preview: back ? t.introBack : t.intro, body, footer: esc(t.auto) }),
+    text: [subject, back ? t.introBack : t.intro, ...list.map((b) => [b.venue, ...facts(b).map(([k, v]) => `${k} ${v}`)].join('\n')), back ? '' : `${t.check}: ${t.checkText} ${t.lost}`, BRAND].filter(Boolean).join('\n\n') };
 }
