@@ -94,7 +94,7 @@ struct AdminSetupView: View {
             heading(tr("AI recognition"), tr("What the cameras should recognise and when it counts."))
             HStack(alignment: .top, spacing: 13) {
                 Image(systemName: "shippingbox").foregroundStyle(SV.warn)
-                VStack(alignment: .leading, spacing: 4) { Text(tr("No model available yet")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.")).font(.footnote).foregroundStyle(SV.textSecondary) }
+                VStack(alignment: .leading, spacing: 4) { Text(tr("The cameras compare with pictures")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.")).font(.footnote).foregroundStyle(SV.textSecondary) }
             }.svCard()
             if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
         case .products:
