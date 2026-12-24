@@ -1,5 +1,5 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
-import { libraryPage, teaching } from './teach.js';
+import { datasetPage, libraryPage, teaching } from './teach.js';
 import { action, Api, auth, back, badge, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 import { reportPage } from './report.js';
@@ -67,8 +67,8 @@ export function adminApp(root, signOut) {
       action(tr('Save'), async () => { if (x.review_confidence > x.sale_confidence) { toast(tr('“Needs review” cannot be above “Confirmed sale”.')); return; } const { sale_confidence, review_confidence, stable_ms, repeat_limit, repeat_hours } = x; await api.rpc('admin_set_ai', { p_owner: owner, p_ai: { sale_confidence, review_confidence, stable_ms, repeat_limit, repeat_hours } }); toast(tr('Saved. Used from the next detection on.'), { color: 'green' }); done?.(); }, { cls: 'wide' }),
       owner && custom && action(tr('Use the platform default'), async () => { await api.rpc('admin_set_ai', { p_owner: owner, p_ai: null }); done?.(); }, { cls: 'quiet' }));
   };
-  const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('No model available yet')), note(tr('The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.')))));
-  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
+  const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('The cameras compare with pictures')), note(tr('A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.')))));
+  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), elsewhere: await api.rpc('sold_elsewhere', { p_location: vid }).catch(() => null), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
 
   // ----- a new customer, step by step; everything is saved at once, so it can be continued later -----
   const STEPS = [tr('Customer'), tr('Venue'), tr('Subscription'), tr('Cameras'), tr('AI'), tr('Products'), tr('Ready')];
@@ -192,6 +192,7 @@ export function adminApp(root, signOut) {
         action(tr('Save'), async () => { await api.rpc('admin_set_billing', { p: { base: Number(a.value), camera: Number(b.value), grace_days: Math.trunc(Number(g.value)), trial_days: Math.trunc(Number(t.value)), contact: c.value.trim() } }); toast(tr('Saved.'), { color: 'green' }); }, { cls: 'wide' })))];
     },
     library: () => libraryPage(api),
+    dataset: () => datasetPage(api),
     async system() {
       const s = await api.rpc('admin_system'); badge('system', s.boxes_offline?.length ?? 0); const bad = s.recordings_overdue + s.deletions_failed, stat = (t, v, n, ok) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, v), pill(n, ok ? 'green' : 'orange'));
       return [head(tr('System'), tr('Health of the whole platform')), h('div', { cls: 'stats' }, stat(tr('Active tenants'), s.tenants_active, s.tenants_pending ? tr('%@ waiting', s.tenants_pending) : tr('None waiting'), !s.tenants_pending), stat(tr('Cameras online'), `${s.cameras_online} / ${s.cameras_total}`, s.cameras_online === s.cameras_total ? tr('OK') : tr('%d offline', s.cameras_total - s.cameras_online), s.cameras_online === s.cameras_total), stat(tr('Boxes online'), `${s.gateways_online} / ${s.gateways_total}`, s.gateways_online === s.gateways_total ? tr('OK') : tr('Check'), s.gateways_online === s.gateways_total), stat(tr('48 h deletion'), bad ? bad : tr('OK'), bad ? tr('Overdue videos') : tr('Nothing overdue'), !bad)),
@@ -200,7 +201,7 @@ export function adminApp(root, signOut) {
         group(tr('Camera problems'), null, s.camera_problems.length ? s.camera_problems.map((p) => row({ dot: 'red', title: `${p.camera} · ${p.venue}`, sub: [p.tenant, cameraProblem(p.error, p.state), p.last_seen_at && tr('last picture %@', fmt.ago(p.last_seen_at))].filter(Boolean).join(' · '), to: 'tenant/' + p.tenant_id })) : note(tr('No problems'))),
         group(tr('What the team changed'), null, s.log.length ? s.log.map((e) => row({ title: LOG(e.action), sub: e.tenant, value: fmt.ago(e.at) })) : note(tr('Nothing yet')))];
     },
-    async ai() { const s = await api.rpc('admin_system'); return [head(tr('AI'), tr('Rules for every tenant without its own')), h('div', { cls: 'narrow stack' }, noModel(), rules(null, s.ai, false))]; },
+    async ai() { const s = await api.rpc('admin_system'); return [head(tr('AI'), tr('Rules for every tenant without its own')), h('div', { cls: 'narrow stack' }, h('div', { cls: 'rows' }, row({ ic: 'cup', color: 'orange', title: tr('Import default dataset'), sub: tr('Choose which restaurants get the default products'), to: 'dataset' }), row({ ic: 'camera', color: 'blue', title: tr('Product library'), sub: tr('Default products for every venue'), to: 'library' })), noModel(), rules(null, s.ai, false))]; },
     async account() {
       return [head(tr('Account'), tr('Gastro Smart team'), pill(tr('Super Admin'), 'purple')), card(h('b', null, auth.session?.email)), group(tr('Emails to customers'), null, row({ ic: 'megaphone', color: 'purple', title: tr('Announcements'), to: 'announcements' }), row({ ic: 'mail', title: tr('Email sender (SMTP)'), to: 'mail' }), row({ ic: 'globe', color: 'green', title: tr('Web address'), to: 'web' })),
         group(tr('Security'), tr("You see tenants, cameras and system health. Customers' sales are blocked for this role on the server."), row({ ic: 'key', color: 'gray', title: tr('Change password'), to: 'password' }), row({ ic: 'out', color: 'red', title: tr('Sign out'), danger: true, run: signOut }))];
@@ -228,6 +229,6 @@ export function adminApp(root, signOut) {
     },
     write,
   };
-  for (const [p, t] of Object.entries({ library: 'tenants', tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
+  for (const [p, t] of Object.entries({ library: 'tenants', dataset: 'ai', tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
   return shell(root, { tick: count, title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
 }

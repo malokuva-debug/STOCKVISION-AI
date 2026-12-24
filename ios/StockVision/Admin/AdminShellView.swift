@@ -405,9 +405,14 @@ struct AdminAIView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     GoHeader(title: tr("AI"), subtitle: tr("Rules for every tenant without its own"))
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
+                    VStack(spacing: 0) {
+                        NavigationLink { AdminDatasetView(api: api) } label: { SettingsRow(icon: "square.and.arrow.down.fill", color: SV.accent, title: tr("Import default dataset")) }
+                        SettingsDivider()
+                        NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")) }
+                    }.buttonStyle(.plain).svCard(padding: 0)
                     HStack(alignment: .top, spacing: 13) {
-                        Image(systemName: "shippingbox").foregroundStyle(SV.warn)
-                        VStack(alignment: .leading, spacing: 4) { Text(tr("Product model: not installed")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("No trained model exists yet, so cameras cannot recognise products or record sales on their own. The rules below apply as soon as detections arrive.")).font(.footnote).foregroundStyle(SV.textSecondary) }
+                        Image(systemName: "camera.viewfinder").foregroundStyle(SV.accent)
+                        VStack(alignment: .leading, spacing: 4) { Text(tr("The cameras compare with pictures")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.")).font(.footnote).foregroundStyle(SV.textSecondary) }
                     }.svCard()
                     if let s = system {
                         SettingsGroup(title: tr("Default rules")) {

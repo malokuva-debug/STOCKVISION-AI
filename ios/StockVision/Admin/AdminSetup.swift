@@ -94,7 +94,7 @@ struct AdminSetupView: View {
             heading(tr("AI recognition"), tr("What the cameras should recognise and when it counts."))
             HStack(alignment: .top, spacing: 13) {
                 Image(systemName: "shippingbox").foregroundStyle(SV.warn)
-                VStack(alignment: .leading, spacing: 4) { Text(tr("No model available yet")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.")).font(.footnote).foregroundStyle(SV.textSecondary) }
+                VStack(alignment: .leading, spacing: 4) { Text(tr("The cameras compare with pictures")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.")).font(.footnote).foregroundStyle(SV.textSecondary) }
             }.svCard()
             if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
         case .products:
@@ -302,6 +302,7 @@ struct AdminProductList: View {
     @State private var teach: AdminProduct?
     @State private var library: [LibraryProduct] = []
     @State private var chosen: LibraryProduct?
+    @State private var elsewhere: Set<String>?
     @State private var name = ""
     @State private var price = ""
     @State private var editing: AdminProduct?
@@ -319,13 +320,18 @@ struct AdminProductList: View {
             if editing == nil, nameFocused || !name.isEmpty || chosen != nil, !library.isEmpty { LibraryPicker(api: api, list: library, query: name) { name = $0.name; chosen = $0 } }
             if editing != nil { Button(tr("Cancel editing")) { clear() }.font(.footnote).foregroundStyle(SV.accent) }
             if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
-            if !products.isEmpty {
+            let open = products.filter { $0.price == nil }, priced = products.filter { $0.price != nil }
+            if !open.isEmpty {
+                UnpricedProducts(items: open.map { UnpricedProducts.Item(id: $0.id, name: $0.name) }, api: api, owner: owner, elsewhere: elsewhere, save: { try await api.adminSaveProduct(venue: venueId, id: $0.id, name: $0.name, price: $1) },
+                                 remove: { try await api.adminRemoveProduct($0.id) }, onChange: { Task { await load(); onChange() } })
+            }
+            if !priced.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(products) { p in
+                    ForEach(priced) { p in
                         HStack(spacing: 12) { photo(p); Button { editing = p; name = p.name; price = p.price.map { $0.formatted(.number.grouping(.never)) } ?? "" } label: { HStack { Text(p.name).foregroundStyle(.white); Spacer(); Text(p.price.map { String(format: "%.2f", $0) } ?? tr("No price")).foregroundStyle(SV.textSecondary) }.contentShape(Rectangle()) }
                             if let teaching, teaching.allowed { Button { teach = p } label: { TaughtSign(ready: teaching.isReady(p.id)).frame(width: 36, height: 36) }.accessibilityLabel(tr("Teach the camera")) }
                             Button { act { try await api.adminRemoveProduct(p.id) } } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 40, height: 36) }.accessibilityLabel(tr("Remove %@", "\(p.name)")) }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
-                        if p.id != products.last?.id { SettingsDivider() }
+                        if p.id != priced.last?.id { SettingsDivider() }
                     }
                 }.background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
@@ -349,5 +355,5 @@ struct AdminProductList: View {
         }
     }
     private func act(_ w: @escaping () async throws -> Void) { Task { busy = true; error = nil; do { try await w(); await load(); onChange() } catch BackendError.http(409, _) { error = tr("There is already a product with this name.") } catch { self.error = goMessage(error) }; busy = false } }
-    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner); library = ((try? await api.library()) ?? []).filter { l in !products.contains { l.isCalled($0.name) } } } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner); elsewhere = await api.soldElsewhere(venue: venueId); library = ((try? await api.library()) ?? []).filter { l in !products.contains { l.isCalled($0.name) } } } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }

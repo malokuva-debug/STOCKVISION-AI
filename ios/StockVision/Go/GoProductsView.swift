@@ -41,15 +41,19 @@ extension LocalDatabase {
 struct GoProductsView: View {
     let db: LocalDatabase
     var api: BackendAPI?
+    var venueId: String?
     let refreshToken: Int
     let currency: String
-    @State private var products: [SimpleProduct] = []
+    @State private var everything: [SimpleProduct] = []
+    private var products: [SimpleProduct] { everything.filter { $0.price != nil } }
+    private var unpriced: [UnpricedProducts.Item] { everything.filter { $0.price == nil }.map { UnpricedProducts.Item(id: $0.id, name: $0.name) } }
     @State private var search = ""
     @State private var kind: ProductKind.Group?
     @State private var editing: Target?
     @State private var error: String?
     private struct Target: Identifiable { let id = UUID(); let product: SimpleProduct? }
     @State private var teaching: Teaching?
+    @State private var elsewhere: Set<String>?
     private var untaught: Int { teaching.map { t in products.filter { !t.isReady($0.id) }.count } ?? 0 }
 
     private var shown: [SimpleProduct] {
@@ -75,9 +79,10 @@ struct GoProductsView: View {
                 if kinds.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chip(tr("All"), nil); ForEach(kinds, id: \.self) { chip($0.title, $0) } } }
                 }
-                if products.isEmpty {
+                if !unpriced.isEmpty { UnpricedProducts(items: unpriced, api: api, elsewhere: elsewhere, save: { try db.saveProduct(id: $0.id, name: $0.name, price: $1) }, remove: { try db.archiveProduct(id: $0.id) }, onChange: load) }
+                if everything.isEmpty {
                     GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("Add what you sell with its price. Sales are calculated from these prices."), action: (tr("Add product"), { editing = Target(product: nil) }))
-                } else if shown.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
+                } else if shown.isEmpty, !products.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
                 if let teaching, teaching.allowed, !products.isEmpty {
                     Label(untaught > 0 ? tr("Products that still need pictures for the camera: %d", untaught) : teaching.boxesReady < teaching.boxes ? tr("All products have pictures. The recorder box is loading them.") : tr("The camera knows all products."), systemImage: "camera.viewfinder").font(.footnote).foregroundStyle(SV.textSecondary)
                 }
@@ -101,8 +106,8 @@ struct GoProductsView: View {
             .buttonStyle(.plain).accessibilityAddTraits(kind == group ? .isSelected : [])
     }
 
-    private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil) } }
-    private func load() { do { products = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
+    private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil); if let venueId { elsewhere = await api.soldElsewhere(venue: venueId) } } }
+    private func load() { do { everything = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
 }
 
 struct ProductEditor: View {

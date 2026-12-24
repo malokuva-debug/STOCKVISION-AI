@@ -52,7 +52,32 @@ select public.t_ok(jsonb_array_length(public.gateway_examples('g-1') #> '{produc
 set local role authenticated; select public.t_as('staff'); select public.teach_add('22222222-0000-0000-0000-000000000001', public.t_path(1), 'full'); reset role; select public.t_as('service');
 select public.t_ok(jsonb_array_length(public.gateway_examples('g-1') #> '{products,0,pictures}') = 9, 'own pictures are added');
 -- another name is another product; a new product of the customer is not in the library
-update public.products set name = 'Tea' where id = :P1; select public.t_ok((select library_id is null from public.products where id = :P1), 'renamed to something else'); update public.products set name = 'MACCHIATO' where id = :P1; select public.t_ok((select library_id is not null from public.products where id = :P1), 'and back');
+update public.products set name = 'House coffee' where id = :P1; select public.t_ok((select library_id is not null from public.products where id = :P1), 'an own name keeps the pictures');
+-- existing customers get it when the Super Admin says so: B as a new product without a price, A had it already under another name
+select public.t_ok((select count(*) from public.products where owner_id = :B) = 1, 'nothing by itself');
+set local role authenticated; select public.t_as('a'); select public.t_no('select public.admin_library_tenants()', '42501'); select public.t_no('select public.admin_import_library(array[''aaaaaaaa-0000-0000-0000-000000000001'']::uuid[])', '42501');
+select public.t_as('staff'); select public.t_ok(public.admin_library_tenants() @> '{"ready": 1, "tenants": [{"email": "a@x", "venues": ["Cafe"], "have": 1, "missing": 0}, {"email": "b@x", "have": 0, "missing": 1, "deleted": 0}]}', 'who has it and who does not');
+select public.t_ok(public.admin_import_library(array[:A, :B, :B]::uuid[]) = '{"tenants": 1, "products": 1}', 'only what is missing'); select public.t_ok(public.admin_import_library(array[:B]::uuid[]) = '{"tenants": 0, "products": 0}', 'and only once');
+reset role; select public.t_as('service');
+select public.t_ok((select count(*) from public.products where owner_id = :A) = 1, 'not twice'); select public.t_ok((select count(*) from public.products where owner_id = :B and name = 'Macchiato' and library_id is not null) = 1, 'imported');
+set local role authenticated; select public.t_as('b');
+select public.t_ok(public.owner_products(:V2) @> '[{"name": "Macchiato", "price": null}]', 'the owner sees it and only has to enter a price');
+reset role; select public.t_as('service');
+insert into public.camera_gateways (id, owner_id, location_id, name, token_hash, last_seen_at) values ('g-2', :B, :V2, 'Main', 'x', now());
+select public.t_ok(public.gateway_examples('g-2') -> 'products' = '[]', 'without a price the camera does not look for it');
+do $$ declare p uuid := (select id from public.products where owner_id = 'aaaaaaaa-0000-0000-0000-000000000002' and name = 'Macchiato'); begin
+  if to_regclass('public.product_variants') is not null then perform private.save_product('11111111-0000-0000-0000-000000000002', 'Macchiato', 1.2, p);
+  else insert into public.location_products (owner_id, location_id, product_id, selling_price) values ('aaaaaaaa-0000-0000-0000-000000000002', '11111111-0000-0000-0000-000000000002', p, 1.2); end if; end $$; select public.t_as('service'); select public.t_ok(jsonb_array_length(public.gateway_examples('g-2') #> '{products,0,pictures}') = 8, 'with a price it does');
+update public.products set is_active = false where owner_id = :B and name = 'Macchiato'; insert into public.locations (owner_id, code, name) values (:B, 'B2', 'Second');
+select public.t_ok((select count(*) from public.products where owner_id = :B and library_id is not null) = 1, 'deleted stays deleted, also with another venue');
+set local role authenticated; select public.t_as('b'); select public.t_ok(public.sold_elsewhere(:V2) = '[]' and jsonb_array_length(public.sold_elsewhere((select id from public.locations where code = 'B2'))) = 1, 'the other venue sells it');
+select public.t_as('a'); select public.t_no('select public.sold_elsewhere(''11111111-0000-0000-0000-000000000002'')', '42501'); reset role; select public.t_as('service');
+set local role authenticated; select public.t_as('staff'); select public.t_ok(public.admin_library_tenants() @> '{"tenants": [{"email": "b@x", "have": 0, "deleted": 1, "missing": 0}]}', 'deleted there');
+select public.t_ok(public.admin_import_library(array[:B]::uuid[]) ->> 'products' = '0' and public.admin_import_library(array[:B]::uuid[], true) ->> 'products' = '1', 'comes back only when asked for');
+reset role; select public.t_as('service'); select public.t_ok((select count(*) from public.products where owner_id = :B and library_id is not null) = 1, 'the same product, not a second one');
+-- a new customer starts with it
+insert into auth.users (id, email, raw_app_meta_data) values ('aaaaaaaa-0000-0000-0000-000000000003', 'c@x', '{}'); update public.tenant_accounts set status = 'active' where true;
+insert into public.locations (owner_id, code, name) values ('aaaaaaaa-0000-0000-0000-000000000003', 'C', 'New'); select public.t_ok((select array_agg(name) from public.products where owner_id = 'aaaaaaaa-0000-0000-0000-000000000003') = '{Macchiato}', 'a new customer starts with the library');
 select public.t_ok((select library_id is null from public.products where id = :P2), 'an own product stays an own product');
 set local role authenticated; select public.t_as('staff'); select public.library_remove(id) from lib;
 select public.t_ok(public.library_list() = '[]', 'no longer to choose'); reset role; select public.t_as('service');

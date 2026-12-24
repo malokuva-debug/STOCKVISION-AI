@@ -40,7 +40,7 @@ extension LocalDatabase {
                 JOIN products p ON p.id = v.productId
                 LEFT JOIN inventory i ON i.id = (
                     SELECT id FROM inventory WHERE variantId = v.id ORDER BY lastCountedAt DESC LIMIT 1)
-                WHERE v.isActive = 1 AND p.isActive = 1
+                WHERE v.isActive = 1 AND p.isActive = 1 AND (p.price IS NOT NULL OR i.id IS NOT NULL)
                 ORDER BY p.name COLLATE NOCASE, v.name COLLATE NOCASE
                 """)
             return rows.map { row in

@@ -165,15 +165,15 @@ jobs:
 
           cat Podfile
 
-      - name: Show published GRDB pod versions
-        if: steps.ipa.outputs.found == '0'
-        run: |
-          pod trunk info GRDB.swift 2>&1 | tail -25 || true
-
       - name: Install pods
         if: steps.ipa.outputs.found == '0'
         run: |
-          pod install --repo-update
+          # the download server sometimes answers "too many requests": wait and try again instead of losing the build
+          for wait in 30 60 120 240 0; do
+            if pod install --repo-update; then exit 0; fi
+            [ "$wait" = 0 ] || { echo "Trying again in $wait seconds"; sleep "$wait"; }
+          done
+          exit 1
 
       # App, web version and server have to read each other's encrypted texts.
       - name: Check the encryption against the web version
