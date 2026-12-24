@@ -34,6 +34,7 @@ jobs:
         working-directory: engine
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          pip install -q opencv-python-headless==4.10.0.84 scikit-image && bash models.sh tests/models      # as on the box
           python -m unittest discover -s tests
         working-directory: gateway
 

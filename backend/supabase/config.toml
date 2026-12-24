@@ -32,6 +32,9 @@ verify_jwt = true
 [functions.gateway-sync]
 verify_jwt = false
 
+[functions.gateway-examples]
+verify_jwt = false
+
 [functions.camera-activity-ingest]
 verify_jwt = false
 

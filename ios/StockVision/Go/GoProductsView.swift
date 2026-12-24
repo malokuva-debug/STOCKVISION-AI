@@ -49,6 +49,8 @@ struct GoProductsView: View {
     @State private var editing: Target?
     @State private var error: String?
     private struct Target: Identifiable { let id = UUID(); let product: SimpleProduct? }
+    @State private var teaching: Teaching?
+    private var untaught: Int { teaching.map { t in products.filter { !t.isReady($0.id) }.count } ?? 0 }
 
     private var shown: [SimpleProduct] {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -76,8 +78,12 @@ struct GoProductsView: View {
                 if products.isEmpty {
                     GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("Add what you sell with its price. Sales are calculated from these prices."), action: (tr("Add product"), { editing = Target(product: nil) }))
                 } else if shown.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
+                if let teaching, teaching.allowed, !products.isEmpty {
+                    Label(untaught > 0 ? tr("Products that still need pictures for the camera: %d", untaught) : teaching.boxesReady < teaching.boxes ? tr("All products have pictures. The recorder box is loading them.") : tr("The camera knows all products."), systemImage: "camera.viewfinder").font(.footnote).foregroundStyle(SV.textSecondary)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 180), spacing: 10)], spacing: 10) {
-                    ForEach(shown) { p in Button { editing = Target(product: p) } label: { ProductTile(api: api, id: p.id, name: p.name) { if let price = p.price { Text(GoFormat.money(price, currency)).foregroundStyle(.white) } else { Text(tr("Add price")).foregroundStyle(SV.warn) } } }.buttonStyle(SVPressStyle()) }
+                    ForEach(shown) { p in Button { editing = Target(product: p) } label: { ProductTile(api: api, id: p.id, name: p.name) { if let price = p.price { Text(GoFormat.money(price, currency)).foregroundStyle(.white) } else { Text(tr("Add price")).foregroundStyle(SV.warn) } }
+                        .overlay(alignment: .topTrailing) { if let teaching, teaching.allowed { TaughtSign(ready: teaching.isReady(p.id)).padding(8) } } }.buttonStyle(SVPressStyle()) }
                 }
             }.padding(16)
         }
@@ -86,7 +92,8 @@ struct GoProductsView: View {
         .navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .onAppear(perform: load)
         .onChange(of: refreshToken) { _, _ in load() }
-        .sheet(item: $editing) { target in ProductEditor(db: db, api: api, product: target.product, currency: currency, onChange: load) }
+        .task { await loadTeaching() }
+        .sheet(item: $editing, onDismiss: { Task { await loadTeaching() } }) { target in ProductEditor(db: db, api: api, product: target.product, currency: currency, onChange: load, canTeach: teaching?.allowed == true) }
     }
 
     private func chip(_ title: String, _ group: ProductKind.Group?) -> some View {
@@ -94,6 +101,7 @@ struct GoProductsView: View {
             .buttonStyle(.plain).accessibilityAddTraits(kind == group ? .isSelected : [])
     }
 
+    private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil) } }
     private func load() { do { products = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
 }
 
@@ -112,14 +120,17 @@ struct ProductEditor: View {
     @State private var photo: UIImage?
     @State private var removed = false
     @State private var had = false
+    @State private var showTeach = false
+    @State private var library: [LibraryProduct] = []
+    let canTeach: Bool
     @State private var busy = false
     /// A new product that is saved already, while its photo still has to be sent.
     @State private var savedId: String?
     @FocusState private var focus: Field?
     private enum Field { case name, price }
 
-    init(db: LocalDatabase, api: BackendAPI? = nil, product: SimpleProduct?, currency: String, onChange: @escaping () -> Void) {
-        self.db = db; self.api = api; self.product = product; self.currency = currency; self.onChange = onChange
+    init(db: LocalDatabase, api: BackendAPI? = nil, product: SimpleProduct?, currency: String, onChange: @escaping () -> Void, canTeach: Bool = false) {
+        self.db = db; self.api = api; self.canTeach = canTeach; self.product = product; self.currency = currency; self.onChange = onChange
         _name = State(initialValue: product?.name ?? "")
         _priceText = State(initialValue: product?.price.map { $0.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(GoFormat.locale)) } ?? "")
     }
@@ -141,6 +152,7 @@ struct ProductEditor: View {
             }
             if api != nil { photoRow }
             field(tr("Name"), .name) { TextField(tr("e.g. Cappuccino"), text: $name).focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .price } }
+            if product == nil, let api, !library.isEmpty { LibraryPicker(api: api, list: library, query: name) { choose($0) } }
             field(tr("Price"), .price) {
                 HStack { TextField("0", text: $priceText).keyboardType(.decimalPad).focused($focus, equals: .price); Text(currency).font(.subheadline.weight(.semibold)).foregroundStyle(SV.textSecondary) }
             }
@@ -148,16 +160,19 @@ struct ProductEditor: View {
             else if let added { Label(tr("%@ was added", added), systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
             Button { Task { if await save() { dismiss() } } } label: { if busy { ProgressView().tint(SV.onAccent) } else { Text(tr("Save")) } }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave || busy)
             if product == nil {
-                Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
+                Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name; await loadLibrary() } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
             } else {
+                if canTeach { Button { showTeach = true } label: { Label(tr("Teach the camera"), systemImage: "camera.viewfinder") }.buttonStyle(SVSecondaryButtonStyle()) }
                 Button(tr("Delete product"), role: .destructive) { confirmDelete = true }.font(.subheadline.weight(.semibold)).tint(SV.danger).frame(maxWidth: .infinity).padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
         .padding(20)
         .svBackdrop()
-        .presentationDetents([.height(api == nil ? 430 : 550), .large]).presentationDragIndicator(.visible).modalRoot()
+        .presentationDetents([.height(api == nil ? 430 : canTeach && product != nil ? 610 : library.isEmpty ? 550 : 670), .large]).presentationDragIndicator(.visible).modalRoot()
         .onAppear { if product == nil { focus = .name } }
+        .sheet(isPresented: $showTeach) { if let api, let p = product { ProductTeachView(api: api, owner: nil, productId: p.id, name: p.name) {} } }
+        .task { await loadLibrary() }
         .task { if let api, let id = product?.id { had = await ProductPhotos.shared.has(api, owner: nil, id: id) } }
         .confirmationDialog(tr("Delete this product?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(tr("Delete product"), role: .destructive) { if let p = product { do { try db.archiveProduct(id: p.id); onChange(); dismiss() } catch { message = goMessage(error) } } }
@@ -187,6 +202,17 @@ struct ProductEditor: View {
         }
     }
 
+    /// What this owner does not sell yet.
+    private func loadLibrary() async {
+        guard product == nil, let api, let all = try? await api.library() else { return }
+        let have = (try? db.simpleProducts()) ?? []
+        library = all.filter { l in !have.contains { l.isCalled($0.name) } }
+    }
+    private func choose(_ l: LibraryProduct) {
+        name = l.name; focus = .price; message = nil
+        Task { if let api, let image = await ProductPhotos.shared.image(api, owner: LibraryProduct.folder, id: l.id), name == l.name { photo = image; removed = false } }
+    }
+
     private func save() async -> Bool {
         guard let price = Self.price(priceText) else { return false }
         busy = true; message = nil
@@ -208,10 +234,11 @@ struct ProductTile<Price: View>: View {
     let api: BackendAPI?
     let id: String
     let name: String
+    var owner: String? = nil
     @ViewBuilder let price: Price
     var body: some View {
         VStack(spacing: 5) {
-            ProductArt(api: api, id: id, name: name, symbol: 32).frame(maxWidth: .infinity).frame(height: 96)
+            ProductArt(api: api, id: id, name: name, owner: owner, symbol: 32).frame(maxWidth: .infinity).frame(height: 96)
             Text(name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
             price.font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         }

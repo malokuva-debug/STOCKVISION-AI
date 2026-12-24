@@ -82,6 +82,7 @@ struct AdminTenantsView: View {
                         Button { adding = true } label: { Label(tr("New"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
+                    NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")).svCard(padding: 0) }.buttonStyle(SVPressStyle())
                     if tenants.count > 5 { TextField(tr("Search name or email"), text: $search).autocorrectionDisabled().textInputAutocapitalization(.never).padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
                     ForEach(shown) { t in NavigationLink(value: t.id) { row(t) }.buttonStyle(SVPressStyle()) }
                     if loaded && tenants.isEmpty { GoEmpty(icon: "building.2", title: tr("No customers yet"), text: tr("Add the first one. You set up everything step by step while the customer accepts the invitation."), action: (tr("New customer"), { adding = true })) }
@@ -199,6 +200,12 @@ struct AdminTenantView: View {
             SettingsDivider()
             Toggle(tr("Gets announcements"), isOn: Binding(get: { t.announcements ?? true }, set: { on in Task { await saveMail(t.language ?? "sq", on) } })).foregroundStyle(.white).tint(SV.accent).padding(14)
         }.disabled(busy)
+
+        if let teaches = t.teaches {
+            SettingsGroup(title: tr("Teach the camera"), footer: tr("Off: only you take the pictures for the camera.")) {
+                Toggle(tr("Owner can teach products"), isOn: Binding(get: { teaches }, set: { on in Task { do { try await api.setTeaching(owner: t.id, on: on); error = nil } catch { self.error = goMessage(error) }; await load() } })).foregroundStyle(.white).tint(SV.accent).padding(14)
+            }.disabled(busy)
+        }
 
         SettingsGroup(title: tr("Employees"), footer: t.encrypted == true ? tr("Names and notes are encrypted with the customer's own key. Nobody at Gastro Smart can read them.") : tr("Names are not shown here. They are encrypted at the customer's next sign-in.")) {
             let teams = t.venues.map { v in (v, t.workers.filter { $0.venue == v.name && $0.active }.count) }.filter { $0.1 > 0 }

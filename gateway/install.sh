@@ -3,10 +3,16 @@
 set -euo pipefail
 [[ $EUID == 0 ]] || { echo "Run with sudo."; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
-apt-get install -y ffmpeg python3
+apt-get install -y ffmpeg python3 python3-venv curl
 id stockvision >/dev/null 2>&1 || useradd --system --home /var/lib/stockvision --shell /usr/sbin/nologin stockvision
 install -d -o stockvision -g stockvision -m 700 /var/lib/stockvision /etc/stockvision
 rm -rf /opt/stockvision && mkdir -p /opt/stockvision && cp -r "$here/stockvision_gateway" /opt/stockvision/
+python3 -m venv /opt/stockvision/python
+# Recognition: opencv and two free models (Apache 2.0). Without them the box still records; run this script again to try once more.
+recognition() {
+  /opt/stockvision/python/bin/pip install --quiet --disable-pip-version-check "opencv-python-headless==4.10.0.84" "numpy>=1.26,<3" && bash "$here/models.sh" /opt/stockvision/models
+}
+recognition || echo "WARNING: recognition is not installed (no connection to the download?). The box records, but does not recognise products yet."
 if [[ ! -f /etc/stockvision/config.json ]]; then
   read -rp "Gateway id (from the app): " id; read -rsp "Token (from the app, not shown while you paste): " token; echo
   python3 - "$here/config.example.json" "$id" 3<<<"$token" <<'PY'
@@ -25,7 +31,7 @@ StartLimitIntervalSec=0
 Type=notify
 User=stockvision
 WorkingDirectory=/opt/stockvision
-ExecStart=/usr/bin/python3 -m stockvision_gateway.agent /etc/stockvision/config.json
+ExecStart=/opt/stockvision/python/bin/python -m stockvision_gateway.agent /etc/stockvision/config.json
 Restart=always
 RestartSec=3
 WatchdogSec=180
