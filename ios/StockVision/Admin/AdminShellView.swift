@@ -82,6 +82,7 @@ struct AdminTenantsView: View {
                         Button { adding = true } label: { Label(tr("New"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if let error { GoErrorBar(message: error) { Task { await load() } } }
+                    NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")).svCard(padding: 0) }.buttonStyle(SVPressStyle())
                     if tenants.count > 5 { TextField(tr("Search name or email"), text: $search).autocorrectionDisabled().textInputAutocapitalization(.never).padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
                     ForEach(shown) { t in NavigationLink(value: t.id) { row(t) }.buttonStyle(SVPressStyle()) }
                     if loaded && tenants.isEmpty { GoEmpty(icon: "building.2", title: tr("No customers yet"), text: tr("Add the first one. You set up everything step by step while the customer accepts the invitation."), action: (tr("New customer"), { adding = true })) }

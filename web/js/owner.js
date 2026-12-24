@@ -1,5 +1,5 @@
 // The owner's screens: the same as in the iPhone app.
-import { taughtSign, teachDialog, teaching } from './teach.js';
+import { libraryList, libraryPhoto, libraryPicker, taughtSign, teachDialog, teaching } from './teach.js';
 import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
 import { svg } from './glass.js';
 import { kindOf } from './kinds.js';
@@ -240,7 +240,8 @@ export function ownerApp(root, account, switchVenue, signOut) {
 /** Name and price, nothing else. Also used by the Super Admin. */
 export function productsPage(list, currency, on, top, name) {
   const edit = async (p) => {
-    const n = h('input', { value: p?.name ?? '', maxlength: 120 }), v = h('input', { value: p?.price ?? '', inputmode: 'decimal', placeholder: '0.00' }), problem = h('div');
+    const n = h('input', { value: p?.name ?? '', maxlength: 120 }), v = h('input', { value: p?.price ?? '', inputmode: 'decimal', placeholder: '0.00' }), problem = h('div'), plain = (t) => t.trim().replace(/\s+/g, ' ').toLowerCase();
+    const library = p ? [] : (await libraryList(on.api)).filter((l) => !list.some((x) => [l.name, ...l.other_names].some((m) => plain(m) === plain(x.name))));
     let photo = null, gone = false, had = p ? await hasProductPhoto(on.api, on.owner, p.id) : false;
     // the photo is only for the eye: how the product looks, in lists and next to every sale
     const show = h('div', { cls: 'preview' }), draw = () => {
@@ -248,7 +249,7 @@ export function productsPage(list, currency, on, top, name) {
       show.replaceChildren(photo ? h('span', { cls: 'art photo' }, h('img', { src: url, alt: '', onload: () => URL.revokeObjectURL(url) })) : productArt(on.api, gone ? null : p?.id, p?.name ?? '', '', on.owner),
         h('div', { cls: 'buttons' }, photoButton(some ? tr('Change photo') : tr('Add photo'), (jpeg) => { photo = jpeg; gone = false; draw(); }, 900), some && h('button', { type: 'button', cls: 'link red', onclick: () => { photo = null; gone = true; draw(); } }, tr('Remove photo'))));
     }; draw();
-    const d = dialog(p ? tr('Edit product') : tr('New product'), show, field(tr('Name'), n), field(tr('Price') + (currency ? ` (${currency})` : ''), v), problem,
+    const d = dialog(p ? tr('Edit product') : tr('New product'), show, field(tr('Name'), n), library.length > 0 && libraryPicker(on.api, library, n, async (l) => { v.focus(); const b = await libraryPhoto(on.api, l.id); if (b && n.value === l.name) { photo = b; gone = false; draw(); } }), field(tr('Price') + (currency ? ` (${currency})` : ''), v), problem,
       action(tr('Save'), async () => {
         const x = price(v.value); if (!n.value.trim()) return n.focus(); if (x === null) return v.focus();
         const id = await on.save(n.value.trim(), x, p?.id ?? null);

@@ -300,6 +300,8 @@ struct AdminProductList: View {
     @State private var products: [AdminProduct] = []
     @State private var teaching: Teaching?
     @State private var teach: AdminProduct?
+    @State private var library: [LibraryProduct] = []
+    @State private var chosen: LibraryProduct?
     @State private var name = ""
     @State private var price = ""
     @State private var editing: AdminProduct?
@@ -314,6 +316,7 @@ struct AdminProductList: View {
                 Button { save() } label: { Image(systemName: editing == nil ? "plus" : "checkmark").font(.headline).foregroundStyle(SV.onAccent).frame(width: 48, height: 48).background(SV.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
                     .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || ProductEditor.price(price) == nil).accessibilityLabel(editing == nil ? tr("Add product") : tr("Save product"))
             }.foregroundStyle(.white)
+            if editing == nil, nameFocused || !name.isEmpty || chosen != nil, !library.isEmpty { LibraryPicker(api: api, list: library, query: name) { name = $0.name; chosen = $0 } }
             if editing != nil { Button(tr("Cancel editing")) { clear() }.font(.footnote).foregroundStyle(SV.accent) }
             if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
             if !products.isEmpty {
@@ -337,8 +340,14 @@ struct AdminProductList: View {
         }) { ProductArt(api: api, id: p.id, name: p.name, owner: owner).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
             .accessibilityLabel(tr("Change photo"))
     }
-    private func clear() { editing = nil; name = ""; price = ""; nameFocused = true }
-    private func save() { guard let value = ProductEditor.price(price) else { return }; let id = editing?.id, n = name; act { try await api.adminSaveProduct(venue: venueId, id: id, name: n, price: value); clear() } }
+    private func clear() { editing = nil; name = ""; price = ""; chosen = nil; nameFocused = true }
+    private func save() { guard let value = ProductEditor.price(price) else { return }; let id = editing?.id, n = name; let from = chosen?.name == n ? chosen : nil
+        act {
+            try await api.adminSaveProduct(venue: venueId, id: id, name: n, price: value); clear()
+            // the photo of the library comes along
+            if let from, let owner, let new = try? await api.adminProducts(venueId).first(where: { from.isCalled($0.name) }), let image = await ProductPhotos.shared.image(api, owner: LibraryProduct.folder, id: from.id) { try? await ProductPhotos.shared.save(api, owner: owner, id: new.id, image: image) }
+        }
+    }
     private func act(_ w: @escaping () async throws -> Void) { Task { busy = true; error = nil; do { try await w(); await load(); onChange() } catch BackendError.http(409, _) { error = tr("There is already a product with this name.") } catch { self.error = goMessage(error) }; busy = false } }
-    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner) } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner); library = ((try? await api.library()) ?? []).filter { l in !products.contains { l.isCalled($0.name) } } } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }

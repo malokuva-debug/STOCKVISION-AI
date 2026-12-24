@@ -121,6 +121,7 @@ struct ProductEditor: View {
     @State private var removed = false
     @State private var had = false
     @State private var showTeach = false
+    @State private var library: [LibraryProduct] = []
     let canTeach: Bool
     @State private var busy = false
     /// A new product that is saved already, while its photo still has to be sent.
@@ -151,6 +152,7 @@ struct ProductEditor: View {
             }
             if api != nil { photoRow }
             field(tr("Name"), .name) { TextField(tr("e.g. Cappuccino"), text: $name).focused($focus, equals: .name).submitLabel(.next).onSubmit { focus = .price } }
+            if product == nil, let api, !library.isEmpty { LibraryPicker(api: api, list: library, query: name) { choose($0) } }
             field(tr("Price"), .price) {
                 HStack { TextField("0", text: $priceText).keyboardType(.decimalPad).focused($focus, equals: .price); Text(currency).font(.subheadline.weight(.semibold)).foregroundStyle(SV.textSecondary) }
             }
@@ -158,7 +160,7 @@ struct ProductEditor: View {
             else if let added { Label(tr("%@ was added", added), systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
             Button { Task { if await save() { dismiss() } } } label: { if busy { ProgressView().tint(SV.onAccent) } else { Text(tr("Save")) } }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave || busy)
             if product == nil {
-                Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
+                Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name; await loadLibrary() } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
             } else {
                 if canTeach { Button { showTeach = true } label: { Label(tr("Teach the camera"), systemImage: "camera.viewfinder") }.buttonStyle(SVSecondaryButtonStyle()) }
                 Button(tr("Delete product"), role: .destructive) { confirmDelete = true }.font(.subheadline.weight(.semibold)).tint(SV.danger).frame(maxWidth: .infinity).padding(.top, 2)
@@ -167,9 +169,10 @@ struct ProductEditor: View {
         }
         .padding(20)
         .svBackdrop()
-        .presentationDetents([.height(api == nil ? 430 : canTeach && product != nil ? 610 : 550), .large]).presentationDragIndicator(.visible).modalRoot()
+        .presentationDetents([.height(api == nil ? 430 : canTeach && product != nil ? 610 : library.isEmpty ? 550 : 670), .large]).presentationDragIndicator(.visible).modalRoot()
         .onAppear { if product == nil { focus = .name } }
         .sheet(isPresented: $showTeach) { if let api, let p = product { ProductTeachView(api: api, owner: nil, productId: p.id, name: p.name) {} } }
+        .task { await loadLibrary() }
         .task { if let api, let id = product?.id { had = await ProductPhotos.shared.has(api, owner: nil, id: id) } }
         .confirmationDialog(tr("Delete this product?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(tr("Delete product"), role: .destructive) { if let p = product { do { try db.archiveProduct(id: p.id); onChange(); dismiss() } catch { message = goMessage(error) } } }
@@ -199,6 +202,17 @@ struct ProductEditor: View {
         }
     }
 
+    /// What this owner does not sell yet.
+    private func loadLibrary() async {
+        guard product == nil, let api, let all = try? await api.library() else { return }
+        let have = (try? db.simpleProducts()) ?? []
+        library = all.filter { l in !have.contains { l.isCalled($0.name) } }
+    }
+    private func choose(_ l: LibraryProduct) {
+        name = l.name; focus = .price; message = nil
+        Task { if let api, let image = await ProductPhotos.shared.image(api, owner: LibraryProduct.folder, id: l.id), name == l.name { photo = image; removed = false } }
+    }
+
     private func save() async -> Bool {
         guard let price = Self.price(priceText) else { return false }
         busy = true; message = nil
@@ -220,10 +234,11 @@ struct ProductTile<Price: View>: View {
     let api: BackendAPI?
     let id: String
     let name: String
+    var owner: String? = nil
     @ViewBuilder let price: Price
     var body: some View {
         VStack(spacing: 5) {
-            ProductArt(api: api, id: id, name: name, symbol: 32).frame(maxWidth: .infinity).frame(height: 96)
+            ProductArt(api: api, id: id, name: name, owner: owner, symbol: 32).frame(maxWidth: .infinity).frame(height: 96)
             Text(name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
             price.font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         }

@@ -1,5 +1,5 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
-import { teaching } from './teach.js';
+import { libraryPage, teaching } from './teach.js';
 import { action, Api, auth, back, badge, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 import { reportPage } from './report.js';
@@ -140,7 +140,7 @@ export function adminApp(root, signOut) {
   const pages = {
     async tenants() {
       const list = await api.rpc('admin_tenants'), rows = h('div', { cls: 'rows' }), draw = (q = '') => rows.replaceChildren(...list.filter((t) => (t.name + ' ' + t.email).toLowerCase().includes(q.trim().toLowerCase())).map((t) => row({ to: 'tenant/' + t.id, title: t.name || tr('No name'), sub: `${t.email} · ` + tr('%@ venues · %@/%@ cameras · %@ employees', t.venues, t.cameras_online, t.cameras_total, t.workers), end: h('span', { cls: 'end' }, pill(t.confirmed === false ? tr('Invited') : statusName(t.status), t.confirmed === false ? 'orange' : t.status === 'active' ? 'green' : 'red'), t.setup_done === false && pill(tr('Finish setup'), 'blue'), t.open_risks > 0 && pill(tr('%@ open', t.open_risks), 'orange')) })));
-      draw(); return [head(tr('Tenants'), tr('%@ customers', list.length), h('a', { cls: 'button small quiet', href: '#/announcements' }, icon('megaphone'), tr('Announcements')), h('a', { cls: 'button small', href: '#/setup/new' }, icon('plus'), tr('New'))), list.length > 5 && h('div', { cls: 'search' }, icon('search'), input({ type: 'search', placeholder: tr('Search name or email'), oninput: (e) => draw(e.target.value) })), list.length ? rows : empty('venue', tr('No customers yet'), tr('Add the first one. You set up everything step by step while the customer accepts the invitation.'))];
+      draw(); return [head(tr('Tenants'), tr('%@ customers', list.length), h('a', { cls: 'button small quiet', href: '#/announcements' }, icon('megaphone'), tr('Announcements')), h('a', { cls: 'button small', href: '#/setup/new' }, icon('plus'), tr('New'))), h('div', { cls: 'rows' }, row({ to: 'library', ic: 'cup', color: 'orange', title: tr('Product library'), sub: tr('Default products for every venue') })), list.length > 5 && h('div', { cls: 'search' }, icon('search'), input({ type: 'search', placeholder: tr('Search name or email'), oninput: (e) => draw(e.target.value) })), list.length ? rows : empty('venue', tr('No customers yet'), tr('Add the first one. You set up everything step by step while the customer accepts the invitation.'))];
     },
     async tenant(id) {
       const t = await tenant(id), again = () => go('tenant/' + id), save = async (x) => { try { await api.rpc('admin_set_tenant', { p_owner: id, p_status: t.status, p_services: t.services, p_max_venues: t.max_venues, p_note: t.note, ...x }); } catch (e) { toast(message(e)); } again(); }, mail = async (l, a) => { try { await api.rpc('admin_set_mail_options', { p_owner: id, p_language: l, p_announcements: a }); } catch (e) { toast(message(e)); } again(); };
@@ -191,6 +191,7 @@ export function adminApp(root, signOut) {
       return [back('billing', tr('Billing')), h('h1', null, tr('Prices and rules')), h('div', { cls: 'narrow' }, card(field(tr('Per venue and month (%@)', s.currency), a, tr('%@ camera and all services are included.', s.included)), field(tr('Each further camera (%@)', s.currency), b), field(tr('Days to pay'), g, tr('After that the venue closes by itself. It opens the moment you confirm the cash.')), field(tr('Free trial days for new venues'), t, tr('Without a trial a new venue stays closed until you start its subscription.')), field(tr('Contact shown to owners'), c),
         action(tr('Save'), async () => { await api.rpc('admin_set_billing', { p: { base: Number(a.value), camera: Number(b.value), grace_days: Math.trunc(Number(g.value)), trial_days: Math.trunc(Number(t.value)), contact: c.value.trim() } }); toast(tr('Saved.'), { color: 'green' }); }, { cls: 'wide' })))];
     },
+    library: () => libraryPage(api),
     async system() {
       const s = await api.rpc('admin_system'); badge('system', s.boxes_offline?.length ?? 0); const bad = s.recordings_overdue + s.deletions_failed, stat = (t, v, n, ok) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, v), pill(n, ok ? 'green' : 'orange'));
       return [head(tr('System'), tr('Health of the whole platform')), h('div', { cls: 'stats' }, stat(tr('Active tenants'), s.tenants_active, s.tenants_pending ? tr('%@ waiting', s.tenants_pending) : tr('None waiting'), !s.tenants_pending), stat(tr('Cameras online'), `${s.cameras_online} / ${s.cameras_total}`, s.cameras_online === s.cameras_total ? tr('OK') : tr('%d offline', s.cameras_total - s.cameras_online), s.cameras_online === s.cameras_total), stat(tr('Boxes online'), `${s.gateways_online} / ${s.gateways_total}`, s.gateways_online === s.gateways_total ? tr('OK') : tr('Check'), s.gateways_online === s.gateways_total), stat(tr('48 h deletion'), bad ? bad : tr('OK'), bad ? tr('Overdue videos') : tr('Nothing overdue'), !bad)),
@@ -227,6 +228,6 @@ export function adminApp(root, signOut) {
     },
     write,
   };
-  for (const [p, t] of Object.entries({ tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
+  for (const [p, t] of Object.entries({ library: 'tenants', tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
   return shell(root, { tick: count, title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
 }
