@@ -6,6 +6,14 @@ enum Translations {
     static let table: [String: [String: String]] = ["sq": sq_]
 
     private static let sq_: [String: String] = [
+        "Sold at another venue": "Shitet në një lokal tjetër",
+        "Without a price: %d": "Pa çmim: %d",
+        "Delete all without a price?": "Të fshihen të gjitha pa çmim?",
+        "You can add them again at any time.": "Mund t’i shtoni përsëri në çdo kohë.",
+        "Delete all": "Fshiji të gjitha",
+        "Enter the price of what you sell and delete the rest. Only products with a price are counted.": "Shkruani çmimin e atyre që shisni dhe fshijini të tjerat. Numërohen vetëm produktet me çmim.",
+        "Save prices": "Ruaj çmimet",
+        "Some prices are not a number.": "Disa çmime nuk janë numër.",
         "Not in the library. Save it as your own product.": "Nuk është në bibliotekë. Ruajeni si produktin tuaj.",
         "Choose from the library": "Zgjidhni nga biblioteka",
         "Save and take pictures": "Ruaj dhe bëj foto",

@@ -24,7 +24,7 @@ export function employeeApp(root, session, signOut) {
       return [head(tr('Camera'), v.name), list.length ? h('div', { cls: 'rows' }, list.map((c) => { const [t, color] = cameraState(c); return row({ dot: color || 'gray', title: c.name, sub: c.last_seen_at ? `${tr('Last picture')} ${fmt.ago(c.last_seen_at)}` : tr('Never'), value: t, valueColor: color }); })) : empty('video', tr('No cameras yet'), tr('Cameras of this venue appear here once they are connected.'))];
     }) } : {}),
     ...(can('inventory.view') ? { products: guarded(async () => {
-      const list = await api.rows('products', { select: 'id,name,location_products(selling_price)', is_active: 'eq.true', order: 'name.asc' });
+      const list = await api.rows('products', { select: 'id,name,location_products(selling_price)', is_active: 'eq.true', order: 'name.asc' }).then((l) => l.filter((p) => p.location_products.some((x) => x.selling_price !== null)));
       return [head(tr('Products'), tr('%d products', list.length)), list.length ? h('div', { cls: 'goods' }, list.map((p) => h('div', { cls: 'good' }, productArt(api, p.id, p.name), h('b', null, p.name), h('span', null, p.location_products.find((x) => x.selling_price !== null)?.selling_price?.toFixed(2) ?? '—')))) : empty('cup', tr('No products yet'), tr('The owner adds the products of this venue.'))];
     }) } : {}),
     account: guarded(async (v) => [h('div', { cls: 'row boxed' }, h('span', { cls: 'letter' }, (session.employee?.name ?? session.email ?? '?').slice(0, 1).toUpperCase()), h('span', { cls: 'grow' }, h('b', null, session.employee?.name ?? session.email ?? tr('Employee')), h('small', null, v.name))),

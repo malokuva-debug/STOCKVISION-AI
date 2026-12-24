@@ -134,7 +134,7 @@ export const publicFn = (name, body) => request('POST', '/functions/v1/' + name,
 
 // ----- private pictures -----
 const images = new Map();
-function clearImages() { for (const u of images.values()) if (typeof u === 'string') URL.revokeObjectURL(u); images.clear(); photoLists.clear(); }
+function clearImages() { for (const u of images.values()) if (typeof u === 'string') URL.revokeObjectURL(u); images.clear(); photoLists.clear(); names = null; }
 function load(api, key) {
   if (images.has(key)) return Promise.resolve(images.get(key));
   const p = api.send('GET', `/storage/v1/object/authenticated/reference-images/${key}`, { blob: true }).then((b) => { const u = URL.createObjectURL(b); images.set(key, u); return u; }, (e) => { if (!(e instanceof ApiError)) images.delete(key); return null; });
@@ -179,9 +179,18 @@ function photoList(api, owner) {
   photoLists.set(owner, { at: Date.now(), list }); return list;
 }
 /** What the product looks like: its photo, or a drawing of its kind until there is one. */
+const plain = (t) => t.trim().replace(/\s+/g, ' ').toLowerCase(); let names = null;
+/** The library product with this name. */
+async function inLibrary(api, name) {
+  if (!names || Date.now() - names.at > 300000) names = { at: Date.now(), list: api.rpc('library_list').catch(() => []) };
+  return (await names.list).find((l) => [l.name, ...l.other_names].some((n) => plain(n) === plain(name)))?.id;
+}
 export function productArt(api, id, name, cls = '', owner = api.owner) {
   const box = h('span', { cls: 'art ' + cls }, icon(kindOf(name ?? '')[1]));
-  if (id && owner) photoList(api, owner).then(async (l) => { if (!l.has(id + '.jpg')) return; const u = await load(api, photoKey(owner, id)); if (typeof u === 'string') { box.classList.add('photo'); box.replaceChildren(h('img', { src: u, alt: name ?? '' })); } });
+  if (id && owner) photoList(api, owner).then(async (l) => {
+    let from = owner, of = id;
+    if (!l.has(id + '.jpg')) { of = owner === 'library' ? null : await inLibrary(api, name ?? ''); from = 'library'; if (!of || !(await photoList(api, from)).has(of + '.jpg')) return; }        // without an own photo: how it looks in the library
+    const u = await load(api, photoKey(from, of)); if (typeof u === 'string') { box.classList.add('photo'); box.replaceChildren(h('img', { src: u, alt: name ?? '' })); } });
   return box;
 }
 export const saveProductPhoto = async (api, owner, id, jpeg) => { await upload(api, photoKey(owner, id), jpeg); photoLists.delete(owner); };

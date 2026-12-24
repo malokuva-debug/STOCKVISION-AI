@@ -102,7 +102,7 @@ struct LibraryView: View {
         }
         .sheet(item: $teach) { t in ProductTeachView(api: api, owner: LibraryProduct.folder, productId: t.id, name: t.name) { Task { await load() } } }
     }
-    private func load() async { do { list = try await api.library(); loaded = true; error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { ProductPhotos.shared.forgetLibrary(); do { list = try await api.library(); loaded = true; error = nil } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }
 
 private struct LibraryEditor: View {

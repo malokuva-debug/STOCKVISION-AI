@@ -40,7 +40,7 @@ final class EmployeeStore: ObservableObject {
             if session.allows("camera.view") { cameras = try await api.cameras(venueId: session.locationId).filter { $0.kind != "phone" } }
             if session.allows("inventory.view") {
                 let p = try await api.send(method: "GET", path: "products", query: [URLQueryItem(name: "select", value: "id,name,location_products(selling_price)"), URLQueryItem(name: "is_active", value: "eq.true"), URLQueryItem(name: "order", value: "name.asc")])
-                products = try BackendAPI.goDecoder.decode([EmployeeProduct].self, from: p)
+                products = try BackendAPI.goDecoder.decode([EmployeeProduct].self, from: p).filter { $0.locationProducts.contains { $0.sellingPrice != nil } }
             }
             loaded = true; error = nil
         } catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { if case BackendError.http(401, _) = error { ended = true } else { self.error = goMessage(error) } } }

@@ -68,7 +68,7 @@ export function adminApp(root, signOut) {
       owner && custom && action(tr('Use the platform default'), async () => { await api.rpc('admin_set_ai', { p_owner: owner, p_ai: null }); done?.(); }, { cls: 'quiet' }));
   };
   const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('No model available yet')), note(tr('The cameras record, but they cannot find sales or suspicious activity until a trained model exists. The rules below are used from then on.')))));
-  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
+  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), elsewhere: await api.rpc('sold_elsewhere', { p_location: vid }).catch(() => null), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
 
   // ----- a new customer, step by step; everything is saved at once, so it can be continued later -----
   const STEPS = [tr('Customer'), tr('Venue'), tr('Subscription'), tr('Cameras'), tr('AI'), tr('Products'), tr('Ready')];

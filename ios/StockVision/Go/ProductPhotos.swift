@@ -45,6 +45,17 @@ final class ProductPhotos: ObservableObject {
         _ = try await api.raw("DELETE", "/storage/v1/object/reference-images/\(folder)/products/\(Self.file(id))", body: nil)
         known[folder] = nil; change += 1
     }
+    /// The photo of the library product with this name, for products without an own one.
+    func libraryImage(_ api: BackendAPI, name: String) async -> UIImage? {
+        if libraryAt.map({ Date().timeIntervalSince($0) > 300 }) ?? true { libraryAt = Date(); let task = Task { (try? await api.library()) ?? [] }; libraryTask = task }
+        guard let l = await libraryTask?.value.first(where: { $0.isCalled(name) }) else { return nil }
+        return await image(api, owner: LibraryProduct.folder, id: l.id)
+    }
+    private var libraryAt: Date?
+    private var libraryTask: Task<[LibraryProduct], Never>?
+    /// Somebody else signed in, or the library was changed here.
+    func forgetLibrary() { libraryAt = nil; known[LibraryProduct.folder] = nil }
+
     private func folder(_ api: BackendAPI, _ owner: String?) async -> String? { if let owner { return owner }; return try? await api.imageOwner() }
 }
 
@@ -81,7 +92,8 @@ struct ProductArt: View {
         .clipped().accessibilityHidden(true)
         .task(id: "\(id ?? "")/\(photos.change)") {
             guard let api, let id else { image = nil; return }
-            let found = await photos.image(api, owner: owner, id: id)
+            var found = await photos.image(api, owner: owner, id: id)
+            if found == nil, owner != LibraryProduct.folder { found = await photos.libraryImage(api, name: name) }
             if !Task.isCancelled { image = found }
         }
     }

@@ -34,7 +34,7 @@ struct GoTabsView: View {
             case .dashboard: GoDashboardView(store: store, db: workspace.db, refreshToken: sync.dataVersion, onSwitchVenue: onSwitchVenue, openActivities: showActivities, openCamera: { tab = .camera })
             case .activities: GoActivitiesView(store: store, filter: $filter, onBack: { tab = .dashboard })
             case .camera: GoCameraView(store: store, db: workspace.db, openActivities: showActivities, openSchedule: { showSchedule = true; tab = .settings })
-            case .products: NavigationStack { GoProductsView(db: workspace.db, api: store.api, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR").toolbar(.hidden, for: .navigationBar) }
+            case .products: NavigationStack { GoProductsView(db: workspace.db, api: store.api, venueId: store.venueId, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR").toolbar(.hidden, for: .navigationBar) }
             case .venues: GoVenuesView(store: store, workspace: workspace, path: $venuePath, openWorkspace: onOpenVenue, openActivities: showActivities)
             case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
