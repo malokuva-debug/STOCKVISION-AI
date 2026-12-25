@@ -44,9 +44,12 @@ struct GoProductsView: View {
     var venueId: String?
     let refreshToken: Int
     let currency: String
-    @State private var everything: [SimpleProduct] = []
+    @State private var all: [SimpleProduct] = []
+    /// Default products that were imported only for other venues of this owner. Nil = not asked yet.
+    @State private var hidden: Set<String>?
+    private var everything: [SimpleProduct] { all.filter { $0.price != nil || hidden?.contains($0.id.lowercased()) != true } }
     private var products: [SimpleProduct] { everything.filter { $0.price != nil } }
-    private var unpriced: [UnpricedProducts.Item] { everything.filter { $0.price == nil }.map { UnpricedProducts.Item(id: $0.id, name: $0.name) } }
+    private var unpriced: [UnpricedProducts.Item] { api != nil && hidden == nil ? [] : everything.filter { $0.price == nil }.map { UnpricedProducts.Item(id: $0.id, name: $0.name) } }
     @State private var search = ""
     @State private var kind: ProductKind.Group?
     @State private var editing: Target?
@@ -98,6 +101,7 @@ struct GoProductsView: View {
         .onAppear(perform: load)
         .onChange(of: refreshToken) { _, _ in load() }
         .task { await loadTeaching() }
+        .task(id: refreshToken) { if let api, let venueId { hidden = await api.hiddenProducts(venue: venueId) ?? hidden ?? [] } else { hidden = [] } }
         .sheet(item: $editing, onDismiss: { Task { await loadTeaching() } }) { target in ProductEditor(db: db, api: api, product: target.product, currency: currency, onChange: load, canTeach: teaching?.allowed == true) }
     }
 
@@ -107,7 +111,7 @@ struct GoProductsView: View {
     }
 
     private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil); if let venueId { elsewhere = await api.soldElsewhere(venue: venueId) } } }
-    private func load() { do { everything = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
+    private func load() { do { all = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
 }
 
 struct ProductEditor: View {

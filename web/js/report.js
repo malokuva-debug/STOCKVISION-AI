@@ -25,7 +25,7 @@ export function trendCard(days, currency) {
 }
 const share = (name, value, all, text, sub, art) => h('div', { cls: 'share' }, h('div', { cls: 'between' }, art, h('span', { cls: 'grow' }, name, sub && h('small', null, sub)), h('b', null, text)), h('i', null, h('i', { style: `width:${all > 0 ? Math.max(1, value / all * 100).toFixed(1) : 0}%` })));
 
-export function reportPage(api, kind, top, venues = []) {
+export function reportPage(api, kind, top, venues = [], venue) {
   const c = chosen[kind], admin = kind === 'admin', presets = admin ? [['month', tr('This month')], ['last', tr('Last month')], ['year', tr('This year')], ['before', tr('Last year')]] : [['today', tr('Today')], ['week', tr('7 days')], ['month', tr('This month')], ['last', tr('Last month')], ['year', tr('This year')]];
   const box = h('div', { cls: 'stack' }), chips = h('div', { cls: 'chips' }), own = h('div', { cls: 'two' }); let run = 0;
   const range = () => c.id === 'own' ? [c.from, c.to] : span(c.id);
@@ -43,6 +43,7 @@ export function reportPage(api, kind, top, venues = []) {
     const a = h('a', { href: url, download: `Gastro-Smart-${from}-${to}.pdf` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   }, { ic: 'file' });
   if (c.venue && !venues.some((v) => v.id === c.venue)) c.venue = '';
+  if (venue) c.venue = venue;
   load();
   return [top, head(admin ? tr('Revenue') : tr('Sales report'), admin ? tr('What customers paid you in cash') : tr('What your venues sold'), pdf), h('div', { cls: 'between wrap' }, chips, !admin && venues.length > 1 && h('div', { cls: 'pick' }, select([['', tr('All venues')], ...venues.map((v) => [v.id, v.name])], c.venue ?? '', (v) => { c.venue = v; load(); }))), own, box];
 }

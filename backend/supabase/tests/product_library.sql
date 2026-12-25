@@ -79,6 +79,29 @@ reset role; select public.t_as('service'); select public.t_ok((select count(*) f
 insert into auth.users (id, email, raw_app_meta_data) values ('aaaaaaaa-0000-0000-0000-000000000003', 'c@x', '{}'); update public.tenant_accounts set status = 'active' where true;
 insert into public.locations (owner_id, code, name) values ('aaaaaaaa-0000-0000-0000-000000000003', 'C', 'New'); select public.t_ok((select array_agg(name) from public.products where owner_id = 'aaaaaaaa-0000-0000-0000-000000000003') = '{Macchiato}', 'a new customer starts with the library');
 select public.t_ok((select library_id is null from public.products where id = :P2), 'an own product stays an own product');
+-- only into one venue of a customer who has two
+insert into public.locations (id, owner_id, code, name) values ('11111111-0000-0000-0000-0000000000c2', 'aaaaaaaa-0000-0000-0000-000000000003', 'C2', 'Second');
+delete from public.products where owner_id = 'aaaaaaaa-0000-0000-0000-000000000003';
+create temp table venue_new as select id from public.locations where name = 'New'; grant select on venue_new to authenticated;
+set local role authenticated; select public.t_as('a'); select public.t_no('select public.admin_dataset_venues()', '42501'); select public.t_no('select public.admin_import_dataset(array[''11111111-0000-0000-0000-0000000000c2'']::uuid[])', '42501'); select public.t_no('select public.admin_own_products()', '42501');
+select public.t_no('select public.hidden_products(''11111111-0000-0000-0000-0000000000c2'')', '42501'); select public.t_no('select * from public.venue_hidden_products', '42501');
+select public.t_as('staff'); select public.t_ok(public.admin_import_dataset(array['11111111-0000-0000-0000-0000000000c2']::uuid[]) = '{"venues": 1, "products": 1}', 'one venue');
+select public.t_ok(public.admin_dataset_venues() @> '{"tenants": [{"email": "c@x", "venues": [{"name": "Second", "have": 1, "missing": 0}, {"name": "New", "have": 0, "missing": 1}]}]}', 'the other one does not have it');
+select public.t_ok(public.admin_products('11111111-0000-0000-0000-0000000000c2') @> '[{"name": "Macchiato"}]' and public.admin_products((select id from venue_new)) = '[]' and jsonb_array_length(public.hidden_products((select id from venue_new))) = 1, 'and does not list it');
+select public.t_ok(public.admin_import_dataset(array[(select id from venue_new)]::uuid[]) = '{"venues": 1, "products": 1}', 'the other venue too'); select public.t_ok(public.admin_products((select id from venue_new)) @> '[{"name": "Macchiato"}]', 'later it does');
+select public.t_ok(public.admin_import_dataset(array[(select id from venue_new)]::uuid[]) = '{"venues": 0, "products": 0}', 'still one product');
+select public.t_ok(public.admin_own_products() @> '[{"name": "Homemade juice", "ready": false}]' and not public.admin_own_products() @> '[{"name": "Macchiato"}]', 'own drinks of the venues');
+reset role; select public.t_as('service');
+-- the dataset in the source code
+select set_config('t.d', private.dataset_product('5a000000-0000-5000-8000-000000000001', 'Red Bull', array['Redbull'])::text, false);
+select public.t_ok(current_setting('t.d')::jsonb = '{"id": "5a000000-0000-5000-8000-000000000001", "pictures": [], "photo": false}', 'new in the library');
+select public.t_ok(private.dataset_pictures('5a000000-0000-5000-8000-000000000001', '[{"id": "5b000000-0000-5000-8000-000000000001", "state": "full"}, {"id": "5b000000-0000-5000-8000-000000000002", "state": "empty"}]') = '[]', 'pictures');
+insert into public.library_pictures (id, library_id, storage_path, state) values ('5b000000-0000-4000-8000-000000000003', '5a000000-0000-5000-8000-000000000001', 'app', 'full');
+select public.t_ok(private.dataset_pictures('5a000000-0000-5000-8000-000000000001', '[{"id": "5b000000-0000-5000-8000-000000000001", "state": "half"}]') = '["library/products/5a000000-0000-5000-8000-000000000001/5b000000-0000-5000-8000-000000000002.jpg"]', 'a deleted one goes');
+select public.t_ok((select array_agg(state order by id) from public.library_pictures where library_id = '5a000000-0000-5000-8000-000000000001') = '{full,half}', 'one from the app stays');
+select public.t_ok(private.dataset_product('5a000000-0000-5000-8000-000000000009', 'macchiato', '{}') ->> 'id' <> '5a000000-0000-5000-8000-000000000009', 'the same drink is not added twice');
+update public.library_products set is_active = false where name = 'Red Bull'; select public.t_ok(private.dataset_product('5a000000-0000-5000-8000-000000000001', 'Red Bull', '{}') is null, 'removed stays removed');
+delete from public.library_products where name = 'Red Bull';
 set local role authenticated; select public.t_as('staff'); select public.library_remove(id) from lib;
 select public.t_ok(public.library_list() = '[]', 'no longer to choose'); reset role; select public.t_as('service');
 select public.t_ok(jsonb_array_length(public.gateway_examples('g-1') #> '{products,0,pictures}') = 9, 'but the venue that uses it keeps it');

@@ -68,4 +68,6 @@ if [[ $(q "select exists (select 1 from auth.users where raw_app_meta_data->>'pl
 else echo "::warning::No Super Admin has a password yet, so sign-in with Google was left as it is."; fi
 # the code for passing an invitation on by hand: 24 hours instead of one
 if ! why=$(settings '{"mailer_otp_exp": 86400}'); then echo "::warning::Invitation codes stay valid for 1 hour only ($why)"; fi
+# last, so that a wrong picture never stops the rest
+python3 "$root/backend/deploy/dataset.py" || { echo "::error::The app is deployed, but not the default dataset (dataset/products)."; exit 1; }
 echo "Done: database, functions and the 48-hour cleanup are live."

@@ -77,6 +77,8 @@ struct ReportView: View {
     private var isAdmin: Bool { if case .admin = kind { return true }; return false }
     private var venues: [VenueRef] { if case .owner(let v) = kind { return v }; return [] }
     private var presets: [ReportPeriod.Preset] { isAdmin ? [.month, .last, .year, .before, .own] : [.today, .week, .month, .last, .year, .own] }
+    /// With only one venue in the list the report is about that one.
+    private var place: String? { venue ?? (venues.count == 1 ? venues[0].id : nil) }
     private struct Question: Equatable { let period: ReportPeriod; let venue: String? }
 
     var body: some View {
@@ -113,12 +115,12 @@ struct ReportView: View {
     private func load() async {
         guard period.isValid else { return }
         do {
-            if isAdmin { let r = try await api.incomeReport(period); if !Task.isCancelled { income = r } } else { let r = try await api.ownerReport(period, venue: venue); if !Task.isCancelled { sales = r } }
+            if isAdmin { let r = try await api.incomeReport(period); if !Task.isCancelled { income = r } } else { let r = try await api.ownerReport(period, venue: place); if !Task.isCancelled { sales = r } }
             error = nil
         } catch { if !Task.isCancelled { self.error = goMessage(error) } }
     }
     private func export() {
-        Task { making = true; do { pdf = try await api.reportPDF(admin: isAdmin, period, venue: venue); error = nil } catch { self.error = goMessage(error) }; making = false }
+        Task { making = true; do { pdf = try await api.reportPDF(admin: isAdmin, period, venue: place); error = nil } catch { self.error = goMessage(error) }; making = false }
     }
 }
 

@@ -73,6 +73,11 @@ struct UnpricedProducts: View {
 }
 
 extension BackendAPI {
+    /// Default products that are not for this venue. Nil without an answer.
+    func hiddenProducts(venue: String) async -> Set<String>? {
+        guard let data = try? await rpc("hidden_products", ["p_location": venue]), let ids = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+        return Set(ids.map { $0.lowercased() })
+    }
     /// Products other venues of the same owner have a price for. Nil when it is not known, for example without a connection.
     func soldElsewhere(venue: String) async -> Set<String>? {
         guard let data = try? await rpc("sold_elsewhere", ["p_location": venue]), let ids = try? JSONDecoder().decode([String].self, from: data) else { return nil }

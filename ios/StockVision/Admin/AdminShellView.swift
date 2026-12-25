@@ -409,6 +409,8 @@ struct AdminAIView: View {
                         NavigationLink { AdminDatasetView(api: api) } label: { SettingsRow(icon: "square.and.arrow.down.fill", color: SV.accent, title: tr("Import default dataset")) }
                         SettingsDivider()
                         NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")) }
+                        SettingsDivider()
+                        NavigationLink { AdminOwnProductsView(api: api) } label: { SettingsRow(icon: "camera.viewfinder", color: SV.accent, title: tr("Own drinks of the venues")) }
                     }.buttonStyle(.plain).svCard(padding: 0)
                     HStack(alignment: .top, spacing: 13) {
                         Image(systemName: "camera.viewfinder").foregroundStyle(SV.accent)

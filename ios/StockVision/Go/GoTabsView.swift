@@ -35,12 +35,12 @@ struct GoTabsView: View {
             case .activities: GoActivitiesView(store: store, filter: $filter, onBack: { tab = .dashboard })
             case .camera: GoCameraView(store: store, db: workspace.db, openActivities: showActivities, openSchedule: { showSchedule = true; tab = .settings })
             case .products: NavigationStack { GoProductsView(db: workspace.db, api: store.api, venueId: store.venueId, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR").toolbar(.hidden, for: .navigationBar) }
-            case .venues: GoVenuesView(store: store, workspace: workspace, path: $venuePath, openWorkspace: onOpenVenue, openActivities: showActivities)
+            case .venues: GoVenuesView(store: store, workspace: workspace, path: $venuePath, openWorkspace: onOpenVenue, openActivities: showActivities, onSignOut: onSignOut)
             case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
         }
         .glassTabBar([GlassTab(id: .dashboard, title: tr("Dashboard"), icon: "house.fill", badge: (store.summary?.openRisks ?? 0) > 0), GlassTab(id: .camera, title: tr("Camera"), icon: "video.fill"),
-                      GlassTab(id: .products, title: tr("Products"), icon: "shippingbox.fill"), GlassTab(id: .venues, title: tr("Venues"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("More"), icon: "line.3.horizontal")],
+                      GlassTab(id: .products, title: tr("Products"), icon: "shippingbox.fill"), GlassTab(id: .venues, title: tr("Venue"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("More"), icon: "line.3.horizontal")],
                      selection: Binding(get: { tab == .activities ? .dashboard : tab }, set: { tab = $0 }), onReselect: { if $0 == .dashboard { tab = .dashboard }; if $0 == .venues { venuePath = [] } })
         .overlay(alignment: .top) { if let b = store.banner { bannerView(b).transition(.move(edge: .top).combined(with: .opacity)) } }
         .sheet(item: $bannerActivity) { target in
