@@ -152,6 +152,21 @@ export function ownerApp(root, account, switchVenue, signOut) {
   const change = (now, before) => before > 0 ? [Math.round((now - before) / before * 100)].map((p) => [(p >= 0 ? '+' : '') + p + '%', p >= 0])[0] : null;
   const tile = (name, value, ic, text, color, run) => h('button', { cls: 'stat', onclick: run }, h('span', null, name, icon(ic)), h('b', null, value), pill(text, color));
 
+  const addVenue = () => h('button', { cls: 'button small', onclick: () => venueForm(tr('New venue'), {}, async (x) => { await createVenue(api)(x); go('venues'); }) }, icon('plus'), tr('Add venue'));
+  const productScreen = async (vid, top, again, name = tr('Products')) => {
+    const [list, s, teach, elsewhere] = await Promise.all([api.rpc('owner_products', { p_location: vid }), api.rpc('dashboard_summary', { p_location: vid }), teaching(api), api.rpc('sold_elsewhere', { p_location: vid }).catch(() => null)]);
+    return productsPage(list, s.currency, { api, owner: api.owner, teach, elsewhere, save: (n, p, pid) => api.rpc('owner_save_product', { p_location: vid, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: vid, p_id: pid }), again }, top, name);
+  };
+  const venueDetails = async (v, top, again) => {
+    const [s, recent] = await Promise.all([api.rpc('dashboard_summary', { p_location: v.id }), api.activities({ venue: v.id }, 5)]), n = (t, x) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, x)), fact = (k, x) => h('div', { cls: 'fact' }, h('span', null, k), h('b', null, x));
+    return [top, h('div', { cls: 'hero' }, picture(api, v.id + '/venue.jpg', 'fill'), pictureButton(api, v.id + '/venue.jpg', tr('Change photo'), again)), card(fact(tr('Name'), v.name), fact(tr('Address'), v.address || '—'), fact(tr('Time zone'), v.timezone.replaceAll('_', ' '))),
+      h('div', { cls: 'rows' }, row({ ic: 'edit', title: tr('Name, address and time zone'), run: () => venueForm(tr('Edit venue'), v, async (x) => { await api.patch('locations', v.id, x); again(); }) }),
+        row({ ic: 'power', title: v.is_active ? tr('Deactivate venue') : tr('Activate venue'), run: () => confirm(v.is_active ? tr('Deactivate venue') : tr('Activate venue'), v.name, v.is_active ? tr('Deactivate venue') : tr('Activate venue'), async () => { await api.patch('locations', v.id, { is_active: !v.is_active }); again(); }, v.is_active) })),
+      v.id !== id && h('button', { cls: 'button wide', onclick: () => { const d = dialog(tr('Venue PIN'), pinPad(api, v, false, () => { d.close(); store.set('venue', { id: v.id, name: v.name }, sessionStorage); location.hash = '/dashboard'; location.reload(); })); } }, tr('Open this venue')),
+      h('div', { cls: 'stats three' }, n(tr('Sales Today'), fmt.money(s.sales_today, s.currency)), n(tr('48 Hours Sales'), fmt.money(s.sales_48h, s.currency)), n(tr('To review'), s.open_risks)),
+      h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: v.id }) }, tr('View All'))), recent.length ? activityList(recent, api) : note(tr('No activities in the last 48 hours')),
+      venues.length === 1 && h('div', { cls: 'between' }, h('span', { cls: 'dim' }, tr('Another location?')), addVenue())];
+  };
   const pages = {
     async dashboard() {
       const [v, s, recent, subs, profile, { month, week }] = await Promise.all([loadVenues(), api.rpc('dashboard_summary', { p_location: id }), api.activities({ venue: id }, 5), api.rpc('my_subscriptions'), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner }), recentSales(api, id)]);
@@ -183,21 +198,28 @@ export function ownerApp(root, account, switchVenue, signOut) {
         cuts.length > 0 && card(h('h2', null, tr('Interruptions in the last 48 hours')), cuts.map((o) => h('div', { cls: 'row' }, icon(o.kind === 'power' ? 'power' : 'wifi', o.kind === 'power' ? 'orange' : 'blue'), h('span', { cls: 'grow' }, h('span', null, `${o.kind === 'power' ? tr('No power') : tr('No internet')} · ${fmt.day(o.started_at)}, ${fmt.time(o.started_at)} – ${fmt.time(o.ended_at)}`), h('small', null, o.kind === 'power' ? tr('Nothing was recorded during this time.') : tr('The cameras kept recording. Everything was sent afterwards.'))))))];
     },
     async venues() {
-      await loadVenues(); const need = venues.filter((v) => v.open_risks > 0).length, sum = (k) => venues.reduce((n, v) => n + v[k], 0), n = (t, v, c = '') => h('div', null, h('small', null, t), h('b', { cls: c }, v));
-      return [head(tr('Venues'), tr('Manage your business locations'), h('button', { cls: 'button small', onclick: () => venueForm(tr('New venue'), {}, async (x) => { await createVenue(api)(x); go('venues'); }) }, icon('plus'), tr('Add venue'))),
+      await loadVenues(); if (venues.length === 1) return pages.venue(venues[0].id);
+      const need = venues.filter((v) => v.open_risks > 0).length, sum = (k) => venues.reduce((n, v) => n + v[k], 0), n = (t, v, c = '') => h('div', null, h('small', null, t), h('b', { cls: c }, v));
+      return [head(tr('Venues'), tr('Manage your business locations'), addVenue()),
         card(h('div', { cls: 'totals' }, n(tr('Venues'), venues.length), n(tr('Online cameras'), `${sum('cameras_online')} / ${sum('cameras_total')}`), n(tr('Need attention'), need, need ? 'orange' : 'green'))), h('div', { cls: 'rows' }, venues.map((v) => h('a', { cls: 'row place', href: '#/venue/' + v.id }, picture(api, v.id + '/venue.jpg'), h('span', { cls: 'grow' }, h('b', null, v.name), h('small', null, v.cameras_total === 0 ? tr('No cameras yet') : tr('%d of %d cameras online', v.cameras_online, v.cameras_total)), h('span', { cls: 'pills' }, pill(v.is_active ? tr('Active') : tr('Inactive'), v.is_active ? 'green' : ''), v.id === id && pill(tr('Open now'), 'blue'), v.open_risks > 0 && pill(tr('%d to review', v.open_risks), 'orange'))), icon('right', 'chev'))))];
     },
-    async venue(vid) {
+    /** The page of one venue: photo, name and the way to everything that belongs to it. */
+    async venue(vid, part) {
       await loadVenues(); const v = venues.find((x) => x.id === vid); if (!v) return [back('venues', tr('Venues'))];
-      const [s, cameras, recent] = await Promise.all([api.rpc('dashboard_summary', { p_location: vid }), api.cameras(vid), api.activities({ venue: vid }, 5)]), again = () => go('venue/' + vid), n = (t, x) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, x));
-      return [back('venues', tr('Venues')), h('div', { cls: 'hero' }, picture(api, vid + '/venue.jpg', 'fill'), pictureButton(api, vid + '/venue.jpg', tr('Change photo'), again)), head(v.name, [v.address, v.timezone].filter(Boolean).join(' · ')),
-        vid !== id && h('button', { cls: 'button wide', onclick: () => { const d = dialog(tr('Venue PIN'), pinPad(api, v, false, () => { d.close(); store.set('venue', { id: v.id, name: v.name }, sessionStorage); location.hash = '/dashboard'; location.reload(); })); } }, tr('Open this venue')),
-        h('div', { cls: 'stats three' }, n(tr('Sales Today'), fmt.money(s.sales_today, s.currency)), n(tr('48 Hours Sales'), fmt.money(s.sales_48h, s.currency)), n(tr('To review'), s.open_risks)),
-        group(tr('Cameras'), null, cameras.length ? cameras.map((c) => { const [t, color] = cameraState(c); return row({ dot: color || 'gray', title: c.name, value: t }); }) : note(tr('No cameras yet'))),
-        h('div', { cls: 'between' }, h('h2', null, tr('Recent Activities')), h('button', { cls: 'link', onclick: () => activities({ venue: vid }) }, tr('View All'))), recent.length ? activityList(recent, api) : note(tr('No activities in the last 48 hours')),
-        group(tr('Manage'), null, has('recognition') && row({ ic: 'clock', title: tr('Recognition hours'), to: 'schedule/' + vid }), has('workers') && row({ ic: 'people', color: 'green', title: tr('Employees'), to: 'workers' }),
-          row({ ic: 'edit', color: 'gray', title: tr('Name, address and time zone'), run: () => venueForm(tr('Edit venue'), v, async (x) => { await api.patch('locations', vid, x); again(); }) }),
-          row({ ic: 'power', color: v.is_active ? 'orange' : 'green', title: v.is_active ? tr('Deactivate venue') : tr('Activate venue'), run: () => confirm(v.is_active ? tr('Deactivate venue') : tr('Activate venue'), v.name, v.is_active ? tr('Deactivate venue') : tr('Activate venue'), async () => { await api.patch('locations', vid, { is_active: !v.is_active }); again(); }, v.is_active) }))];
+      const top = (title, to, ...right) => h('header', { cls: 'bartop' }, to ? h('a', { cls: 'arrow', href: '#/' + to, 'aria-label': tr('Back') }, icon('left')) : h('span'), h('h1', null, title), h('span', null, ...right)), up = 'venue/' + vid, again = () => go(up + (part ? '/' + part : ''));
+      if (part === 'details') return venueDetails(v, top(tr('Venue details'), up), again);
+      if (part === 'products') return productScreen(vid, top(tr('Venue products'), up), again, v.name);
+      if (part === 'cameras') {
+        const cameras = await api.cameras(vid);
+        return [top(tr('Camera settings'), up), group(tr('Cameras'), null, cameras.length ? cameras.map((c) => { const [t, color] = cameraState(c); return row({ dot: color || 'gray', title: c.name, value: t }); }) : note(tr('No cameras yet'))), !cameras.length && note(tr('Gastro Smart connects your DVR or IP cameras for you. Contact us to add one.')),
+          has('recognition') && h('div', { cls: 'rows' }, row({ ic: 'clock', title: tr('Recognition hours'), value: v.recognition_enabled === false ? tr('Off') : tr('On'), to: 'schedule/' + vid }))];
+      }
+      if (part === 'access') return [top(tr('Manage access'), up), h('div', { cls: 'rows' }, has('workers') && row({ ic: 'people', title: tr('Employees'), sub: tr('Invite, permissions, remove access'), to: 'workers/' + vid }),
+        row({ ic: 'lock', title: tr('Venue PIN'), value: tr('Change'), run: () => { const d = dialog(tr('Venue PIN'), pinPad(api, { id: vid, name: v.name }, true, () => { d.close(); toast(tr('The venue PIN was changed.'), { color: 'green' }); })); } }))];
+      const line = (ic, title, to) => h('a', { cls: 'row line', href: '#/' + to }, icon(ic), h('span', { cls: 'grow' }, title), icon('right', 'chev'));
+      return [top(tr('My venue'), venues.length > 1 && 'venues'), h('div', { cls: 'narrow stack' },
+        h('section', { cls: 'venuecard' }, picture(api, vid + '/venue.jpg', 'wide'), h('div', { cls: 'between' }, h('b', null, v.name), pill(v.is_active ? tr('Active') : tr('Inactive'), v.is_active ? 'green' : ''))),
+        h('div', { cls: 'rows lines' }, line('info', tr('Venue details'), up + '/details'), line('cup', tr('Venue products'), up + '/products'), line('chart', tr('Reports'), 'report/' + vid), line('camera', tr('Camera settings'), up + '/cameras'), line('people', tr('Manage access'), up + '/access')))];
     },
     async settings() {
       const [v, profile, subs] = await Promise.all([loadVenues(), api.rows('owners', { select: 'display_name', id: 'eq.' + api.owner }), api.rpc('my_subscriptions'), loadPrefs()]), sub = subs.venues.find((s) => s.location_id === id);
@@ -215,12 +237,11 @@ export function ownerApp(root, account, switchVenue, signOut) {
         action(tr('Save'), async () => { await api.patch('owners', api.owner, { display_name: name.value.trim(), currency: money.value }); toast(tr('Saved.'), { color: 'green' }); }, { cls: 'wide' }))];
     },
     async products() {
-      const list = await api.rpc('owner_products', { p_location: id }), s = await api.rpc('dashboard_summary', { p_location: id });
-      return productsPage(list, s.currency, { api, owner: api.owner, teach: await teaching(api), elsewhere: await api.rpc('sold_elsewhere', { p_location: id }).catch(() => null), save: (n, p, pid) => api.rpc('owner_save_product', { p_location: id, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: id, p_id: pid }), again: () => go('products') }, null, tr('Products'));
+      return productScreen(id, null, () => go('products'));
     },
     async subscription() { return [back('settings', tr('Settings')), h('h1', null, tr('Subscription')), ...await subscriptionCards(api)]; },
     async schedule(vid = id) { return schedulePage(api, venues.find((v) => v.id === vid) ?? (await loadVenues(), venues.find((v) => v.id === vid))); },
-    async workers() { await loadVenues(); return workersPage(api, venues, id); },
+    async workers(vid) { await loadVenues(); return workersPage(api, venues, vid ?? id, vid); },
     async notifications() {
       await loadPrefs(); const save = async (k, v, input) => { const old = prefs; prefs = { ...prefs, [k]: v }; try { await api.send('POST', '/rest/v1/notification_prefs?on_conflict=owner_id', { body: { ...prefs, owner_id: api.owner }, prefer: 'resolution=merge-duplicates,return=minimal' }); if (k === 'enabled') go('notifications'); } catch (e) { prefs = old; input.checked = !input.checked; toast(message(e)); } };
       const t = (name, k) => toggle(name, prefs[k], (on, i) => save(k, on, i), null, k !== 'enabled' && !prefs.enabled), N = globalThis.Notification;
@@ -231,10 +252,10 @@ export function ownerApp(root, account, switchVenue, signOut) {
     language: languagePage('settings', tr('Settings')),
     async password() { return [back('settings', tr('Settings')), h('h1', null, tr('Change password')), card(passwordForm(async (password) => { vault.password = password; try { await vault.ready(api); } catch { vault.password = null; toast(tr('The password was changed, but your private data still opens with the old one. Sign out and in again.')); return; } toast(tr('Password changed.'), { color: 'green' }); if (vault.code) showRecoveryCode(); }))]; },
     async private() { return privatePage(api); },
-    async report() { if (!venues.length) await loadVenues(); return reportPage(api, 'owner', back('dashboard', tr('Dashboard')), venues); },
+    async report(vid) { if (!venues.length) await loadVenues(); return reportPage(api, 'owner', vid ? back('venue/' + vid, tr('My venue')) : back('dashboard', tr('Dashboard')), venues, vid); },
   };
   for (const [p, t] of Object.entries({ activities: 'dashboard', activity: 'dashboard', venue: 'venues', profile: 'settings', subscription: 'settings', private: 'settings', report: 'dashboard', schedule: 'settings', workers: 'settings', notifications: 'settings', language: 'settings', password: 'settings' })) pages[p].tab = t;
-  return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['camera', tr('Camera'), 'video'], ['products', tr('Products'), 'goods'], ['venues', tr('Venues'), 'venue'], ['settings', tr('More'), 'more']] });
+  return shell(root, { title: open.name, start: 'dashboard', live: ['dashboard', 'camera', 'venues'], tick, pages, tabs: [['dashboard', tr('Dashboard'), 'home'], ['camera', tr('Camera'), 'video'], ['products', tr('Products'), 'goods'], ['venues', tr('Venue'), 'venue'], ['settings', tr('More'), 'more']] });
 }
 
 /** Name and price, nothing else. Also used by the Super Admin. */
@@ -315,11 +336,11 @@ async function schedulePage(api, v) {
   draw(); return [back('settings', tr('Settings')), head(tr('Recognition hours'), v.name), box];
 }
 
-async function workersPage(api, venues, current) {
+async function workersPage(api, venues, current, from) {
   const hidden = tr('Encrypted'), clear = async (list, k) => Promise.all(list.map(async (x) => ({ ...x, email: x.email && (await vault.read(x.email) ?? hidden), [k]: await vault.read(x[k]) ?? hidden, unread: isSealed(x[k]) && await vault.read(x[k]) === null })));
   const [invites, workers] = await Promise.all([api.rows('join_codes', { select: 'id,label,email,location_ids,permissions,expires_at', owner_id: 'eq.' + api.owner, revoked_at: 'is.null', uses: 'eq.0', expires_at: 'gt.' + new Date().toISOString(), order: 'created_at.desc' }).then((l) => clear(l, 'label')), api.rpc('owner_list_workers').then((l) => clear(l, 'display_name'))]);
   const rename = (w) => { const n = h('input', { value: w.unread ? '' : w.display_name, maxlength: 80 }), d = dialog(tr('Change name'), field(tr('Name'), n), action(tr('Save'), async () => { if (!n.value.trim()) return n.focus(); await api.rpc('seal_my_texts', { p: [{ kind: 'employee', id: w.employee_id, text: await seal(vault.key.pub, n.value.trim()) }] }); d.close(); again(); }, { cls: 'wide' })); n.focus(); };
-  const nameOf = (x) => venues.find((v) => v.id === x)?.name ?? '—', again = () => go('workers'), checks = (set) => PERMISSIONS.map((p) => toggle(permissionName(p), set.has(p), (on) => on ? set.add(p) : set.delete(p)));
+  const nameOf = (x) => venues.find((v) => v.id === x)?.name ?? '—', again = () => go('workers' + (from ? '/' + from : '')), checks = (set) => PERMISSIONS.map((p) => toggle(permissionName(p), set.has(p), (on) => on ? set.add(p) : set.delete(p)));
   const invite = (w) => {
     const places = new Set([w?.location_id ?? current]), rights = new Set(w?.permissions ?? ['activities.view']), name = h('input', { maxlength: 80, autocomplete: 'off', value: w?.display_name ?? '' }), email = h('input', { type: 'email', maxlength: 200, autocomplete: 'off', autocapitalize: 'off', value: w?.email ?? '' }), days = select([1, 3, 7, 14, 30].map((n) => [n, n === 1 ? tr('1 day') : tr('%d days', n)]), 7), problem = h('div');
     const d = dialog(tr('Invite employee'), field(tr('Name'), name), field(tr('Email'), email, tr('Only this email can use the code.')), group(tr('Venue access'), null, venues.map((v) => toggle(v.name, places.has(v.id), (on) => on ? places.add(v.id) : places.delete(v.id)))), group(tr('Worker permissions'), null, checks(rights)), field(tr('Code expires after'), days), problem,
@@ -333,7 +354,7 @@ async function workersPage(api, venues, current) {
       }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e)) }));
     if (!w) name.focus();
   };
-  return [back('settings', tr('Settings')), head(tr('Employees'), null, h('button', { cls: 'button small', onclick: () => invite() }, icon('plus'), tr('Invite employee'))), vault.state === 'locked' && h('a', { cls: 'feature orange', href: '#/private' }, icon('lock'), h('span', { cls: 'grow' }, h('b', null, tr('Names are locked')), h('small', null, tr('Open them with your recovery code'))), icon('right', 'chev')),
+  return [from ? back(`venue/${from}/access`, tr('Manage access')) : back('settings', tr('Settings')), head(tr('Employees'), null, h('button', { cls: 'button small', onclick: () => invite() }, icon('plus'), tr('Invite employee'))), vault.state === 'locked' && h('a', { cls: 'feature orange', href: '#/private' }, icon('lock'), h('span', { cls: 'grow' }, h('b', null, tr('Names are locked')), h('small', null, tr('Open them with your recovery code'))), icon('right', 'chev')),
     group(tr('Active invitations'), null, invites.length ? invites.map((i) => row({ title: i.label, sub: [i.email, i.location_ids.map(nameOf).join(', '), tr('Expires %@', fmt.day(i.expires_at))].filter(Boolean).join(' · '), end: action(tr('Revoke'), async () => { await api.fn('join-code-revoke', { id: i.id }); toast(tr('Invitation revoked')); again(); }, { cls: 'small quiet red' }) })) : note(tr('No active invitations.'))),
     group(tr('Team members'), null, workers.length ? workers.map((w) => h('div', { cls: 'row' }, h('span', { cls: 'grow' }, h('span', null, w.display_name), h('small', { cls: w.email ? '' : 'orange' }, w.email ?? tr('No email yet. Invite this person again, so they can sign in.')), h('small', null, nameOf(w.location_id)), h('small', null, (w.permissions ?? []).map(permissionName).join(' · '))), h('span', { cls: 'end' }, pill(w.active ? tr('Active') : tr('Access removed'), w.active ? 'green' : ''), h('span', { cls: 'buttons' }, vault.state === 'open' && h('button', { cls: 'link', onclick: () => rename(w) }, tr('Change name')),
       w.active && w.email && w.email !== hidden && h('button', { cls: 'link', onclick: () => invite(w) }, tr('New code')), w.active && h('button', { cls: 'link', onclick: () => { const set = new Set(w.permissions ?? []), d = dialog(w.display_name, h('div', { cls: 'rows' }, checks(set)), note(tr('The worker signs in again after a change.')), action(tr('Save'), async () => { await api.rpc('owner_update_worker_permissions', { p_employee_id: w.employee_id, p_location_id: w.location_id, p_permissions: [...set].sort() }); d.close(); again(); }, { cls: 'wide' })); } }, tr('Change permissions')),

@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: backend/supabase/tests/run.sh
+      - run: python3 backend/deploy/dataset.py --check && python3 -m unittest discover -s backend/deploy
 
   engine:
     name: Movement engine and camera gateway
