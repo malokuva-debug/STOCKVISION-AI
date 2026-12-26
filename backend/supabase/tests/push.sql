@@ -36,6 +36,9 @@ update public.notification_prefs set muted_location_ids = array[:V1]::uuid[] whe
 update public.notification_prefs set muted_location_ids = '{}' where true; delete from public.push_outbox where true;
 insert into public.cameras (owner_id, location_id, name, kind, protocol, connection_state, last_seen_at) values ('aaaaaaaa-0000-0000-0000-000000000001', :V1, 'Bar', 'rtsp', 'rtsp', 'online', now() - interval '6 minutes');
 select public.push_cameras(); select public.push_cameras(); select public.t_ok((select jsonb_array_length(j) = 1 and j @> '[{"kind": "camera", "camera": "Bar", "venue": "Cafe"}]' from (select public.push_claim() j) x), 'camera once');
+-- the language: the last change counts, on every device; opening the app changes nothing
+set local role authenticated; select public.t_as(:A); select public.push_language('sq'); select public.push_subscribe('https://web.push.apple.com/1', :KEY); select public.t_fail('select public.push_language(''de'')', '22023'); reset role; select public.t_ok((select language from public.push_devices) = 'sq', 'follows the change');
+set local role authenticated; select public.t_as(:B); select public.push_language('en'); reset role; select public.t_ok((select language from public.push_devices) = 'sq', 'not for others');
 -- the same phone, another person: only the new one gets anything
 set local role authenticated; select public.t_as(:B); select public.push_subscribe('https://web.push.apple.com/1', :KEY); reset role; select public.t_ok((select owner_id from public.push_devices) = 'bbbbbbbb-0000-0000-0000-000000000001', 'moved');
 set local role authenticated; select public.t_as(:A); select public.push_unsubscribe('https://web.push.apple.com/1'); reset role; select public.t_ok((select count(*) from public.push_devices) = 1, 'not that of others');

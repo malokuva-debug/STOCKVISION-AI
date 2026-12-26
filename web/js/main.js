@@ -1,5 +1,5 @@
 // Decides what a person sees: sign-in, a new password, or the screens of their role. The server decides what they may do.
-import { onTap, switchOff } from './push.js';
+import { keepUp, onTap, switchOff } from './push.js';
 import { action, Api, ApiError, applyLanguage, auth, card, dialog, empty, errorBar, field, h, icon, LANGUAGES, lang, logo, message, note, publicFn, select, setLanguage, spinner, store, tr } from './core.js';
 import { adminApp } from './admin.js';
 import { employeeApp } from './employee.js';
@@ -32,6 +32,7 @@ async function start() {
     // Personal data is opened with the password of this sign-in. Without it everything else still works.
     try { await vault.ready(new Api()); } catch (e) { console.warn('private data:', e.message); }
     if (mine !== drawn) return;
+    keepUp(new Api()).catch((e) => console.warn('push:', e.message));          // before a venue is open: the language and address of this device
     openOwner(account); if (vault.code) showRecoveryCode();
   }
 }

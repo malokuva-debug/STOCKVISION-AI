@@ -38,6 +38,14 @@ final class GoNotifier: NSObject, ObservableObject, UNUserNotificationCenterDele
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
+    /// Notifications of the web version on the Home Screen come in the language that was chosen last, also when it was chosen here.
+    static func tellLanguage(_ api: BackendAPI) async {
+        let key = "toldLanguage", now = currentLanguage
+        guard let told = UserDefaults.standard.string(forKey: key) else { UserDefaults.standard.set(now, forKey: key); return }
+        guard told != now, (try? await api.rpc("push_language", ["p_language": now])) != nil else { return }
+        UserDefaults.standard.set(now, forKey: key)
+    }
+
     // MARK: What was already announced
 
     private var seen: [String]? { UserDefaults.standard.stringArray(forKey: Self.seenKey) }

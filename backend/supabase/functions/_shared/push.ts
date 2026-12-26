@@ -29,7 +29,7 @@ export async function signature(endpoint: string, keys: Keys, contact: string): 
 }
 
 const TEXTS: Record<string, [string, string]> = {          // Albanian, English: the same words as in the app
-  confirmed_sale: ['Shitje e konfirmuar', 'Confirmed Sale'], action_required: ['Kërkohet veprim', 'Action Required'], needs_review: ['Zbulimi duhet shqyrtuar', 'Detection needs review'],
+  confirmed_sale: ['Shitje e konfirmuar', 'Confirmed Sale'], action_required: ['Kërkohet veprim', 'Action Required'], needs_review: ['Zbulimi kërkon shqyrtim', 'Detection needs review'],
   suspicious: ['Aktivitet i dyshimtë — kërkon shqyrtim', 'Suspicious activity — requires review'], camera: ['Kamera jashtë linje', 'Camera offline'], test: ['Njoftimet funksionojnë edhe me aplikacionin e mbyllur.', 'Notifications work, also with the app closed.'],
 };
 export function message(j: Job, language: string): { title: string; body: string; tag: string; url: string } {

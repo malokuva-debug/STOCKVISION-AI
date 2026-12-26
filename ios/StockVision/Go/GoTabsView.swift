@@ -54,6 +54,7 @@ struct GoTabsView: View {
         }
         .modalRoot()
         .task { await store.run() }
+        .task { await GoNotifier.tellLanguage(store.api) }          // the screen is built anew after every change of the language
         .task {
             guard asksForNotifications else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)       // let the venue appear first

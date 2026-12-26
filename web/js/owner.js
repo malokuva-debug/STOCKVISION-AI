@@ -132,7 +132,7 @@ async function recentSales(api, id) {
 /** One open venue. */
 export function ownerApp(root, account, switchVenue, signOut) {
   const api = new Api(), open = store.get('venue', sessionStorage), id = open.id, has = (s) => account.services.includes(s), filter = {}, activities = (f) => { for (const k of ['venue', 'cls', 'status', 'camera', 'query', 'period']) filter[k] = f[k] ?? ''; go('activities'); };
-  let pushed = false; push.keepUp(api).then(async () => { pushed = !!await push.current(); }).catch((e) => console.warn('push:', e.message));          // the server tells this device by itself
+  let pushed = false; push.current().then((s) => { pushed = !!s; }).catch((e) => console.warn('push:', e.message));          // the server tells this device by itself
   let venues = [], prefs = null, known = null, wasOnline = null, currency = 'EUR';
   const loadVenues = async () => { venues = await api.rpc('venue_overview'); return venues.find((v) => v.id === id); };
   const defaults = { enabled: true, suspicious: true, action_required: true, confirmed_sale: false, camera_offline: true, sound: true, muted_location_ids: [] };
