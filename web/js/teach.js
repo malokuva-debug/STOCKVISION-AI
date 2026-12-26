@@ -109,7 +109,7 @@ export async function datasetPage(api) {
     note(tr('Selected venues get the trained products they do not have yet. They only enter the prices.')),
     h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search restaurants'), 'aria-label': tr('Search restaurants'), oninput: (e) => { words = e.target.value; draw(); } })), chips, h('div', { cls: 'between' }, h('span'), all), list,
     h('div', { cls: 'rows' }, toggle(tr('Also bring back deleted products'), false, (on) => { deleted = on; draw(); }, tr('Products a restaurant deleted because it does not sell them.'))), problem, h('div', { cls: 'applybar' }, apply)]
-    : [empty('cup', tr('No trained products yet'), tr('Photograph the drinks in the library, then run “Save and measure dataset” on GitHub. Drinks recognised at 93% or better can be imported.'), h('a', { cls: 'button small', href: '#/library' }, tr('Product library')))])];
+    : [empty('cup', tr('No trained products yet'), tr('The default dataset is trained on a PC or Google Colab. Drinks recognised at 93% or better can be imported here.'), h('a', { cls: 'button small', href: '#/library' }, tr('Product library')))])];
 }
 
 const percent = (x) => x === null || x === undefined ? tr('Not measured yet') : `${Math.round(x * 1000) / 10}%`;

@@ -34,7 +34,7 @@ enum Translations {
         "The cameras of this venue stop looking for it. The product, its price and past sales stay.": "Kamerat e këtij lokali nuk e kërkojnë më. Produkti, çmimi dhe shitjet e kaluara mbeten.",
         "The cameras of this venue do not look for it.": "Kamerat e këtij lokali nuk e kërkojnë.",
         "Import the default dataset into this venue, or add its own drinks with pictures.": "Importoni setin standard në këtë lokal ose shtoni pijet e veta me foto.",
-        "Photograph the drinks in the library, then run “Save and measure dataset” on GitHub. Drinks recognised at 93% or better can be imported.": "Fotografoni pijet në bibliotekë, pastaj nisni “Save and measure dataset” në GitHub. Pijet që njihen në 93% ose më mirë mund të importohen.",
+        "The default dataset is trained on a PC or Google Colab. Drinks recognised at 93% or better can be imported here.": "Seti standard mësohet në PC ose Google Colab. Pijet që njihen në 93% ose më mirë mund të importohen këtu.",
         "My venue": "Lokali im",
         "Venue details": "Detajet e lokalit",
         "Venue products": "Produktet e lokalit",

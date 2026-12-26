@@ -60,7 +60,7 @@ struct AdminDatasetView: View {
                 if let done { Label(done, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
                 if let data {
                     if data.ready == 0 {
-                        GoEmpty(icon: "cup.and.saucer", title: tr("No trained products yet"), text: tr("Photograph the drinks in the library, then run “Save and measure dataset” on GitHub. Drinks recognised at 93% or better can be imported."))
+                        GoEmpty(icon: "cup.and.saucer", title: tr("No trained products yet"), text: tr("The default dataset is trained on a PC or Google Colab. Drinks recognised at 93% or better can be imported here."))
                         NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")).svCard(padding: 0) }.buttonStyle(SVPressStyle())
                     } else { content }
                 } else if error == nil { ProgressView().tint(SV.accent).frame(maxWidth: .infinity).padding(50) }

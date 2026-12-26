@@ -9,3 +9,4 @@ ios/Pods/
 ios/Podfile*
 ios/build/
 gateway/tests/models/
+gastro-dataset.zip

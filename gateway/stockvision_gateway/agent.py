@@ -5,6 +5,7 @@ when there is a connection: events first, then the video clips that belong to th
 a row is only deleted after the server has answered for it. Nothing is kept longer than 48 hours.
 """
 from __future__ import annotations
+import hashlib
 import fcntl, importlib.util, json, os, re, shutil, socket, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -237,7 +238,7 @@ class Box:
             # new pictures: look at them once. Recording goes on, the files wait. A few minutes for many products.
             if time.monotonic() < self.learn_after: return False
             version, self.learn_after = self.store.get("taught"), time.monotonic() + 300                       # after a failure try again, but not all the time
-            subprocess.run([*command[:3], "--learn", *command[3:]], check=True, timeout=7200, stdin=subprocess.DEVNULL); self.store.put("looked_at", version); self.store.put("looked_with", VERSION); self.learn_after = 0.0; log("pictures learned")
+            subprocess.run([*command[:3], "--learn", *command[3:]], check=True, timeout=7200, stdin=subprocess.DEVNULL); self.store.put("looked_at", version); self.store.put("looked_with", VERSION); self.forget_networks(); self.learn_after = 0.0; log("pictures learned")
         row = self.store.all("select path, camera, boot, begun, tries from segments where analysed = 0 order by rowid limit 1") if command else []
         if not row: return False
         path, camera, boot, begun, tries = row[0]
@@ -274,6 +275,8 @@ class Box:
         listing = self.root / "examples.json"
         if version == self.store.get("taught", "none"): return
         answer = self.call("gateway-examples", b"{}", timeout=60)
+        network = answer.pop("model", None) or {}
+        if network.get("sha"): answer["network"] = self.load_network(str(network["sha"]), str(network.get("url") or ""))
         folder = self.root / "examples"; folder.mkdir(exist_ok=True, mode=0o700); wanted = set()
         for product in answer["products"]:
             for picture in product["pictures"]:
@@ -291,6 +294,24 @@ class Box:
         for f in folder.glob("*"):
             if f.name not in wanted: f.unlink(missing_ok=True)
         self.store.put("taught", answer["version"]); log("products taught:", len(answer["products"]))
+
+    def load_network(self, sha: str, url: str) -> str:
+        """The network trained from the default dataset. The name says what must be in it; anything else is thrown away."""
+        if not re.fullmatch(r"[0-9a-f]{64}", sha): raise ValueError("strange network")
+        file = self.root / f"network-{sha}.onnx"
+        if not file.exists():
+            if not re.match(r"https?://", url): raise ValueError("strange link")
+            with urllib.request.urlopen(url, timeout=300) as r: data = r.read(60_000_001)
+            if hashlib.sha256(data).hexdigest() != sha: raise ValueError("damaged network")
+            file.with_suffix(".tmp").write_bytes(data); os.replace(file.with_suffix(".tmp"), file); log("trained network loaded")
+        return sha
+
+    def forget_networks(self) -> None:
+        """After learning only the newest is needed."""
+        try: keep = json.loads((self.root / "knowledge.json").read_text()).get("network")
+        except (OSError, ValueError): return
+        for f in self.root.glob("network-*.onnx"):
+            if f.name != f"network-{keep}.onnx": f.unlink(missing_ok=True)
 
     def try_to_learn(self, answer: dict[str, Any]) -> None:
         if "teach" not in answer: return

@@ -11,6 +11,8 @@ class Fake:
         self.asked.append(q)
         if "dataset_measured(" in q: self.measured = q; return ""
         if "library_products l where" in q: return self.library
+        if "has_network(" in q: return any(f.endswith(".onnx") for f in self.files)
+        if "dataset_network(" in q: self.network = q; return []
         if "dataset_product(" in q: return {"id": "L1", "pictures": sorted(self.rows), "photo": "library/products/L1.jpg" in self.files}
         import json, re
         now = {x["id"] for x in json.loads(re.search(r", '(\[.*\])'::jsonb", q)[1])}; gone = self.rows - now; self.rows = now
@@ -44,5 +46,11 @@ class Dataset(unittest.TestCase):
         for _ in range(2): dataset.fetch(s, self.root)
         p, wrong = dataset.read(self.root); self.assertEqual(wrong, []); self.assertEqual([x["name"] for x in p], ["Cola", "Tea-Lemon"])
         self.assertEqual(p[0]["photo"], b"\x89PNG"); self.assertEqual(p[0]["names"], ["Kola"]); ids = {x["id"] for x in p[0]["pictures"]}; self.assertEqual(len(ids), 3); self.assertTrue({a, b} <= ids and gone not in ids)
+    def test_only_the_measured_network_goes_out(self):
+        import hashlib
+        f = self.root / "network.onnx"; f.write_bytes(b"net"); sha = hashlib.sha256(b"net").hexdigest(); s = Fake()
+        for _ in range(2): dataset.send_network(s, *dataset.network({"network": sha}, f))
+        self.assertEqual(list(s.files), [f"library/network/{sha}.onnx"]); self.assertIn(sha, s.network); self.assertEqual(dataset.network({}, f), (None, None))
+        f.write_bytes(b"other"); self.assertRaises(ValueError, dataset.network, {"network": sha}, f)
 
 if __name__ == "__main__": unittest.main()

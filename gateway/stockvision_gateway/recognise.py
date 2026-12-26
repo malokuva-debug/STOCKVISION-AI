@@ -2,7 +2,7 @@
 
 A general detector finds bottles, cups, glasses and food. Which product it is, and whether it is full, comes from a small model that every box trains
 itself from the labelled pictures of its own venue: the default dataset and the drinks added in the app. That takes seconds and needs no graphics
-card. The box also measures itself on pictures it did not train with. What it is not sure about gets a low confidence and is left to a person.
+card. It sees with a general network and, once training/train.py has made one from the default dataset, with a trained one. The box also measures itself on pictures it did not train with. What it is not sure about gets a low confidence and is left to a person.
     python3 -m stockvision_gateway.recognise --learn <data folder> <models folder>        after the pictures have changed
     python3 -m stockvision_gateway.recognise <data folder> <models folder> <video> <camera> <boot> <begun>
 """
@@ -34,9 +34,10 @@ def apart(a: Any, b: Any) -> float:
 
 
 class Eyes:
-    def __init__(self, models: Path):
+    def __init__(self, models: Path, trained: Path | None = None):
         cv2.setNumThreads(max(1, (os.cpu_count() or 2) - 1))                  # recording comes first
         self.detector, self.features = (cv2.dnn.readNetFromONNX(str(models / m)) for m in ("detector.onnx", "features.onnx"))
+        self.trained = cv2.dnn.readNetFromONNX(str(trained)) if trained else None          # made by training/train.py from the default dataset
         points = [np.stack(np.meshgrid(np.arange(SIDE // s), np.arange(SIDE // s)), -1).reshape(-1, 2) for s in (8, 16, 32)]
         self.grid = np.concatenate(points).astype(np.float32); self.step = np.concatenate([np.full((len(p), 1), s, np.float32) for p, s in zip(points, (8, 16, 32))])
 
@@ -54,19 +55,35 @@ class Eyes:
         found = [{"box": [float(max(0, corner[k, 0])), float(max(0, corner[k, 1])), float(min(w, corner[k, 0] + wh[k, 0])), float(min(h, corner[k, 1] + wh[k, 1]))], "kind": KINDS[wanted[int(s[rows[k]].argmax())]], "score": float(best[rows[k]])} for k in keep]
         return [t for t in found if t["box"][2] - t["box"][0] >= 12 and t["box"][3] - t["box"][1] >= 12]
 
-    def look(self, image: np.ndarray, box: list[float]) -> np.ndarray:
-        """What it looks like, as numbers: shape and print from the network, colours from top to bottom by hand."""
+    @staticmethod
+    def cutout(image: np.ndarray, box: list[float]) -> tuple[np.ndarray, np.ndarray]:
+        """The thing on a grey square of 224 pixels (RGB), and its colours from top to bottom."""
         h, w = image.shape[:2]; mx, my = (box[2] - box[0]) * 0.06, (box[3] - box[1]) * 0.06
         cut = image[int(max(0, box[1] - my)):int(min(h, box[3] + my)) + 1, int(max(0, box[0] - mx)):int(min(w, box[2] + mx)) + 1]
         ch, cw = cut.shape[:2]; side = max(ch, cw); square = np.full((side, side, 3), 124, np.uint8); square[(side - ch) // 2:(side - ch) // 2 + ch, (side - cw) // 2:(side - cw) // 2 + cw] = cut
-        x = (cv2.resize(square, (224, 224), interpolation=cv2.INTER_AREA)[:, :, ::-1].astype(np.float32) / 255 - (0.485, 0.456, 0.406)) / np.array((0.229, 0.224, 0.225), np.float32)
-        self.features.setInput(cv2.dnn.blobFromImage(x.astype(np.float32))); deep = self.features.forward("save_infer_model/scale_1.tmp_0").reshape(-1)
         core = cv2.resize(cut[:, int(cw * 0.15):max(int(cw * 0.85), int(cw * 0.15) + 1)], (48, 96), interpolation=cv2.INTER_AREA); hsv = cv2.cvtColor(core, cv2.COLOR_BGR2HSV); colours = []
         for band in np.array_split(hsv, 4):
             paint, grey = band[band[:, :, 1] >= 60], band[band[:, :, 1] < 60]                   # a colour counts by its hue, grey by its brightness
             colours += [np.histogram(paint[:, 0], 12, (0, 180))[0], np.histogram(grey[:, 2], 4, (0, 256))[0]]
-        colour = np.sqrt(np.concatenate(colours).astype(np.float32)); unit = lambda v: v / max(float(np.linalg.norm(v)), 1e-6)
-        return np.concatenate([unit(deep) * 0.6 ** 0.5, unit(colour) * 0.4 ** 0.5]).astype(np.float32)           # a dot product of two of these is 0.6 shape + 0.4 colour
+        return cv2.resize(square, (224, 224), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy(), np.sqrt(np.concatenate(colours).astype(np.float32))
+
+    @staticmethod
+    def blob(square: np.ndarray) -> np.ndarray: return ((square.astype(np.float32) / 255 - (0.485, 0.456, 0.406)) / (0.229, 0.224, 0.225)).astype(np.float32).transpose(2, 0, 1)[None]
+
+    def general(self, square: np.ndarray) -> np.ndarray: self.features.setInput(self.blob(square)); return self.features.forward("save_infer_model/scale_1.tmp_0").reshape(-1)
+
+    @staticmethod
+    def mix(general: np.ndarray, colour: np.ndarray, trained: np.ndarray | None = None) -> np.ndarray:
+        """A dot product of two of these is the weighted mean of how alike shape, colours and, with a trained network, its own view are. The general
+        network stays in: it also knows the drinks a venue added itself, and that something is none of them."""
+        unit = lambda v: v / max(float(np.linalg.norm(v)), 1e-6)
+        return np.concatenate([unit(v) * w ** 0.5 for v, w in (((general, 0.3), (colour, 0.3), (trained, 0.4)) if trained is not None else ((general, 0.6), (colour, 0.4)))]).astype(np.float32)
+
+    def look(self, image: np.ndarray, box: list[float]) -> np.ndarray:
+        """What it looks like, as numbers."""
+        square, colour = self.cutout(image, box); own = None
+        if self.trained is not None: self.trained.setInput(self.blob(square)); own = self.trained.forward().reshape(-1)
+        return self.mix(self.general(square), colour, own)
 
 
 STATES = ("full", "half", "empty")
@@ -149,7 +166,7 @@ class Knowledge:
     much another product."""
     def __init__(self, folder: Path):
         with np.load(folder / "knowledge.npz") as f: self.set({k: f[k] for k in f.files})
-        listing = json.loads((folder / "knowledge.json").read_text()); self.items, self.stable = listing["items"], listing["stable"]
+        listing = json.loads((folder / "knowledge.json").read_text()); self.items, self.stable, self.network = listing["items"], listing["stable"], listing.get("network")
 
     def set(self, a: dict[str, np.ndarray]) -> None:
         self.model = m = Model(a["views"], a["owner"], a["state"]); m.linear, m.weight, m.ahead = a["linear"], float(a["weight"]), float(a["ahead"]); self.same, self.other = a["same"], a["other"]
@@ -182,15 +199,23 @@ class Knowledge:
             if not len(rest) or len(np.unique(o[rest])) < len(found): continue
             k = cls.of(v[rest], o[rest], st[rest])
             for i in out:
-                for seen in looks(i) if looks else [v[i, FAR]]:
-                    item, sure, fill = k.who(seen); fill = {"partial": "half"}.get(fill, fill); right = fill == STATES[st[i]] and (item == o[i] or fill == "empty")
-                    counted = sure >= 0.9 and fill in STATES; found[int(o[i])].append((right, right and counted, counted and not right))
+                found[int(o[i])] += [k.answer(seen, int(o[i]), int(st[i])) for seen in (looks(i) if looks else [v[i, FAR]])]
+        return cls.summary(found)
+
+    def answer(self, seen: np.ndarray, owner: int, state: int) -> tuple[bool, bool, bool]:
+        item, sure, fill = self.who(seen); fill = {"partial": "half"}.get(fill, fill); right = fill == STATES[state] and (item == owner or fill == "empty"); counted = sure >= 0.9 and fill in STATES
+        return right, right and counted, counted and not right
+
+    @staticmethod
+    def summary(found: dict[int, list[tuple[bool, bool, bool]]]) -> dict[int, dict[str, float]]:
         return {n: dict(zip(("right", "sure", "wrong"), (round(float(x), 3) for x in np.mean(r, 0)))) | {"looks": len(r)} for n, r in found.items() if r}
 
     @classmethod
     def learn(cls, folder: Path, eyes: Eyes) -> None:
         """Looks at every new picture once. Goes on where it stopped when the power went."""
-        listing = json.loads((folder / "examples.json").read_text()); store = folder / "looks.npz"; known: dict[str, np.ndarray] = {}
+        listing = json.loads((folder / "examples.json").read_text()); network = listing.get("network"); features = f"{FEATURES}-{network or 'general'}"
+        if network: eyes.trained = cv2.dnn.readNetFromONNX(str(folder / f"network-{network}.onnx"))
+        store = folder / "looks.npz"; known: dict[str, np.ndarray] = {}
         try:
             with np.load(store) as f: known = {k: f[k] for k in f.files}
         except (OSError, ValueError): pass
@@ -199,7 +224,7 @@ class Knowledge:
         for product in listing["products"]:
             found = 0
             for picture in product["pictures"]:
-                key = f"{FEATURES}-{uuid.UUID(picture['id'])}"
+                key = f"{features}-{uuid.UUID(picture['id'])}"
                 if key not in known:
                     image = cv2.imread(str(folder / "examples" / f"{uuid.UUID(picture['id'])}.jpg"))
                     known[key] = np.zeros((0, 1), np.float32) if image is None else np.stack(cls.views_of(image, eyes)); fresh += 1
@@ -210,7 +235,7 @@ class Knowledge:
         save(store, **(used or {"none": np.zeros((0, 1), np.float32)}))
         if not items: raise ValueError("no readable picture")
         v, o, st = np.stack(views), np.array(owner), np.array(state); save(folder / "knowledge.npz", **cls.train(v, o, st))
-        for name, what in (("knowledge.json", {"items": items, "stable": listing.get("stable_ms", 3000) / 1000}), ("quality.json", {items[n]: q for n, q in cls.measure(v, o, st).items()})):
+        for name, what in (("knowledge.json", {"items": items, "stable": listing.get("stable_ms", 3000) / 1000, "network": network}), ("quality.json", {items[n]: q for n, q in cls.measure(v, o, st).items()})):
             temporary = folder / (name + ".tmp"); temporary.write_text(json.dumps(what)); os.replace(temporary, folder / name)
 
     @staticmethod
@@ -354,7 +379,7 @@ def patch(image: np.ndarray, box: list[float]) -> np.ndarray:
 
 
 def watch(data: Path, models: Path, video: Path, camera: str, boot: str, begun: float) -> list[dict[str, Any]]:
-    eyes = Eyes(models); knowledge = Knowledge(data)
+    knowledge = Knowledge(data); eyes = Eyes(models, data / f"network-{knowledge.network}.onnx" if knowledge.network else None)          # the one it was learned with
     folder = data / "counters"; folder.mkdir(exist_ok=True, mode=0o700)
     counter = Counter(folder / f"{uuid.UUID(camera)}.json", boot, begun, knowledge.stable)
     ground = Before(folder / f"{uuid.UUID(camera)}.png", counter.first)

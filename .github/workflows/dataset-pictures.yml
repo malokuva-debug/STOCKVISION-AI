@@ -1,0 +1,18 @@
+name: Save pictures from the app
+
+# Started by hand. Drinks photographed in the app (Super Admin > AI > Product library) are saved in the source code, dataset/products,
+# where training/train.py finds them. Training itself runs on a PC or on Google Colab: training/README.md
+on:
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: dataset
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 backend/deploy/dataset.py --fetch
+        env: { PROJECT_REF: aafxwbtkhfisxgjtbdpy, SUPABASE_ACCESS_TOKEN: "${{ secrets.SUPABASE_ACCESS_TOKEN }}" }
+      - run: |
+          git config user.name "Gastro Smart" && git config user.email "actions@users.noreply.github.com"
+          git add dataset && { git diff --cached --quiet || { git commit -qm "Default dataset: pictures from the app" && git pull -q --rebase && git push -q; }; }

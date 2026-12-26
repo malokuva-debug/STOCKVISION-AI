@@ -102,6 +102,11 @@ insert into auth.users (id, email, raw_app_meta_data) values ('aaaaaaaa-0000-000
 insert into public.locations (owner_id, code, name) values ('aaaaaaaa-0000-0000-0000-000000000003', 'C', 'New'); select public.t_ok(not exists (select 1 from public.products where owner_id = 'aaaaaaaa-0000-0000-0000-000000000003'), 'the default dataset comes with the button');
 select public.t_ok((select library_id is null from public.products where id = :P2), 'an own product stays an own product');
 set local role authenticated; select public.t_as('staff'); select public.t_ok(public.admin_own_products() @> '[{"name": "Homemade juice", "ready": false}]' and public.admin_own_products() #>> '{0,tenant}' like '% · Bar' and not public.admin_own_products() @> '[{"name": "Macchiato"}]', 'own drinks of the venues'); reset role; select public.t_as('service');
+-- the trained network reaches the boxes
+create temp table v0 as select public.gateway_examples('g-1') ->> 'version' v; select public.t_no(format('select private.dataset_network(%L)', repeat('a', 64)), '22023');
+insert into storage.objects (bucket_id, name) values ('reference-images', 'library/network/' || repeat('a', 64) || '.onnx'); select public.t_ok(private.has_network(repeat('a', 64)) and private.dataset_network(repeat('a', 64)) = '[]', 'network');
+select public.t_ok(public.gateway_examples('g-1') #>> '{model,path}' = 'library/network/' || repeat('a', 64) || '.onnx' and public.gateway_examples('g-1') ->> 'version' <> (select v from v0), 'every box learns again');
+select private.dataset_network(null); select public.t_ok(not public.gateway_examples('g-1') ? 'model' and public.gateway_examples('g-1') ->> 'version' = (select v from v0), 'and without it as before');
 -- the dataset in the source code
 select set_config('t.d', private.dataset_product('5a000000-0000-5000-8000-000000000001', 'Red Bull', array['Redbull'])::text, false);
 select public.t_ok(current_setting('t.d')::jsonb = '{"id": "5a000000-0000-5000-8000-000000000001", "pictures": [], "photo": false}', 'new in the library');
