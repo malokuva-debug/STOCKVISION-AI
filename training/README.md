@@ -3,11 +3,11 @@
 Done on a PC or on Google Colab. The app and the recorder box only use the result.
 
 **Google Colab (free graphics card, nothing to install):**
-https://colab.research.google.com/github/malokuva-debug/STOCKVISION-AI/blob/main/training/Gastro_Smart_Colab.ipynb
+https://colab.research.google.com/github/malokuva-debug/GastroSmart/blob/main/training/Gastro_Smart_Colab.ipynb
 
 **PC** with Python 3.10 or newer; a graphics card makes it quick:
 
-    git clone https://github.com/malokuva-debug/STOCKVISION-AI.git && cd STOCKVISION-AI
+    git clone https://github.com/malokuva-debug/GastroSmart.git && cd GastroSmart
     pip install -r training/requirements.txt
     python training/train.py "C:/Pictures/GastroDataset" --new
 
