@@ -44,12 +44,19 @@ if [[ -n ${EMPLOYEE_JWT_SECRET:-} ]]; then supabase secrets set "$remote" EMPLOY
 elif ! grep -qx EMPLOYEE_JWT_SECRET <<< "$have"; then echo "::warning::EMPLOYEE_JWT_SECRET is not set: worker PIN sign-in stays off, everything else works."; fi
 sweeper=$(openssl rand -hex 32); echo "::add-mask::$sweeper"
 supabase secrets set "$remote" SWEEPER_KEY="$sweeper" > /dev/null
+# the key phones subscribe with, made once: with a new one every phone would have to be allowed again
+if ! grep -qx PUSH_KEYS <<< "$have" || [[ $(q "select push_key is null as none from public.platform_settings limit 1" | jq -r '.[0].none') != false ]]; then
+  keys=$(node -e "crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(async k=>{const jwk=await crypto.subtle.exportKey('jwk',k.privateKey),raw=Buffer.from(await crypto.subtle.exportKey('raw',k.publicKey)).toString('base64url');console.log(raw+' '+Buffer.from(JSON.stringify({public:raw,jwk})).toString('base64'))})")
+  echo "::add-mask::${keys#* }"; supabase secrets set "$remote" PUSH_KEYS="${keys#* }" > /dev/null
+  q "update public.platform_settings set push_key = '${keys%% *}' where true; delete from public.push_devices where true" > /dev/null
+fi
 supabase functions deploy "$remote" --use-api
 
 # every 5 minutes: delete expired recordings and activities; every hour: start the next month of subscriptions with auto-renew
 q "create extension if not exists pg_cron; create extension if not exists pg_net;
    delete from vault.secrets where name = 'sweeper_key';
    select vault.create_secret('$sweeper', 'sweeper_key');
+   update public.platform_settings set push_url = 'https://$PROJECT_REF.supabase.co/functions/v1/push' where true;
    select cron.schedule('stockvision-retention', '*/5 * * * *', \$cron\$
      select net.http_post(url := 'https://$PROJECT_REF.supabase.co/functions/v1/retention-sweeper', body := '{}'::jsonb,
        headers := jsonb_build_object('Content-Type', 'application/json', 'x-sweeper-key', (select decrypted_secret from vault.decrypted_secrets where name = 'sweeper_key')))

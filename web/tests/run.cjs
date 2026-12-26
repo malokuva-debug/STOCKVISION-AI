@@ -1,5 +1,6 @@
 // Opens every page of the web version in a real browser against a stand-in server. Usage: node web/tests/run.cjs [folder for pictures]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const PUSH = 'B' + 'A'.repeat(86);
 const root = path.join(__dirname, '..'), out = process.argv[2]; if (out) fs.mkdirSync(out, { recursive: true });
 const A = 'a1a1a1a1-0000-4000-8000-000000000001', B = 'a2a2a2a2-0000-4000-8000-000000000001', X = '<img src=x onerror="window.hacked=1">';
 const ago = (m) => new Date(Date.now() - m * 60000).toISOString(), jwt = (c) => 'h.' + Buffer.from(JSON.stringify(c)).toString('base64url') + '.s';
@@ -18,6 +19,7 @@ const income = (b) => ({ from: b.p_from, to: b.p_to, currency: 'EUR', received: 
 const answers = {
   my_keys: () => box && { keys: box.keys, readable: readable().length }, my_readable_texts: () => readable(), my_public_key: () => box?.keys?.public_key ?? null, owner_report: report, admin_report: income,
   save_my_keys: (b) => { box.keys = { public_key: b.p_public, by_password: b.p_by_password, by_recovery: b.p_by_recovery ?? box.keys.by_recovery }; }, seal_my_texts: (b) => { for (const t of b.p) box.texts.find((x) => x.id === t.id && x.kind === t.kind).text = t.text; },
+  push_setup: () => ({ key: PUSH, web: 'https://x' }), push_subscribe: () => null, push_unsubscribe: () => null, push_test: () => null,
   my_account: () => ({ role: role === 'admin' ? 'super_admin' : 'owner', status: state === 'suspended' ? 'suspended' : 'active', services: ['cameras', 'recognition', 'recordings', 'workers'], must_change_password: state === 'invited', invited: state === 'invited' }),
   venue_overview: () => [venue(A, 'Central Café', true), venue(B, 'Riverside ' + X, false)], my_subscriptions: () => ({ contact: '+383 44 000 000', base: 150, camera: 50, currency: 'EUR', venues: [sub(A, 'Central Café', state === 'unpaid' ? 'unpaid' : 'active', 200), sub(B, 'Riverside', 'none', 0)] }),
   dashboard_summary: () => ({ currency: 'EUR', sales_today: 1248.5, sales_today_count: 312, sales_yesterday: 1115, sales_48h: 2732.4, sales_48h_count: 690, sales_previous_48h: 2590, cameras_total: 4, cameras_online: 3, open_risks: 2 }),
@@ -130,6 +132,30 @@ let failed = 0; const ok = (c, what) => { if (!c) { failed++; console.log('FAILE
   await visit(p, 'private'); await p.click('text=Make a new recovery code'); await p.click('dialog >> text=New code'); await p.waitForSelector('dialog .code'); ok(await p.innerText('dialog .code') !== code, 'another code'); await p.click('dialog label.row'); await p.click('dialog >> text=Done');
   await again('third-password'); await visit(p, 'private'); await p.click('text=I no longer have the code'); await p.fill('dialog input', 'third-password'); await p.click('dialog .danger'); await p.waitForSelector('dialog .code'); await p.click('dialog label.row'); await p.click('dialog >> text=Done'); await visit(p, 'workers'); ok(/Encrypted/.test(await p.innerText('main')) && !/Benjamin/.test(await p.innerText('main')), 'the old names stay unreadable'); quiet(p, 'private data'); await p.context().close(); box = null;
 
+  // --- notifications with the page closed: allow, test, a message arrives, a tap opens it, signing out ends it
+  p = await open({ viewport: { width: 390, height: 844 } }); await p.context().grantPermissions(['notifications']);
+  const allowed = async () => p.evaluate(() => navigator.permissions.query({ name: 'notifications' }).then((x) => x.state === 'granted' && Notification.permission === 'granted'));
+  await p.context().grantPermissions(['notifications'], { origin: new URL(p.url()).origin }).catch(() => {}); const real = await allowed();
+  await p.context().addInitScript(() => { Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); Notification.requestPermission = async () => 'granted'; const b = (n) => new Uint8Array(n).fill(7).buffer; let s = null; const make = (k) => ({ endpoint: 'https://web.push.apple.com/t', options: { applicationServerKey: k.buffer ?? k }, getKey: (n) => b(n === 'auth' ? 16 : 65), unsubscribe: async () => { s = null; delete localStorage.t_push; return true; } });
+    PushManager.prototype.subscribe = async (o) => { localStorage.t_push = JSON.stringify([...o.applicationServerKey]); return s = make(o.applicationServerKey); }; PushManager.prototype.getSubscription = async () => s ??= localStorage.t_push ? make(new Uint8Array(JSON.parse(localStorage.t_push))) : null; });
+  await signIn(p); await p.evaluate((x) => { sessionStorage['sv.venue'] = JSON.stringify({ id: x, name: 'Central Café' }); }, A); await p.reload(); await settle(p); await visit(p, 'notifications'); await p.click('text=Switch on for this device'); await p.waitForSelector('text=Send a test in 10 seconds'); await settle(p);
+  const sub = calls.findLast((c) => c.name === 'push_subscribe').body; ok(sub.p_p256dh.length === 87 && sub.p_auth.length === 22 && sub.p_endpoint.startsWith('https://'), 'this device is known to the server'); if (out) await p.screenshot({ path: out + '/push-on.png' });
+  await p.click('text=Send a test in 10 seconds'); await settle(p); ok(calls.some((c) => c.name === 'push_test'), 'a test can be asked for');
+  if (real) {          // the small headless browser never allows notifications, Chrome does
+  const cdp = await p.context().newCDPSession(p); let reg; cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => { reg = e.registrations.find((r) => !r.isDeleted) ?? reg; }); await cdp.send('ServiceWorker.enable'); for (let i = 0; i < 30 && !reg; i++) await p.waitForTimeout(100);
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(p.url()).origin, registrationId: reg.registrationId, data: JSON.stringify({ title: 'Suspicious', body: 'Cola · Cafe', tag: 'x', url: './#/activity/' + acts()[2].id }) });
+  let shown = []; for (let i = 0; i < 30 && !shown.length; i++) { await p.waitForTimeout(100); shown = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data.url])); } ok(shown[0]?.[0] === 'Suspicious' && shown[0][1] === 'Cola · Cafe', 'the message is shown ' + JSON.stringify(shown));
+    console.log('a real push message was shown');
+  }
+  await p.evaluate((x) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { hash: '#/activity/' + x } })), acts()[2].id); await settle(p); ok(await p.evaluate(() => location.hash.startsWith('#/activity/')), 'a tap opens the activity');
+  await p.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { hash: 'javascript:alert(1)' } }))); ok(await p.evaluate(() => location.hash.startsWith('#/activity/')), 'nothing else is opened');
+  await visit(p, 'settings'); await p.click('text=Sign out'); if (await p.locator('dialog[open]').count()) await p.click('dialog >> text="Sign out"'); await p.waitForSelector('input[type=password]'); ok(calls.some((c) => c.name === 'push_unsubscribe'), 'signed out: this device gets nothing more'); quiet(p, 'push'); await p.context().close();
+  // the part that runs with everything closed, on its own
+  { const on = {}, seen = [], wait = []; let windows = []; const self = { addEventListener: (n, f) => { on[n] = f; }, skipWaiting() {}, clients: { claim() {}, matchAll: async () => windows, openWindow: async (u) => seen.push(['open', u]) }, registration: { showNotification: async (t, o) => seen.push([t, o.body, o.data.url]) } };
+    require('vm').runInNewContext(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), { self }); const fire = async (n, e) => { on[n]({ ...e, waitUntil: (x) => wait.push(x) }); await Promise.all(wait); }, tap = (url) => fire('notificationclick', { notification: { close() {}, data: { url } } });
+    await fire('push', { data: { json: () => ({ title: 'T', body: 'B', url: './#/camera' }) } }); await fire('push', { data: null }); ok(seen[0].join() === 'T,B,./#/camera' && seen[1][0] === 'Gastro Smart', 'every message shows something');
+    await tap('./#/activity/a-1'); ok(seen[2].join() === 'open,./#/activity/a-1', 'a tap opens the page'); await tap('https://evil.example/'); ok(seen[3][1] === './#/dashboard', 'never another address');
+    windows = [{ postMessage: (m) => seen.push(['say', m.hash]), focus() {} }]; await tap('./#/camera'); ok(seen[4].join() === 'say,#/camera', 'an open page is used'); }
   // --- the bar at the bottom, and enough room for it below every page
   p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true }); await signIn(p); await p.evaluate((x) => { sessionStorage['sv.venue'] = JSON.stringify({ id: x, name: 'Central Café' }); }, A); await p.reload(); await settle(p);
   const hash = () => p.evaluate(() => location.hash), bar = await p.locator('nav').boundingBox(); ok(bar.x === 0 && bar.width === 390 && Math.abs(bar.y + bar.height - 844) < 1, 'the bar fills the bottom'); await p.locator('nav a').nth(3).tap(); await settle(p); ok(await hash() === '#/venues' && await p.locator('nav a[aria-current]').count() === 1, 'a tap opens a tab');

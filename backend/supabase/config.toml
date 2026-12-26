@@ -60,3 +60,7 @@ verify_jwt = false
 # Checks the caller through the database: an owner gets the own sales, a Super Admin the subscriptions.
 [functions.report]
 verify_jwt = true
+
+# called by the database with the key of the cleanup job
+[functions.push]
+verify_jwt = false

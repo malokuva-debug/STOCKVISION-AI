@@ -47,7 +47,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with: { deno-version: v2.x }
       - run: deno check backend/supabase/functions/*/index.ts
-      - run: NO_COLOR=1 deno test --allow-read --allow-write --allow-env backend/supabase/tests/private_and_reports.test.ts
+      - run: NO_COLOR=1 deno test --allow-read --allow-write --allow-env backend/supabase/tests/private_and_reports.test.ts backend/supabase/tests/push.test.ts
       # the emails, sent for real to a small SMTP server with TLS on this machine
       - run: |
           cd "$RUNNER_TEMP"
