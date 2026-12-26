@@ -1,22 +1,13 @@
 # Default dataset
 
-The drinks nearly every café sells. The button **Actions > Deploy to Supabase** loads them into the product library of the app.
-From there the Super Admin imports them into restaurants or single venues: **AI > Import default dataset**.
+What comes out of the training on a PC or Google Colab ([training/README.md](../training/README.md)). Not edited by hand.
 
-    dataset/products/
-      Coca-Cola 0.25/          the name of the product
-        names.txt              other names, one per line: Kola, Coca Cola
-        photo.jpg              how it looks in the app
-        full/   *.jpg          as it is served, with the empty glass next to it if that is how you serve it
-        empty/  *.jpg          as it comes back
-        half/   *.jpg          half full, optional
+    products/<name>/{full,half,empty}   the labelled pictures and the product image
+    network.onnx                        the trained network for the recorder boxes
+    result.json                         how well each product is recognised
 
-* At least 5 full and 3 empty pictures, better 15 and 8, at most 40 of each. Below that a product is not used by the cameras.
-* From the height and side of the counter camera, with the label visible, only this product in the picture.
-* JPEG, at most 1.5 MB, about 1000 pixels wide. No people in the pictures.
-* Only own pictures, or pictures whose licence allows commercial use.
-* A picture deleted here is deleted from the library with the next deploy. Pictures taken in the app stay.
+1. Train: training/README.md
+2. *Actions > Deploy to Supabase* loads it into the app.
+3. Super Admin > a venue > *Import default dataset*. Only drinks with 93% or better, only for this venue.
 
-Drinks that are not in here are added in the app: **Products > Add > Teach the camera**.
-
-Check: `python3 backend/deploy/dataset.py --check`
+Pictures taken in the app (AI > Product library) come here with *Actions > Save pictures from the app* and are used in the next training.

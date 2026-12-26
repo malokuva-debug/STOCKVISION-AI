@@ -17,7 +17,7 @@ struct DeleteTenantCard: View {
             }
             Button(action: onTap) { Text(tr("Delete…")).font(.subheadline.weight(.semibold)).foregroundStyle(SV.danger).frame(maxWidth: .infinity).padding(.vertical, 12).background(SV.danger.opacity(0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }
         }
-        .padding(16).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(SV.danger.opacity(0.4), lineWidth: 1))
+        .padding(16).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(SV.danger.opacity(0.4), lineWidth: 1))
     }
 }
 

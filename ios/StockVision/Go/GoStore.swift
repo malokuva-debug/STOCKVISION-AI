@@ -116,20 +116,24 @@ final class GoStore: ObservableObject {
 
 // MARK: - Shared pieces
 
+/// The top of a page: title in the middle, one button on the right. On pages with an arrow back the title stands in the bar; then it is empty here.
 struct GoHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder var trailing: Trailing
+    private var plain: Bool { Trailing.self == EmptyView.self }
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.title2.bold()).foregroundStyle(.white)
-                Text(subtitle).font(.footnote).foregroundStyle(SV.textSecondary)
-            }
-            Spacer()
-            trailing
+        if title.isEmpty {
+            HStack { if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(SV.textSecondary) }; Spacer(minLength: 8); trailing }.frame(maxWidth: .infinity).accessibilityElement(children: .contain)
+        } else {
+            ZStack {
+                VStack(spacing: 3) {
+                    Text(title).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                    if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(SV.textSecondary).lineLimit(3) }
+                }.multilineTextAlignment(.center).padding(.horizontal, plain ? 0 : 84)
+                HStack { Spacer(); trailing }
+            }.frame(maxWidth: .infinity, minHeight: 44).accessibilityElement(children: .contain)
         }
-        .accessibilityElement(children: .contain)
     }
 }
 extension GoHeader where Trailing == EmptyView {
@@ -145,9 +149,9 @@ struct GoPill: View {
             if dot { Circle().fill(color).frame(width: 6, height: 6) }
             Text(text).lineLimit(1)
         }
-        .font(.caption2.weight(.semibold)).foregroundStyle(color)
+        .font(.caption2.weight(.semibold)).foregroundStyle(color == SV.ok ? .white : color)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(color.opacity(0.14), in: Capsule())
+        .background(color == SV.ok ? SV.ok : color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -164,7 +168,7 @@ struct GoEmpty: View {
             if let action { Button(action.label, action: action.run).font(.subheadline.weight(.semibold)).tint(SV.accent).padding(.top, 4) }
         }
         .frame(maxWidth: .infinity).padding(.vertical, 26).padding(.horizontal, 16)
-        .background(SV.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 }
 

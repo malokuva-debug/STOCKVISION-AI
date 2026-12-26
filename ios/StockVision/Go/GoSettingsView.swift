@@ -29,7 +29,7 @@ struct GoSettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(tr("Settings")).font(.largeTitle.bold()).foregroundStyle(.white)
+                    GoHeader(title: tr("Settings"), subtitle: "")
                     NavigationLink { ProfileScreen(store: store, email: email) } label: { profileCard }.buttonStyle(SVPressStyle())
                     venueCard
                     SettingsGroup(title: tr("Venue")) {
@@ -89,7 +89,7 @@ struct GoSettingsView: View {
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(SV.textSecondary)
         }
-        .padding(16).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).contentShape(Rectangle())
+        .padding(16).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).contentShape(Rectangle())
     }
 
     private var venueCard: some View {
@@ -104,7 +104,7 @@ struct GoSettingsView: View {
                 Label(tr("Switch venue"), systemImage: "arrow.left.arrow.right").font(.footnote.weight(.semibold)).foregroundStyle(SV.accent).lineLimit(1)
                     .padding(.horizontal, 12).padding(.vertical, 9).background(SV.accent.opacity(0.14), in: Capsule())
             }
-            .padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).contentShape(Rectangle())
+            .padding(12).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).contentShape(Rectangle())
         }.buttonStyle(SVPressStyle())
     }
 }
@@ -118,13 +118,13 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(SV.textSecondary).padding(.leading, 6)
-            VStack(spacing: 0) { content }.background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            VStack(spacing: 0) { content }.background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             if let footer { Text(footer).font(.caption).foregroundStyle(SV.textSecondary).padding(.horizontal, 6) }
         }
     }
 }
 
-struct SettingsDivider: View { var body: some View { Rectangle().fill(SV.stroke).frame(height: 1).padding(.leading, 59) } }
+struct SettingsDivider: View { var body: some View { Rectangle().fill(SV.bg).frame(height: 1.5).padding(.leading, 56).padding(.trailing, 16) } }
 
 struct SettingsRow: View {
     let icon: String
@@ -134,16 +134,15 @@ struct SettingsRow: View {
     var valueColor = SV.textSecondary
     var titleColor = Color.white
     var chevron = true
-    private var tone: Color { color == SV.danger ? SV.danger : SV.accent }
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone).frame(width: 33, height: 33).background(tone.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Image(systemName: icon).font(.system(size: 18)).foregroundStyle(color == SV.danger ? SV.danger : .white.opacity(0.85)).frame(width: 26)
             Text(title).font(.body).foregroundStyle(titleColor).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             if let value { Text(value).font(.subheadline).foregroundStyle(valueColor).lineLimit(1) }
-            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SV.textSecondary.opacity(0.7)) }
+            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7)) }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 55).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 58).contentShape(Rectangle())
     }
 }
 

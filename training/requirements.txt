@@ -1,0 +1,6 @@
+torch>=2.5
+torchvision>=0.20
+onnx
+opencv-python-headless==4.10.0.84
+numpy>=1.26,<3
+pillow-heif

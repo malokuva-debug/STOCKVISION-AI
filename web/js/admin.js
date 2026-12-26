@@ -1,5 +1,5 @@
 // Super Admin, for the Gastro Smart team only. The server refuses every call here for anyone else.
-import { datasetPage, libraryPage, ownProductsPage, teaching } from './teach.js';
+import { datasetPage, importInto, libraryPage, ownProductsPage, teaching, venueDatasetPage } from './teach.js';
 import { action, Api, auth, back, badge, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, message, myZone, note, pill, row, select, shell, store, timezones, toast, toggle, tr, trIn } from './core.js';
 import { passwordForm, productsPage } from './owner.js';
 import { reportPage } from './report.js';
@@ -68,7 +68,7 @@ export function adminApp(root, signOut) {
       owner && custom && action(tr('Use the platform default'), async () => { await api.rpc('admin_set_ai', { p_owner: owner, p_ai: null }); done?.(); }, { cls: 'quiet' }));
   };
   const noModel = () => card(h('div', { cls: 'with top' }, icon('box', 'orange'), h('div', null, h('b', null, tr('The cameras compare with pictures')), note(tr('A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.')))));
-  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), elsewhere: await api.rpc('sold_elsewhere', { p_location: vid }).catch(() => null), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
+  const products = async (owner, vid, top, done) => productsPage(await api.rpc('admin_products', { p_location: vid }), null, { api, owner, teach: await teaching(api, owner), save: (n, p, id) => api.rpc('admin_save_product', { p_location: vid, p_name: n, p_price: p, p_id: id }), remove: (id) => api.rpc('admin_remove_product', { p_id: id }), again: done }, top, tr('Products'));
 
   // ----- a new customer, step by step; everything is saved at once, so it can be continued later -----
   const STEPS = [tr('Customer'), tr('Venue'), tr('Subscription'), tr('Cameras'), tr('AI'), tr('Products'), tr('Ready')];
@@ -161,7 +161,9 @@ export function adminApp(root, signOut) {
     setup,
     async location(tid, vid) {
       const t = await tenant(tid), v = t.venues.find((x) => x.id === vid), again = () => go(`location/${tid}/${vid}`); if (!v) return [back('tenant/' + tid, t.name), errorBar(tr('This venue no longer exists.'))];
-      return [back('tenant/' + tid, t.name), head(v.name, v.address), group(tr('Venue'), null, row({ ic: 'cash', color: 'green', title: tr('Subscription and cameras paid for'), to: 'subscription/' + vid }), row({ ic: 'cup', color: 'orange', title: tr('Products'), value: v.products, to: `products/${tid}/${vid}` })), ...cameras(v, again),
+      const set = await api.rpc('admin_venue_dataset', { p_location: vid }), known = set.products.filter((p) => p.recognise).length;
+      return [back('tenant/' + tid, t.name), head(v.name, v.address), group(tr('Venue'), null, row({ ic: 'cash', color: 'green', title: tr('Subscription and cameras paid for'), to: 'subscription/' + vid }), row({ ic: 'cup', color: 'orange', title: tr('Products'), value: v.products, to: `products/${tid}/${vid}` })),
+        group(tr('Recognition of this venue'), tr('Only for this venue. Other venues, also of the same owner, have their own.'), row({ ic: 'goods', title: tr('Import default dataset'), value: set.missing ? tr('%d new', set.missing) : tr('Up to date'), run: () => importInto(api, v, set, again) }), row({ ic: 'camera', title: tr('View dataset'), value: tr('%d products', known), to: `venuedataset/${tid}/${vid}` })), ...cameras(v, again),
         group(tr('Venue PIN'), null, v.has_pin ? row({ ic: 'lock', color: 'purple', title: tr('Remove the PIN'), run: () => confirm(tr('Remove the PIN?'), tr('The owner chooses a new one the next time the venue is opened.'), tr('Remove PIN'), async () => { await api.rpc('admin_reset_venue_pin', { p_location: vid }); again(); }) }) : note(tr('No PIN set. The owner chooses one when opening the venue.')))];
     },
     async products(tid, vid) { return products(tid, vid, back(`location/${tid}/${vid}`, tr('Venue')), () => go(`products/${tid}/${vid}`)); },
@@ -194,6 +196,7 @@ export function adminApp(root, signOut) {
     library: () => libraryPage(api),
     dataset: () => datasetPage(api),
     own: () => ownProductsPage(api),
+    async venuedataset(tid, vid) { const t = await tenant(tid), v = t.venues.find((x) => x.id === vid); return v ? venueDatasetPage(api, v, back(`location/${tid}/${vid}`, v.name), () => go(`venuedataset/${tid}/${vid}`)) : [back('tenant/' + tid, t.name), errorBar(tr('This venue no longer exists.'))]; },
     async system() {
       const s = await api.rpc('admin_system'); badge('system', s.boxes_offline?.length ?? 0); const bad = s.recordings_overdue + s.deletions_failed, stat = (t, v, n, ok) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, v), pill(n, ok ? 'green' : 'orange'));
       return [head(tr('System'), tr('Health of the whole platform')), h('div', { cls: 'stats' }, stat(tr('Active tenants'), s.tenants_active, s.tenants_pending ? tr('%@ waiting', s.tenants_pending) : tr('None waiting'), !s.tenants_pending), stat(tr('Cameras online'), `${s.cameras_online} / ${s.cameras_total}`, s.cameras_online === s.cameras_total ? tr('OK') : tr('%d offline', s.cameras_total - s.cameras_online), s.cameras_online === s.cameras_total), stat(tr('Boxes online'), `${s.gateways_online} / ${s.gateways_total}`, s.gateways_online === s.gateways_total ? tr('OK') : tr('Check'), s.gateways_online === s.gateways_total), stat(tr('48 h deletion'), bad ? bad : tr('OK'), bad ? tr('Overdue videos') : tr('Nothing overdue'), !bad)),
@@ -230,6 +233,6 @@ export function adminApp(root, signOut) {
     },
     write,
   };
-  for (const [p, t] of Object.entries({ library: 'tenants', dataset: 'ai', own: 'ai', tenant: 'tenants', setup: 'tenants', location: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
+  for (const [p, t] of Object.entries({ library: 'tenants', dataset: 'ai', own: 'ai', tenant: 'tenants', setup: 'tenants', location: 'tenants', venuedataset: 'tenants', products: 'tenants', rules: 'tenants', subscription: 'billing', report: 'billing', prices: 'billing', password: 'account', web: 'account', mail: 'account', announcements: 'account', write: 'account' })) pages[p].tab = t;
   return shell(root, { tick: count, title: tr('Super Admin'), accent: 'admin', start: 'tenants', live: ['tenants', 'system', 'location'], pages, tabs: [['tenants', tr('Tenants'), 'venue'], ['billing', tr('Billing'), 'cash'], ['system', tr('System'), 'pulse'], ['ai', tr('AI'), 'brain'], ['account', tr('Account'), 'person']] });
 }

@@ -1,6 +1,5 @@
 // Shared by all screens: drawing, languages, sign-in, server calls, dialogs.
 import { KEY, URL_BASE } from './config.js';
-import { glassBar } from './glass.js';
 import table from './i18n-data.js';
 import { kindOf } from './kinds.js';
 
@@ -23,9 +22,18 @@ const shapes = {
   megaphone: 'M4 10v4h3l9 5V5L7 10zM19 9c1.5 2 1.5 4 0 6', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2', cup: 'M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M8 3v2M12 3v2', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z',
   info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.5', chart: 'M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7M3 20h18', file: 'M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M9 14l3 3 3-3', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', x: 'M6 6l12 12M18 6L6 18', play: 'M7 4l13 8-13 8z', gift: 'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-5 0-5-4-2-4 2 0 2 4 2 4zM12 7c5 0 5-4 2-4-2 0-2 4-2 4z', edit: 'M4 20l1-5L16 4l4 4L9 19z', box: 'M4 6h16v12H4zM8 18v3M16 18v3M8 10h.500M8 14h.500M12 10h5M12 14h5', swap: 'M4 8h14l-4-4M20 16H6l4 4', copy: 'M8 8h12v12H8zM4 16V4h12', shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', list: 'M4 6h16M4 12h16M4 18h16', power: 'M12 3v9M7 6a8 8 0 1010 0', wifi: 'M3 9c5-5 13-5 18 0M6 13c3-3 9-3 12 0M10 17c1-1 3-1 4 0',
 };
+// filled, for the tabs and the lists
+const solid = {
+  home: 'M12 3L2.5 11.2H5V21h5.5v-6h3v6H19v-9.8h2.5z', video: 'M9 4L7.6 6H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-3.6L15 4zM12 8.5a4.5 4.5 0 110 9 4.5 4.5 0 010-9zM12 10.7a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6z', goods: 'M3 5h18v4H3zM4.5 10.5h15V20h-15zM9.5 13v1.8h5V13z',
+  venue: 'M4 3h16l2 6a3 3 0 01-2 2.8V21h-5v-5H9v5H4v-9.2A3 3 0 012 9z', more: 'M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z', info: 'M12 2a10 10 0 100 20 10 10 0 000-20zM10.8 10.5h2.4V17h-2.4zM10.8 7h2.4v2.3h-2.4z', cup: 'M4 7h13v1h1.5a3.5 3.5 0 010 7H17a5 5 0 01-5 4H9a5 5 0 01-5-5zM17 10v3h1.3a1.5 1.5 0 000-3zM3 20.5h15V22H3z',
+  chart: 'M3 12h4.5v9H3zM9.7 4h4.6v17H9.7zM16.5 8.5H21V21h-4.5z', people: 'M9 4a4 4 0 110 8 4 4 0 010-8zM2 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5zM16.5 5.5a3.2 3.2 0 110 6.4 5.6 5.6 0 000-6.4zM17.6 20c0-2.6-.9-4.8-2.4-6.3 3.9-.4 6.8 2.2 6.8 6.3z', person: 'M12 3a4.5 4.5 0 110 9 4.5 4.5 0 010-9zM3.5 21c0-4.5 3.7-7.5 8.5-7.5s8.5 3 8.5 7.5z',
+  cash: 'M2 6h20v12H2zM12 9a3 3 0 110 6 3 3 0 010-6z', brain: 'M7 7h10v10H7zM9 2h1.6v3H9zM13.4 2H15v3h-1.6zM9 19h1.6v3H9zM13.4 19H15v3h-1.6zM2 9h3v1.6H2zM2 13.4h3V15H2zM19 9h3v1.6h-3zM19 13.4h3V15h-3z', pulse: 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z', clock: 'M12 2a10 10 0 100 20 10 10 0 000-20zM11 6h2v5.4l3.6 2.1-1 1.7-4.6-2.7z',
+  lock: 'M7 10V8a5 5 0 0110 0v2h2v11H5V10zM9 10h6V8a3 3 0 00-6 0z', bell: 'M12 2a7 7 0 017 7v6l2 3H3l2-3V9a7 7 0 017-7zM9.5 19.5h5a2.5 2.5 0 01-5 0z', edit: 'M3 17.2V21h3.8L18 9.8 14.2 6zM15.6 4.6l3.8 3.8 1.6-1.6a1.4 1.4 0 000-2L19.2 3a1.4 1.4 0 00-2 0z', shield: 'M12 2l9 3.5v6c0 5.5-4 9-9 10.5-5-1.5-9-5-9-10.5v-6z', mail: 'M2 5h20v2l-10 6L2 7zM2 9.3l10 6 10-6V19H2z',
+};
+solid.camera = solid.video; export const filled = (name) => solid[name] ? icon(name, 'solid') : icon(name);
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', shapes[name] ?? shapes.right); s.append(p); return s;
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', (cls === 'solid' && solid[name]) || shapes[name] || shapes.right); s.append(p); return s;
 }
 export const logo = (large) => h('span', { cls: 'logo' + (large ? ' large' : '') }, h('img', { src: 'logo.png', alt: '', width: 34, height: 34 }), h('b', null, 'Gastro ', h('i', null, 'Smart')));
 
@@ -207,7 +215,7 @@ export const spinner = () => h('div', { cls: 'spinner', role: 'status', 'aria-la
 export const errorBar = (e, retry) => h('div', { cls: 'errorbar', role: 'alert' }, icon('warn'), h('span', null, typeof e === 'string' ? e : message(e)), retry && h('button', { cls: 'link', onclick: retry }, tr('Retry')));
 export const group = (title, footer, ...rows) => h('section', { cls: 'group' }, title && h('h2', null, title), h('div', { cls: 'rows' }, ...rows), footer && h('p', null, footer));
 export function row({ ic, color = 'blue', title, sub, value, valueColor = '', to, run, dot, danger, end }) {
-  const inner = [dot && h('i', { cls: 'dot ' + dot }), ic && h('span', { cls: 'tile ' + color }, icon(ic)), h('span', { cls: 'grow' }, h('span', { cls: danger ? 'red' : '' }, title), sub && h('small', null, sub)), value !== undefined && value !== null && h('span', { cls: 'value ' + valueColor }, value), end, (to || run) && !danger && icon('right', 'chev')];
+  const inner = [dot && h('i', { cls: 'dot ' + dot }), ic && h('span', { cls: 'tile ' + color }, filled(ic)), h('span', { cls: 'grow' }, h('span', { cls: danger ? 'red' : '' }, title), sub && h('small', null, sub)), value !== undefined && value !== null && h('span', { cls: 'value ' + valueColor }, value), end, (to || run) && !danger && icon('right', 'chev')];
   return to ? h('a', { cls: 'row', href: '#/' + to }, ...inner) : run ? h('button', { cls: 'row', onclick: run }, ...inner) : h('div', { cls: 'row' }, ...inner);
 }
 export function toggle(title, on, change, sub, disabled) {
@@ -251,18 +259,25 @@ export const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split
 /** Menu plus pages. `pages[name](...args)` returns what to show. Pages in `live` are drawn again every 30 seconds, unless somebody is typing. */
 /** A small red number on a tab, e.g. how many boxes are silent. */
 export const badge = (tab, n) => document.querySelectorAll(`[data-tab="${tab}"]`).forEach((e) => { if (n > 0) e.dataset.badge = n > 99 ? '99+' : n; else delete e.dataset.badge; });
+/** Every page begins the same way: arrow back, title in the middle, one button on the right. */
+function topLine(all) {
+  const arrow = all[0]?.matches?.('a.back') ? all[0] : null, rest = arrow ? all.slice(1) : all, first = rest[0];
+  if (!first?.matches?.('.head,h1')) return all;
+  const title = first.matches('h1') ? first : first.querySelector('h1'), sub = first.querySelector?.(':scope > div > p'), right = first.querySelector?.(':scope > .right'), many = right && (right.childNodes.length > 1 || right.querySelector('select') || right.textContent.length > 6), wide = right && right.childNodes.length && many;
+  if (arrow) { arrow.className = 'arrow'; arrow.setAttribute('aria-label', tr('Back') + ': ' + arrow.textContent); arrow.replaceChildren(icon('left')); }
+  return [h('header', { cls: 'bartop' }, arrow ?? h('span'), h('div', null, title, sub), h('span', { cls: 'end' }, !wide && right ? [...right.childNodes] : [])), wide && right, ...rest.slice(1)].filter(Boolean);
+}
 export function shell(root, { tabs, pages, start, live = [], accent = '', tick, title }) {
-  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), h('div', { cls: 'tabs' }, tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id, draggable: 'false' }, icon(ic), h('span', null, name)))));
-  const glass = glassBar(nav, tabs.map(([id, name, ic]) => [id, () => [icon(ic), h('span', null, name)]]), go);
+  const main = h('main', null), nav = h('nav', { 'aria-label': 'Gastro Smart' }, h('div', { cls: 'brand' }, logo(), title && h('small', null, title)), h('div', { cls: 'tabs' }, tabs.map(([id, name, ic]) => h('a', { href: '#/' + id, 'data-tab': id, draggable: 'false' }, filled(ic), h('span', null, name)))));
   root.replaceChildren(h('div', { cls: 'shell ' + accent }, nav, main));
   let run = 0, last = '';
   const draw = async (quiet = false) => {
     let [name, ...args] = here(); if (!Object.hasOwn(pages, name)) { name = start; args = []; }
     const mine = ++run, path = [name, ...args].join('/');
-    const tab = pages[name].tab ?? name; nav.querySelectorAll('a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab)); glass.select(tab);
+    const tab = pages[name].tab ?? name; nav.querySelectorAll('a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab));
     if (!quiet && path !== last) { main.replaceChildren(spinner()); scrollTo(0, 0); }
     last = path;
-    try { const v = await pages[name](...args); if (mine === run) main.replaceChildren(...[v].flat(Infinity).filter(Boolean)); }
+    try { const v = await pages[name](...args); if (mine === run) main.replaceChildren(...topLine([v].flat(Infinity).filter(Boolean))); }
     catch (e) { if (mine === run && !quiet) main.replaceChildren(errorBar(e, () => draw())); }
   };
   const changed = () => { document.querySelectorAll('dialog').forEach((d) => d.close()); draw(); };
@@ -273,5 +288,5 @@ export function shell(root, { tabs, pages, start, live = [], accent = '', tick, 
     if (live.includes(Object.hasOwn(pages, name) ? name : start) && !typing && !document.querySelector('dialog') && !main.querySelector('video')) draw(true);
   }, 30000);
   draw(); tick?.();
-  return { draw, stop() { run++; glass.stop(); clearInterval(timer); removeEventListener('hashchange', changed); } };
+  return { draw, stop() { run++; clearInterval(timer); removeEventListener('hashchange', changed); } };
 }

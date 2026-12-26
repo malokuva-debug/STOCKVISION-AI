@@ -154,8 +154,8 @@ struct VenueCard: View {
                     Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(.white).frame(width: 38, height: 38).background(.white.opacity(0.16), in: Circle())
                 }.padding(14)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(isOpen ? SV.accent.opacity(0.7) : SV.stroke, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(isOpen ? SV.accent.opacity(0.7) : SV.stroke, lineWidth: 1))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }

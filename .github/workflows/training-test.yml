@@ -1,0 +1,40 @@
+name: Training test
+
+# Tries training/train.py with put together pictures, so that it works when real ones come.
+on:
+  push:
+    branches: [main, "go-**"]
+    paths: ["training/**", "gateway/stockvision_gateway/recognise.py", ".github/workflows/training-test.yml"]
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q onnx opencv-python-headless==4.10.0.84 scikit-image pillow-heif
+      - run: python training/make_test_pictures.py /tmp/pictures && python training/train.py /tmp/pictures --new --steps 90 --tests 3 --batch 24
+      - name: The box can use the result
+        run: |
+          cat dataset/result.json | head -8; python backend/deploy/dataset.py --check
+          python - <<'PY'
+          import json, sys, shutil, tempfile, uuid
+          from pathlib import Path
+          sys.path[:0] = ["gateway", "backend/deploy"]
+          import cv2, dataset as D
+          from stockvision_gateway import recognise as R
+          r = json.loads(D.RESULT.read_text()); assert r["right"] > 0.9, r["right"]
+          assert r["network"], "the trained network was not better, nothing to test"
+          d = Path(tempfile.mkdtemp()); (d / "examples").mkdir(); shutil.copy(D.NETWORK, d / f"network-{r['network']}.onnx"); products = []
+          for p in D.read()[0]:
+              for x in p["pictures"]: (d / "examples" / f"{x['id']}.jpg").write_bytes(x["data"])
+              products.append({"item": p["name"], "pictures": [{"id": x["id"], "state": x["state"]} for x in p["pictures"]]})
+          (d / "examples.json").write_text(json.dumps({"stable_ms": 3000, "network": r["network"], "products": products})); models = Path("gateway/tests/models"); R.Knowledge.learn(d, R.Eyes(models))
+          print("the box measures:", json.loads((d / "quality.json").read_text())); k = R.Knowledge(d); eyes = R.Eyes(models, d / f"network-{k.network}.onnx"); image = cv2.imread("/tmp/pictures/Matcha/full/IMG_0003.jpg")
+          who = k.who(eyes.look(image, R.Knowledge.box_of(image, eyes)[0])); print(who); assert who[0] == "Matcha" and who[2] == "full"
+          PY
+      - uses: actions/upload-artifact@v4
+        with: { name: trained-test, path: dataset/result.json }

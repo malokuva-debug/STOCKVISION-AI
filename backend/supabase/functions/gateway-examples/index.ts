@@ -16,5 +16,11 @@ Deno.serve(async (req) => {
     if (failed || !urls) { console.error('links failed', failed?.message); return json({ error: 'temporarily unavailable' }, 503); }
     part.forEach((p, n) => { p.url = urls[n]?.signedUrl; delete p.path; });          // a missing file has no link; the box goes on without it
   }
+  const model = data.model as { sha: string; path?: string; url?: string } | undefined;          // the trained network, if there is one
+  if (model?.path) {
+    const { data: link, error: failed } = await admin.storage.from('reference-images').createSignedUrl(model.path, 3600);
+    if (failed || !link) { console.error('network link failed', failed?.message); return json({ error: 'temporarily unavailable' }, 503); }
+    model.url = link.signedUrl; delete model.path;
+  }
   return json(data);
 });

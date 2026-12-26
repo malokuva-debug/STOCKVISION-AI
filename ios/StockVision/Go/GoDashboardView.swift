@@ -20,14 +20,7 @@ struct GoDashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(tr("Dashboard")).font(.title.bold()).foregroundStyle(.white)
-                            Text(greeting).font(.footnote).foregroundStyle(SV.textSecondary)
-                        }
-                        Spacer()
-                        bell
-                    }
+                    GoHeader(title: tr("Dashboard"), subtitle: greeting) { bell }
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     venueBar
                     if let s = store.subscription, s.openAmount > 0 { NavigationLink { OwnerSubscriptionScreen(api: store.api, only: s.id) } label: { SubscriptionDue(s: s) }.buttonStyle(SVPressStyle()) }
@@ -91,7 +84,7 @@ struct GoDashboardView: View {
                 Spacer(minLength: 12)
                 HStack(alignment: .bottom, spacing: 5) { ForEach([20, 33, 52], id: \.self) { h in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(SV.onAccent.opacity(0.3)).frame(width: 15, height: CGFloat(h)) } }.padding(.bottom, 4).accessibilityHidden(true)
             }
-            .foregroundStyle(SV.onAccent).padding(18).frame(maxWidth: .infinity).background(SV.money, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(SV.onAccent).padding(18).frame(maxWidth: .infinity).background(SV.money, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }.buttonStyle(SVPressStyle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
 
@@ -147,7 +140,7 @@ struct GoDashboardView: View {
                         if item.id != here.last?.id { Divider().overlay(SV.stroke) }
                     }
                 }
-                .padding(.horizontal, 13).background(SV.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 13).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }
     }

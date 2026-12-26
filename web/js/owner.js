@@ -1,7 +1,7 @@
 // The owner's screens: the same as in the iPhone app.
 import { libraryList, libraryPhoto, libraryPicker, taughtSign, teachDialog, teaching } from './teach.js';
-import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
-import { svg } from './glass.js';
+import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, filled, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
+import { svg } from './svg.js';
 import { kindOf } from './kinds.js';
 import { reportPage, trendCard } from './report.js';
 import { isSealed, seal, vault } from './vault.js';
@@ -154,8 +154,8 @@ export function ownerApp(root, account, switchVenue, signOut) {
 
   const addVenue = () => h('button', { cls: 'button small', onclick: () => venueForm(tr('New venue'), {}, async (x) => { await createVenue(api)(x); go('venues'); }) }, icon('plus'), tr('Add venue'));
   const productScreen = async (vid, top, again, name = tr('Products')) => {
-    const [list, s, teach, elsewhere] = await Promise.all([api.rpc('owner_products', { p_location: vid }), api.rpc('dashboard_summary', { p_location: vid }), teaching(api), api.rpc('sold_elsewhere', { p_location: vid }).catch(() => null)]);
-    return productsPage(list, s.currency, { api, owner: api.owner, teach, elsewhere, save: (n, p, pid) => api.rpc('owner_save_product', { p_location: vid, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: vid, p_id: pid }), again }, top, name);
+    const [list, s, teach] = await Promise.all([api.rpc('owner_products', { p_location: vid }), api.rpc('dashboard_summary', { p_location: vid }), teaching(api)]);
+    return productsPage(list, s.currency, { api, owner: api.owner, teach, save: (n, p, pid) => api.rpc('owner_save_product', { p_location: vid, p_name: n, p_price: p, p_id: pid }), remove: (pid) => api.rpc('owner_remove_product', { p_location: vid, p_id: pid }), again }, top, name);
   };
   const venueDetails = async (v, top, again) => {
     const [s, recent] = await Promise.all([api.rpc('dashboard_summary', { p_location: v.id }), api.activities({ venue: v.id }, 5)]), n = (t, x) => h('div', { cls: 'stat' }, h('span', null, t), h('b', null, x)), fact = (k, x) => h('div', { cls: 'fact' }, h('span', null, k), h('b', null, x));
@@ -206,7 +206,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
     /** The page of one venue: photo, name and the way to everything that belongs to it. */
     async venue(vid, part) {
       await loadVenues(); const v = venues.find((x) => x.id === vid); if (!v) return [back('venues', tr('Venues'))];
-      const top = (title, to, ...right) => h('header', { cls: 'bartop' }, to ? h('a', { cls: 'arrow', href: '#/' + to, 'aria-label': tr('Back') }, icon('left')) : h('span'), h('h1', null, title), h('span', null, ...right)), up = 'venue/' + vid, again = () => go(up + (part ? '/' + part : ''));
+      const top = (title, to) => [to && back(to, tr('Back')), h('h1', null, title)].filter(Boolean), up = 'venue/' + vid, again = () => go(up + (part ? '/' + part : ''));
       if (part === 'details') return venueDetails(v, top(tr('Venue details'), up), again);
       if (part === 'products') return productScreen(vid, top(tr('Venue products'), up), again, v.name);
       if (part === 'cameras') {
@@ -216,7 +216,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
       }
       if (part === 'access') return [top(tr('Manage access'), up), h('div', { cls: 'rows' }, has('workers') && row({ ic: 'people', title: tr('Employees'), sub: tr('Invite, permissions, remove access'), to: 'workers/' + vid }),
         row({ ic: 'lock', title: tr('Venue PIN'), value: tr('Change'), run: () => { const d = dialog(tr('Venue PIN'), pinPad(api, { id: vid, name: v.name }, true, () => { d.close(); toast(tr('The venue PIN was changed.'), { color: 'green' }); })); } }))];
-      const line = (ic, title, to) => h('a', { cls: 'row line', href: '#/' + to }, icon(ic), h('span', { cls: 'grow' }, title), icon('right', 'chev'));
+      const line = (ic, title, to) => h('a', { cls: 'row line', href: '#/' + to }, filled(ic), h('span', { cls: 'grow' }, title), icon('right', 'chev'));
       return [top(tr('My venue'), venues.length > 1 && 'venues'), h('div', { cls: 'narrow stack' },
         h('section', { cls: 'venuecard' }, picture(api, vid + '/venue.jpg', 'wide'), h('div', { cls: 'between' }, h('b', null, v.name), pill(v.is_active ? tr('Active') : tr('Inactive'), v.is_active ? 'green' : ''))),
         h('div', { cls: 'rows lines' }, line('info', tr('Venue details'), up + '/details'), line('cup', tr('Venue products'), up + '/products'), line('chart', tr('Reports'), 'report/' + vid), line('camera', tr('Camera settings'), up + '/cameras'), line('people', tr('Manage access'), up + '/access')))];
@@ -271,27 +271,27 @@ export function productsPage(list, currency, on, top, name) {
         h('div', { cls: 'buttons' }, photoButton(some ? tr('Change photo') : tr('Add photo'), (jpeg) => { photo = jpeg; gone = false; draw(); }, 900), some && h('button', { type: 'button', cls: 'link red', onclick: () => { photo = null; gone = true; draw(); } }, tr('Remove photo'))));
     }; draw();
     const d = dialog(p ? tr('Edit product') : tr('New product'), show, field(tr('Name'), n), library.length > 0 && libraryPicker(on.api, library, n, async (l) => { v.focus(); const b = await libraryPhoto(on.api, l.id); if (b && n.value === l.name) { photo = b; gone = false; draw(); } }), field(tr('Price') + (currency ? ` (${currency})` : ''), v), problem,
-      action(tr('Save'), async () => {
+      ...[!p && on.teach?.allowed && 'teach', 'save'].filter(Boolean).map((what) => action(what === 'teach' ? tr('Save and take pictures') : tr('Save'), async () => {
         const x = price(v.value); if (!n.value.trim()) return n.focus(); if (x === null) return v.focus();
         const id = await on.save(n.value.trim(), x, p?.id ?? null);
         try { if (photo) await saveProductPhoto(on.api, on.owner, id ?? p.id, photo); else if (gone && had) await removeProductPhoto(on.api, on.owner, p.id); } catch (e) { toast(`${tr('The product is saved, but not its photo.')} ${message(e)}`); }
-        d.close(); on.again();
-      }, { cls: 'wide', fail: (e) => problem.replaceChildren(errorBar(e.status === 409 ? tr('You already have a product with this name.') : e)) }),
+        d.close(); if (what === 'teach') teachDialog(on.api, on.owner, { id, name: n.value.trim() }, on.again); else on.again();
+      }, { cls: what === 'teach' ? 'wide shoot' : 'wide' + (!p && on.teach?.allowed ? ' quiet' : ''), ic: what === 'teach' && 'camera', fail: (e) => problem.replaceChildren(errorBar(e.status === 409 ? tr('You already have a product with this name.') : e)) })),
+      !p && on.teach?.allowed && note(tr('Not in the default dataset? Photograph it full, half and empty with the phone and the cameras of this venue learn it.')),
       p && on.teach?.allowed && h('button', { type: 'button', cls: 'button quiet wide', onclick: () => { d.close(); teachDialog(on.api, on.owner, p, on.again); } }, icon('camera'), h('span', null, tr('Teach the camera')), taughtSign(on.teach, p.id)),
-      p && action(tr('Delete product'), async () => { d.close(); confirm(tr('Delete this product?'), `${p.name}. ${tr('It disappears from all your venues. Past sales stay.')}`, tr('Delete'), async () => { await on.remove(p.id); on.again(); }); }, { cls: 'quiet red' }));
+      p && action(tr('Delete product'), async () => { d.close(); confirm(tr('Delete this product?'), `${p.name}. ${tr('It disappears from this venue only. Past sales stay.')}`, tr('Delete'), async () => { await on.remove(p.id); on.again(); }); }, { cls: 'quiet red' }));
     if (!p) n.focus();
   };
   // the default products of the library arrive without a price: enter it for what is sold, delete the rest
   const all0 = list; let open = list.filter((p) => p.price === null); list = list.filter((p) => p.price !== null);
-  // products belong to all venues: what another one sells cannot be deleted here. Not known = nothing can.
-  const mayGo = (p) => on.elsewhere && !on.elsewhere.includes(p.id), todo = h('div', { cls: 'stack' }), prices = new Map(), trouble = h('div');
+  const todo = h('div', { cls: 'stack' }), prices = new Map(), trouble = h('div');
   const drawTodo = () => {
     if (!open.length) { todo.replaceChildren(); return; }
-    todo.replaceChildren(h('section', { cls: 'card unpriced' }, h('div', { cls: 'between' }, h('h2', null, tr('Without a price: %d', open.length)), open.some(mayGo) && h('button', { cls: 'link red', onclick: () => confirm(tr('Delete all without a price?'), tr('You can add them again at any time.'), tr('Delete'), async () => { for (const p of open.filter(mayGo)) { await on.remove(p.id); open = open.filter((x) => x !== p); } on.again(); }) }, tr('Delete all'))),
+    todo.replaceChildren(h('section', { cls: 'card unpriced' }, h('div', { cls: 'between' }, h('h2', null, tr('Without a price: %d', open.length)), h('button', { cls: 'link red', onclick: () => confirm(tr('Delete all without a price?'), tr('You can add them again at any time.'), tr('Delete'), async () => { for (const p of [...open]) { await on.remove(p.id); open = open.filter((x) => x !== p); } on.again(); }) }, tr('Delete all'))),
       note(tr('Enter the price of what you sell and delete the rest. Only products with a price are counted.')),
-      h('div', { cls: 'pricelist' }, open.map((p) => h('div', { cls: 'priceline' }, productArt(on.api, p.id, p.name, '', on.owner), h('b', null, p.name, on.elsewhere && !mayGo(p) && h('small', null, tr('Sold at another venue'))),
+      h('div', { cls: 'pricelist' }, open.map((p) => h('div', { cls: 'priceline' }, productArt(on.api, p.id, p.name, '', on.owner), h('b', null, p.name),
         h('input', { inputmode: 'decimal', placeholder: '0.00', 'aria-label': `${tr('Price')} ${p.name}`, value: prices.get(p.id) ?? '', oninput: (e) => prices.set(p.id, e.target.value), onkeydown: (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const all = [...todo.querySelectorAll('input')], next = all[all.indexOf(e.target) + 1]; next ? next.focus() : e.target.blur(); } }),
-        mayGo(p) && h('button', { cls: 'link red', 'aria-label': tr('Remove %@', p.name), onclick: async () => { try { await on.remove(p.id); open = open.filter((x) => x !== p); prices.delete(p.id); drawTodo(); } catch (e) { trouble.replaceChildren(errorBar(e)); } } }, icon('x'))))), trouble,
+        h('button', { cls: 'link red', 'aria-label': tr('Remove %@', p.name), onclick: async () => { try { await on.remove(p.id); open = open.filter((x) => x !== p); prices.delete(p.id); drawTodo(); } catch (e) { trouble.replaceChildren(errorBar(e)); } } }, icon('x'))))), trouble,
       action(tr('Save prices'), async () => {
         trouble.replaceChildren(); let bad = 0, n = 0;
         for (const p of [...open]) { const text = (prices.get(p.id) ?? '').trim(); if (!text) continue; const x = price(text); if (x === null) { bad++; continue; } await on.save(p.name, x, p.id); open = open.filter((q) => q !== p); n++; }

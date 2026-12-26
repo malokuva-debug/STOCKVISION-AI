@@ -4,13 +4,13 @@ import SwiftUI
 /// Direction: premium, calm operations tool: dark grey surfaces, one gold accent, colour reserved for status.
 enum SV {
     // Gastro Smart style sheet: near-black grey surfaces, rich gold, green for money. Colour otherwise only for status.
-    static let bg = Color(red: 0x0E / 255, green: 0x0F / 255, blue: 0x12 / 255)
-    static let surface = Color(red: 0x19 / 255, green: 0x1A / 255, blue: 0x1F / 255)
-    static let raised = Color(red: 0x25 / 255, green: 0x27 / 255, blue: 0x2D / 255)
-    static let stroke = Color.white.opacity(0.075)
+    static let bg = Color(red: 0x0A / 255, green: 0x0B / 255, blue: 0x0F / 255)
+    static let surface = Color(red: 0x1A / 255, green: 0x1B / 255, blue: 0x21 / 255)
+    static let raised = Color(red: 0x26 / 255, green: 0x28 / 255, blue: 0x2F / 255)
+    static let stroke = Color.white.opacity(0.06)
     static let accent = Color(red: 0xF5 / 255, green: 0xB8 / 255, blue: 0x2E / 255)
     static let onAccent = Color(red: 0x17 / 255, green: 0x12 / 255, blue: 0x0A / 255)       // dark text on gold
-    static let ok = Color(red: 0x22 / 255, green: 0xB8 / 255, blue: 0x66 / 255)             // confirmed sale, online
+    static let ok = Color(red: 0x12 / 255, green: 0xAD / 255, blue: 0x55 / 255)             // confirmed sale, online
     static let warn = Color(red: 0xFF / 255, green: 0x8F / 255, blue: 0x3F / 255)           // suspicious; clearly not the gold
     static let danger = Color(red: 0xF2 / 255, green: 0x54 / 255, blue: 0x4D / 255)         // action required
     static let textSecondary = Color(red: 0xA2 / 255, green: 0xA4 / 255, blue: 0xAC / 255)
@@ -66,8 +66,7 @@ private struct SVCardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(SV.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+            .background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 }
 
@@ -77,6 +76,16 @@ extension View {
     func svBackdrop() -> some View { modifier(TabBarRoom()).background(SV.bg.ignoresSafeArea()) }
     /// For List / Form screens.
     func svScreen() -> some View { scrollContentBackground(.hidden).modifier(TabBarRoom()).background(SV.bg.ignoresSafeArea()) }
+}
+
+/// The bar at the top of every page: a white arrow without words, the title in the middle, the colour of the page.
+@MainActor enum SVBar {
+    static func style() {
+        let a = UINavigationBarAppearance(); a.configureWithOpaqueBackground(); a.backgroundColor = UIColor(SV.bg); a.shadowColor = .clear
+        a.titleTextAttributes = [.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 19, weight: .semibold)]
+        a.backButtonAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.clear]; a.backButtonAppearance.highlighted.titleTextAttributes = [.foregroundColor: UIColor.clear]
+        let bar = UINavigationBar.appearance(); bar.standardAppearance = a; bar.compactAppearance = a; bar.scrollEdgeAppearance = a; bar.tintColor = .white
+    }
 }
 
 // MARK: - Buttons
@@ -121,6 +130,9 @@ struct SVSecondaryButtonStyle: ButtonStyle {
 }
 
 // MARK: - Small components
+
+/// "Add", in the corner of a page.
+struct RoundPlus: View { var body: some View { Image(systemName: "plus").font(.system(size: 17, weight: .bold)).foregroundStyle(SV.onAccent).frame(width: 40, height: 40).background(SV.gold, in: Circle()) } }
 
 struct SVStatTile: View {
     let title: String

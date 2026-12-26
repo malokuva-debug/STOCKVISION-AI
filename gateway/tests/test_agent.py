@@ -131,6 +131,11 @@ class Parts(unittest.TestCase):
             server.teach = {"version": "v2", "stable_ms": 3000, "products": product(1, 2)}; box.sync()             # the third picture cannot be loaded: nothing changes
             self.assertEqual(files(), {ids[0], ids[1]}); self.assertEqual(box.store.get("taught"), "v1")
             server.pictures["/2"] = b"c"; box.sync(); self.assertEqual(files(), {ids[1], ids[2]}); self.assertEqual(box.store.get("taught"), "v2")
+            import hashlib
+            net = lambda data, n: {"sha": hashlib.sha256(data).hexdigest(), "url": link(n)}; server.pictures["/9"] = b"network"
+            server.teach = {"version": "v3", "stable_ms": 3000, "products": product(1, 2), "model": net(b"another", 9)}; box.sync(); self.assertEqual(box.store.get("taught"), "v2", "a damaged network is not used"); self.assertFalse(list(box.root.glob("network-*")))
+            server.teach = {"version": "v3", "stable_ms": 3000, "products": product(1, 2), "model": net(b"network", 9)}; box.sync(); self.assertEqual(box.store.get("taught"), "v3"); self.assertIn(net(b"network", 9)["sha"], (box.root / "examples.json").read_text())
+            (box.root / "network-old.onnx").write_bytes(b"x"); (box.root / "knowledge.json").write_text(json.dumps({"network": net(b"network", 9)["sha"]})); box.forget_networks(); self.assertEqual([f.name for f in box.root.glob("network-*")], [f"network-{net(b'network', 9)['sha']}.onnx"])
             server.teach = {"version": "none", "stable_ms": 3000, "products": []}; box.sync(); self.assertEqual(files(), set()); self.assertFalse((box.root / "examples.json").exists()); server.close()
 
     def test_the_recogniser_learns_first_and_old_hours_are_not_counted(self):

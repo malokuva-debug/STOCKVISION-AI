@@ -44,19 +44,16 @@ struct GoProductsView: View {
     var venueId: String?
     let refreshToken: Int
     let currency: String
-    @State private var all: [SimpleProduct] = []
-    /// Default products that were imported only for other venues of this owner. Nil = not asked yet.
-    @State private var hidden: Set<String>?
-    private var everything: [SimpleProduct] { all.filter { $0.price != nil || hidden?.contains($0.id.lowercased()) != true } }
+    var titled = true
+    @State private var everything: [SimpleProduct] = []
     private var products: [SimpleProduct] { everything.filter { $0.price != nil } }
-    private var unpriced: [UnpricedProducts.Item] { api != nil && hidden == nil ? [] : everything.filter { $0.price == nil }.map { UnpricedProducts.Item(id: $0.id, name: $0.name) } }
+    private var unpriced: [UnpricedProducts.Item] { everything.filter { $0.price == nil }.map { UnpricedProducts.Item(id: $0.id, name: $0.name) } }
     @State private var search = ""
     @State private var kind: ProductKind.Group?
     @State private var editing: Target?
     @State private var error: String?
     private struct Target: Identifiable { let id = UUID(); let product: SimpleProduct? }
     @State private var teaching: Teaching?
-    @State private var elsewhere: Set<String>?
     private var untaught: Int { teaching.map { t in products.filter { !t.isReady($0.id) }.count } ?? 0 }
 
     private var shown: [SimpleProduct] {
@@ -68,8 +65,8 @@ struct GoProductsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                GoHeader(title: tr("Products"), subtitle: products.isEmpty ? tr("Name and price, nothing else") : tr("%d products", products.count)) {
-                    Button { editing = Target(product: nil) } label: { Label(tr("Add"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.tint(SV.accent).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                GoHeader(title: titled ? tr("Products") : "", subtitle: products.isEmpty ? tr("Name and price, nothing else") : tr("%d products", products.count)) {
+                    Button { editing = Target(product: nil) } label: { RoundPlus() }.accessibilityLabel(tr("Add product"))
                 }.padding(.bottom, 4)
                 if let error { GoErrorBar(message: error) { load() } }
                 if products.count > 6 {
@@ -82,7 +79,7 @@ struct GoProductsView: View {
                 if kinds.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chip(tr("All"), nil); ForEach(kinds, id: \.self) { chip($0.title, $0) } } }
                 }
-                if !unpriced.isEmpty { UnpricedProducts(items: unpriced, api: api, elsewhere: elsewhere, save: { try db.saveProduct(id: $0.id, name: $0.name, price: $1) }, remove: { try db.archiveProduct(id: $0.id) }, onChange: load) }
+                if !unpriced.isEmpty { UnpricedProducts(items: unpriced, api: api, save: { try db.saveProduct(id: $0.id, name: $0.name, price: $1) }, remove: { try db.archiveProduct(id: $0.id) }, onChange: load) }
                 if everything.isEmpty {
                     GoEmpty(icon: "cup.and.saucer", title: tr("No products yet"), text: tr("Add what you sell with its price. Sales are calculated from these prices."), action: (tr("Add product"), { editing = Target(product: nil) }))
                 } else if shown.isEmpty, !products.isEmpty { Text(tr("Nothing found")).font(.footnote).foregroundStyle(SV.textSecondary).frame(maxWidth: .infinity).padding(30) }
@@ -101,7 +98,6 @@ struct GoProductsView: View {
         .onAppear(perform: load)
         .onChange(of: refreshToken) { _, _ in load() }
         .task { await loadTeaching() }
-        .task(id: refreshToken) { if let api, let venueId { hidden = await api.hiddenProducts(venue: venueId) ?? hidden ?? [] } else { hidden = [] } }
         .sheet(item: $editing, onDismiss: { Task { await loadTeaching() } }) { target in ProductEditor(db: db, api: api, product: target.product, currency: currency, onChange: load, canTeach: teaching?.allowed == true) }
     }
 
@@ -110,8 +106,8 @@ struct GoProductsView: View {
             .buttonStyle(.plain).accessibilityAddTraits(kind == group ? .isSelected : [])
     }
 
-    private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil); if let venueId { elsewhere = await api.soldElsewhere(venue: venueId) } } }
-    private func load() { do { all = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
+    private func loadTeaching() async { if let api { teaching = await api.teaching(owner: nil) } }
+    private func load() { do { everything = try db.simpleProducts(); error = nil } catch { self.error = goMessage(error) } }
 }
 
 struct ProductEditor: View {
@@ -167,6 +163,10 @@ struct ProductEditor: View {
             }
             if let message { Text(message).font(.footnote).foregroundStyle(SV.danger) }
             else if let added { Label(tr("%@ was added", added), systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
+            if product == nil, canTeach, let api {
+                Button { Task { if await save(), let id = savedId, await arrived(api, id) { showTeach = true } } } label: { Label(tr("Save and take pictures"), systemImage: "camera.fill") }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave || busy)
+                Text(tr("Not in the default dataset? Photograph it full, half and empty with the phone and the cameras of this venue learn it.")).font(.footnote).foregroundStyle(SV.textSecondary)
+            }
             Button { Task { if await save() { dismiss() } } } label: { if busy { ProgressView().tint(SV.onAccent) } else { Text(tr("Save")) } }.buttonStyle(SVPrimaryButtonStyle()).disabled(!canSave || busy)
             if product == nil {
                 Button(tr("Save and add another")) { Task { let saved = name.trimmingCharacters(in: .whitespaces); if await save() { added = saved; name = ""; priceText = ""; photo = nil; savedId = nil; focus = .name; await loadLibrary() } } }.buttonStyle(SVSecondaryButtonStyle()).disabled(!canSave || busy)
@@ -180,12 +180,12 @@ struct ProductEditor: View {
         .svBackdrop()
         .presentationDetents([.height(api == nil ? 430 : canTeach && product != nil ? 610 : library.isEmpty ? 550 : 670), .large]).presentationDragIndicator(.visible).modalRoot()
         .onAppear { if product == nil { focus = .name } }
-        .sheet(isPresented: $showTeach) { if let api, let p = product { ProductTeachView(api: api, owner: nil, productId: p.id, name: p.name) {} } }
+        .sheet(isPresented: $showTeach, onDismiss: { if product == nil { dismiss() } }) { if let api, let id = product?.id ?? savedId { ProductTeachView(api: api, owner: nil, productId: id, name: product?.name ?? name) {} } }
         .task { await loadLibrary() }
         .task { if let api, let id = product?.id { had = await ProductPhotos.shared.has(api, owner: nil, id: id) } }
         .confirmationDialog(tr("Delete this product?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(tr("Delete product"), role: .destructive) { if let p = product { do { try db.archiveProduct(id: p.id); onChange(); dismiss() } catch { message = goMessage(error) } } }
-        } message: { Text(tr("It disappears from all your venues. Past sales stay.")) }
+        } message: { Text(tr("It disappears from this venue only. Past sales stay.")) }
     }
 
     private func field<C: View>(_ title: String, _ f: Field, @ViewBuilder _ content: () -> C) -> some View {
@@ -222,6 +222,13 @@ struct ProductEditor: View {
         Task { if let api, let image = await ProductPhotos.shared.image(api, owner: LibraryProduct.folder, id: l.id), name == l.name { photo = image; removed = false } }
     }
 
+    /// A new product travels with the next sync. Its pictures can only follow it.
+    private func arrived(_ api: BackendAPI, _ id: String) async -> Bool {
+        busy = true; defer { busy = false }
+        for _ in 0..<12 { if (try? await api.teachPictures(id)) != nil { return true }; try? await Task.sleep(nanoseconds: 700_000_000) }
+        message = tr("The product is saved. Take its pictures when there is a connection: Products, then Teach the camera."); return false
+    }
+
     private func save() async -> Bool {
         guard let price = Self.price(priceText) else { return false }
         busy = true; message = nil
@@ -251,7 +258,6 @@ struct ProductTile<Price: View>: View {
             Text(name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 6).padding(.top, 3)
             price.font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(.bottom, 11).background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(SV.stroke, lineWidth: 1)).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        .padding(.bottom, 11).background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }

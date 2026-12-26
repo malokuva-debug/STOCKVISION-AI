@@ -28,7 +28,8 @@ create function public.t_path(n int) returns text language sql as $$ select 'aaa
 insert into storage.objects (bucket_id, name) select 'reference-images', public.t_path(n) from generate_series(1, 60) n;
 
 set local role authenticated; select public.t_as('a');
-select public.t_ok(public.teach_overview() = '{"allowed": false}', 'an owner does not teach unless it is switched on');
+select public.t_ok((public.teach_overview() ->> 'allowed')::boolean, 'an owner teaches the own drinks'); select public.t_as('staff'); select public.admin_set_teaching('aaaaaaaa-0000-0000-0000-000000000001', false); select public.t_as('a');
+select public.t_ok(public.teach_overview() = '{"allowed": false}', 'unless it is switched off');
 select public.t_no('select public.teach_add(''22222222-0000-0000-0000-000000000001'', public.t_path(1), ''full'')', '42501');
 select public.t_no('select public.admin_set_teaching(''aaaaaaaa-0000-0000-0000-000000000001'', true)', '42501');
 select public.t_no('insert into public.product_reference_images (owner_id, product_id, storage_path) values (''aaaaaaaa-0000-0000-0000-000000000001'', ''22222222-0000-0000-0000-000000000001'', ''x'')', '42501');

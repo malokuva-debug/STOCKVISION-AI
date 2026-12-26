@@ -11,6 +11,8 @@ struct LibraryProduct: Decodable, Identifiable, Equatable {
     var half: Int?
     var empty: Int?
     var used: Int?
+    /// How many of 100 looks at new pictures were recognised correctly, 0 to 1. Below 0.93 no venue gets it.
+    var measured: Double?
     var pictures: Int { (full ?? 0) + (half ?? 0) + (empty ?? 0) }
     static let folder = "library"
 
@@ -69,8 +71,8 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                GoHeader(title: tr("Product library"), subtitle: tr("%d products", list.count)) {
-                    Button { editing = Target(product: nil) } label: { Label(tr("Add"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.tint(SV.accent).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                GoHeader(title: "", subtitle: tr("%d products", list.count)) {
+                    Button { editing = Target(product: nil) } label: { RoundPlus() }.accessibilityLabel(tr("Add"))
                 }
                 Text(tr("Default products for every venue. Take the pictures once, the cameras of all venues know them.")).font(.footnote).foregroundStyle(SV.textSecondary)
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
@@ -80,7 +82,7 @@ struct LibraryView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 180), spacing: 10)], spacing: 10) {
                     ForEach(list.filter { $0.matches(search) }) { l in
                         Button { editing = Target(product: l) } label: {
-                            ProductTile(api: api, id: l.id, name: l.name, owner: LibraryProduct.folder) { Text(l.ready ? tr("Used %d times", l.used ?? 0) : tr("%d pictures", l.pictures)).foregroundStyle(SV.textSecondary) }
+                            ProductTile(api: api, id: l.id, name: l.name, owner: LibraryProduct.folder) { Text(l.measured.map(GoFormat.percent) ?? tr("%d pictures", l.pictures)).foregroundStyle(SV.textSecondary) }
                                 .overlay(alignment: .topTrailing) { TaughtSign(ready: l.ready).padding(8) }
                         }.buttonStyle(SVPressStyle())
                     }
@@ -88,7 +90,7 @@ struct LibraryView: View {
             }.padding(16)
         }
         .refreshable { await load() }
-        .svBackdrop().navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
+        .svBackdrop().navigationTitle(tr("Product library")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .task { await load() }
         .sheet(item: $editing) { t in
             LibraryEditor(api: api, product: t.product) { id, name, pictures in

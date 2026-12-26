@@ -168,6 +168,8 @@ struct ActivityFilter: Equatable {
 }
 
 enum GoFormat {
+    /// 0.968 -> 96.8 %
+    static func percent(_ x: Double) -> String { x.formatted(.percent.precision(.fractionLength(0...1)).locale(locale)) }
     static var locale: Locale { Locale(identifier: UserDefaults.standard.string(forKey: L10nKeys.language) ?? "en") }
     static func greeting(_ name: String) -> String {
         let hour = Calendar.current.component(.hour, from: Date()), clean = name.trimmingCharacters(in: .whitespaces)

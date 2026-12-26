@@ -60,12 +60,12 @@ struct EmployeeShellView: View {
         _store = StateObject(wrappedValue: EmployeeStore(session: session)); _tab = State(initialValue: initialTab); self.onSignOut = onSignOut
     }
     private func can(_ p: String) -> Bool { store.session.allows(p) }
-    private var tabs: [GlassTab<Tab>] {
-        var all = [GlassTab<Tab>(id: .home, title: tr("Home"), icon: "house.fill")]
-        if can("activities.view") { all.append(GlassTab(id: .activities, title: tr("Activities"), icon: "waveform.path.ecg")) }
-        if can("camera.view") { all.append(GlassTab(id: .cameras, title: tr("Camera"), icon: "video.fill")) }
-        if can("inventory.view") { all.append(GlassTab(id: .products, title: tr("Products"), icon: "cup.and.saucer.fill")) }
-        return all + [GlassTab(id: .account, title: tr("Account"), icon: "person.fill")]
+    private var tabs: [BarTab<Tab>] {
+        var all = [BarTab<Tab>(id: .home, title: tr("Home"), icon: "house.fill")]
+        if can("activities.view") { all.append(BarTab(id: .activities, title: tr("Activities"), icon: "waveform.path.ecg")) }
+        if can("camera.view") { all.append(BarTab(id: .cameras, title: tr("Camera"), icon: "video.fill")) }
+        if can("inventory.view") { all.append(BarTab(id: .products, title: tr("Products"), icon: "cup.and.saucer.fill")) }
+        return all + [BarTab(id: .account, title: tr("Account"), icon: "person.fill")]
     }
 
     var body: some View {
@@ -86,7 +86,7 @@ struct EmployeeShellView: View {
             .refreshable { await store.refresh() }
             .svBackdrop().toolbar(.hidden, for: .navigationBar)
         }
-        .glassTabBar(tabs, selection: $tab)
+        .bottomBar(tabs, selection: $tab)
         .modalRoot()
         .task { await store.run() }
         .alert(tr("Your sign-in has ended"), isPresented: Binding(get: { store.ended }, set: { _ in })) { Button(tr("Sign in again"), action: onSignOut) } message: { Text(tr("Sign in again with your email and PIN. If that does not work, ask the owner of the venue.")) }
@@ -96,7 +96,7 @@ struct EmployeeShellView: View {
         GoImage(api: store.api, name: "\(store.session.locationId)/venue.jpg", fallbackIcon: "building.2").frame(height: 160)
             .overlay(LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 3) { Text(store.venueName).font(.title3.bold()).foregroundStyle(.white); if let a = store.address, !a.isEmpty { Text(a).font(.footnote).foregroundStyle(.white.opacity(0.85)) } }.padding(14) }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         VStack(alignment: .leading, spacing: 4) { Text(GoFormat.greeting(store.session.employeeName ?? "")).font(.title2.bold()).foregroundStyle(.white); GoPill(text: tr("Employee"), color: SV.accent) }
         if can("activities.view") {
             let open = store.recent.filter { $0.classification != .confirmedSale && $0.status != .resolved }

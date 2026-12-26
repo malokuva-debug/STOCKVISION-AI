@@ -96,7 +96,7 @@ struct AdminSetupView: View {
                 Image(systemName: "shippingbox").foregroundStyle(SV.warn)
                 VStack(alignment: .leading, spacing: 4) { Text(tr("The cameras compare with pictures")).font(.subheadline.weight(.semibold)).foregroundStyle(.white); Text(tr("A product is recognised when it has at least 5 full and 3 empty pictures and a price. The rules below decide what counts as a sale.")).font(.footnote).foregroundStyle(SV.textSecondary) }
             }.svCard()
-            if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) } }
+            if let t = tenant { NavigationLink { AIRulesEditor(api: api, owner: t.id, rules: t.ai, custom: t.aiCustom, onSaved: load) } label: { SettingsRow(icon: "slider.horizontal.3", color: .purple, title: tr("Rules"), value: t.aiCustom ? tr("Own rules") : tr("Platform default")).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) } }
         case .products:
             heading(tr("Products"), tr("Name and price. The owner can add or change them later, so you can skip this."))
             if let v = venue { AdminProductList(api: api, owner: tenantId, venueId: v.id) { Task { await load() } } }
@@ -133,7 +133,7 @@ struct AdminSetupView: View {
         heading(tr("Subscription"), tr("Paid in cash every month. Without it the venue stays closed."))
         if let s = subscription, s.isOn {
             HStack(spacing: 13) { Image(systemName: "checkmark.circle.fill").foregroundStyle(SV.ok); VStack(alignment: .leading, spacing: 2) { Text(GoFormat.money(s.monthly, s.currency) + " " + tr("a month") + " · " + cameraCount(s.cameras)).font(.headline).foregroundStyle(.white); if let u = s.until { Text(tr("Runs until %@", "\(GoFormat.day(u))")).font(.footnote).foregroundStyle(SV.textSecondary) } }; Spacer() }.svCard()
-            NavigationLink { AdminSubscriptionView(api: api, venueId: s.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Change, gift or confirm cash")).background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
+            NavigationLink { AdminSubscriptionView(api: api, venueId: s.id) } label: { SettingsRow(icon: "banknote.fill", color: .green, title: tr("Change, gift or confirm cash")).background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
         } else if let p = prices, let v = venue {
             VStack(spacing: 16) {
                 Text(GoFormat.money(p.base + Double(max(0, cameras - p.included)) * p.camera, p.currency)).font(SV.number(42)).foregroundStyle(.white)
@@ -302,7 +302,6 @@ struct AdminProductList: View {
     @State private var teach: AdminProduct?
     @State private var library: [LibraryProduct] = []
     @State private var chosen: LibraryProduct?
-    @State private var elsewhere: Set<String>?
     @State private var name = ""
     @State private var price = ""
     @State private var editing: AdminProduct?
@@ -322,7 +321,7 @@ struct AdminProductList: View {
             if let error { Text(error).font(.footnote).foregroundStyle(SV.warn) }
             let open = products.filter { $0.price == nil }, priced = products.filter { $0.price != nil }
             if !open.isEmpty {
-                UnpricedProducts(items: open.map { UnpricedProducts.Item(id: $0.id, name: $0.name) }, api: api, owner: owner, elsewhere: elsewhere, save: { try await api.adminSaveProduct(venue: venueId, id: $0.id, name: $0.name, price: $1) },
+                UnpricedProducts(items: open.map { UnpricedProducts.Item(id: $0.id, name: $0.name) }, api: api, owner: owner, save: { try await api.adminSaveProduct(venue: venueId, id: $0.id, name: $0.name, price: $1) },
                                  remove: { try await api.adminRemoveProduct($0.id) }, onChange: { Task { await load(); onChange() } })
             }
             if !priced.isEmpty {
@@ -333,7 +332,7 @@ struct AdminProductList: View {
                             Button { act { try await api.adminRemoveProduct(p.id) } } label: { Image(systemName: "trash").foregroundStyle(SV.danger).frame(width: 40, height: 36) }.accessibilityLabel(tr("Remove %@", "\(p.name)")) }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
                         if p.id != priced.last?.id { SettingsDivider() }
                     }
-                }.background(SV.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }.background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }.buttonStyle(.plain).task { await load() }
         .sheet(item: $teach) { p in ProductTeachView(api: api, owner: owner, productId: p.id, name: p.name) { Task { await load() } } }
@@ -355,5 +354,5 @@ struct AdminProductList: View {
         }
     }
     private func act(_ w: @escaping () async throws -> Void) { Task { busy = true; error = nil; do { try await w(); await load(); onChange() } catch BackendError.http(409, _) { error = tr("There is already a product with this name.") } catch { self.error = goMessage(error) }; busy = false } }
-    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner); elsewhere = await api.soldElsewhere(venue: venueId); library = ((try? await api.library()) ?? []).filter { l in !products.contains { l.isCalled($0.name) } } } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
+    private func load() async { do { products = try await api.adminProducts(venueId); teaching = await api.teaching(owner: owner); library = ((try? await api.library()) ?? []).filter { l in !products.contains { l.isCalled($0.name) } } } catch { if !Task.isCancelled { self.error = goMessage(error) } } }
 }

@@ -1,5 +1,5 @@
 // Revenue on the screen and as PDF: an owner's sales, or what Gastro Smart received. Same page, different numbers.
-import { svg } from './glass.js';
+import { svg } from './svg.js';
 import { action, card, empty, errorBar, field, fmt, group, h, head, icon, lang, myZone, note, pill, productArt, row, select, spinner, tr } from './core.js';
 
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

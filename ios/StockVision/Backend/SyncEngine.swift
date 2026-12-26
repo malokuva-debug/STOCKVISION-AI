@@ -102,7 +102,7 @@ final class SyncEngine: ObservableObject {
     private func pull(api: BackendAPI) async throws -> Bool {
         let owned = [URLQueryItem(name: "owner_id", value: "eq." + ownerId), URLQueryItem(name: "select", value: "*")]
         let here = [URLQueryItem(name: "location_id", value: "eq." + locationId), URLQueryItem(name: "select", value: "*")]
-        let productsData = try await api.send(method: "GET", path: "products", query: owned)
+        let productsData = try await api.send(method: "GET", path: "products", query: here)        // every product belongs to one venue
         let variantsData = try await api.send(method: "GET", path: "product_variants", query: owned)
         let inventoryData = try await api.send(method: "GET", path: "inventory", query: here)
         let movementsData = try await api.send(method: "GET", path: "inventory_events", query: here + [
@@ -117,6 +117,7 @@ final class SyncEngine: ObservableObject {
         func rows(_ data: Data) -> [[String: Any]] {
             ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]) ?? []
         }
+        guard (try? JSONSerialization.jsonObject(with: productsData)) is [[String: Any]] else { throw BackendError.invalidResponse }       // what is missing is removed below
         try db.applyRemote(products: rows(productsData), variants: rows(variantsData),
                            inventory: rows(inventoryData), movements: rows(movementsData), prices: rows(pricesData))
 

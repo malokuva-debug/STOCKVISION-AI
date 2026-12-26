@@ -55,12 +55,12 @@ struct AdminDatasetView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                GoHeader(title: tr("Import default dataset"), subtitle: data.map { tr("%d trained products in the library", $0.ready) } ?? "")
+                GoHeader(title: "", subtitle: data.map { tr("%d trained products in the library", $0.ready) } ?? "")
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 if let done { Label(done, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(SV.ok) }
                 if let data {
                     if data.ready == 0 {
-                        GoEmpty(icon: "cup.and.saucer", title: tr("No trained products yet"), text: tr("Add drinks to the library first: at least 5 full and 3 empty pictures each."))
+                        GoEmpty(icon: "cup.and.saucer", title: tr("No trained products yet"), text: tr("The default dataset is trained on a PC or Google Colab. Drinks recognised at 93% or better can be imported here."))
                         NavigationLink { LibraryView(api: api) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: SV.accent, title: tr("Product library")).svCard(padding: 0) }.buttonStyle(SVPressStyle())
                     } else { content }
                 } else if error == nil { ProgressView().tint(SV.accent).frame(maxWidth: .infinity).padding(50) }
@@ -68,7 +68,7 @@ struct AdminDatasetView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await load() }
-        .svBackdrop().navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
+        .svBackdrop().navigationTitle(tr("Import default dataset")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .task { await load() }
     }
 
@@ -145,7 +145,7 @@ struct AdminOwnProductsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                GoHeader(title: tr("Own drinks of the venues"), subtitle: tr("Not in the default dataset. The cameras know them by the pictures taken for that customer."))
+                GoHeader(title: "", subtitle: tr("Not in the default dataset. The cameras know them by the pictures taken for that customer."))
                 if let error { GoErrorBar(message: error) { Task { await load() } } }
                 if let list {
                     if list.isEmpty { GoEmpty(icon: "cup.and.saucer", title: tr("No own drinks yet"), text: tr("They appear here when a venue adds a drink that is not in the default dataset.")) }
@@ -168,7 +168,7 @@ struct AdminOwnProductsView: View {
             }.padding(16)
         }
         .refreshable { await load() }
-        .svBackdrop().navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
+        .svBackdrop().navigationTitle(tr("Own drinks of the venues")).navigationBarTitleDisplayMode(.inline).toolbarBackground(SV.bg, for: .navigationBar)
         .task { await load() }
         .sheet(item: $teach) { p in ProductTeachView(api: api, owner: p.ownerId, productId: p.id, name: p.name) { Task { await load() } } }
     }
