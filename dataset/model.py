@@ -61,7 +61,7 @@ def prepare(source, models):
             tiny = cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), (24, 24), interpolation=cv2.INTER_AREA).astype(int)
             if any(np.abs(tiny - b).mean() < 1.5 for b in before): print(f"left out, the same picture twice: {f}"); continue
             box, found = R.Knowledge.box_of(image, eyes); x1, y1, x2, y2 = (int(v) for v in box)
-            if cv2.Laplacian(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY), cv2.CV_64F).var() < 25: print(f"left out, blurred: {f}"); continue
+            if cv2.Laplacian(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY), cv2.CV_64F).var() < 8: print(f"left out, blurred: {f}"); continue
             if not found: print(f"please check, the product is hard to see: {f}")
             before.append(tiny); (target / state).mkdir(parents=True, exist_ok=True); counts[state] = counts.get(state, 0) + 1
             cv2.imwrite(str(target / state / f"{uuid.uuid5(D.SPACE, f.name + tiny.tobytes().hex())}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 88])
