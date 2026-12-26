@@ -208,6 +208,25 @@ private struct NotificationScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var error: String?
 
+    /// The real thing: a notification at once, also with everything closed. Apple allows it for web apps; this build has no push of its own.
+    @State private var web: URL?
+    @ViewBuilder private var closedApp: some View {
+        if store.prefs.enabled, let web {
+            Section {
+                VStack(alignment: .leading, spacing: 11) {
+                    Label(tr("Also when the app is closed"), systemImage: "bell.and.waves.left.and.right.fill").font(.subheadline.weight(.semibold))
+                    Text(tr("This app can only check from time to time in the background. For instant notifications put the web version on your Home Screen as well: open it in Safari, tap Share, then Add to Home Screen, and switch notifications on there.")).font(.footnote).foregroundStyle(SV.textSecondary)
+                    Button(tr("Open the web version")) { UIApplication.shared.open(web) }.buttonStyle(SVPrimaryButtonStyle())
+                }.padding(.vertical, 6)
+            }
+        }
+    }
+    private func findWeb() async {
+        struct Setup: Decodable { let web: String? }
+        guard let data = try? await store.api.rpc("push_setup"), let s = try? JSONDecoder().decode(Setup.self, from: data), let text = s.web, text.hasPrefix("https://") else { return }
+        web = URL(string: text)
+    }
+
     @ViewBuilder private var permission: some View {
         if store.prefs.enabled {
             Section {
@@ -232,6 +251,7 @@ private struct NotificationScreen: View {
 
     var body: some View {
         SVForm {
+            closedApp
             permission
             Section { toggle(tr("Notifications"), \.enabled) } footer: { Text(tr("While the app is open they show for 10 seconds. When it is closed, the iPhone checks for new activities from time to time, so they can arrive with a delay.")) }
             Section {
@@ -245,7 +265,7 @@ private struct NotificationScreen: View {
             }.disabled(!store.prefs.enabled)
             if let error { Text(error).font(.footnote).foregroundStyle(SV.danger) }
         }.tint(SV.accent).navigationTitle(tr("Notifications")).navigationBarTitleDisplayMode(.inline)
-        .task { await notifier.refreshStatus() }
+        .task { await notifier.refreshStatus(); await findWeb() }
         .onChange(of: phase) { _, p in if p == .active { Task { await notifier.refreshStatus() } } }
         .onChange(of: store.prefs.enabled) { _, on in if on { Task { await notifier.ask() } } }
     }

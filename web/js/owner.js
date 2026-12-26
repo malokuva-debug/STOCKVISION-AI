@@ -1,4 +1,5 @@
 // The owner's screens: the same as in the iPhone app.
+import * as push from './push.js';
 import { libraryList, libraryPhoto, libraryPicker, taughtSign, teachDialog, teaching } from './teach.js';
 import { hasProductPhoto, photoButton, productArt, removeProductPhoto, saveProductPhoto, Api, action, auth, back, card, confirm, copy, dialog, empty, errorBar, field, filled, fmt, go, group, h, head, icon, LANGUAGES, lang, logo, message, myZone, note, picture, pictureButton, pill, price, row, select, setLanguage, shell, spinner, store, timezones, toast, toggle, tr } from './core.js';
 import { svg } from './svg.js';
@@ -131,6 +132,7 @@ async function recentSales(api, id) {
 /** One open venue. */
 export function ownerApp(root, account, switchVenue, signOut) {
   const api = new Api(), open = store.get('venue', sessionStorage), id = open.id, has = (s) => account.services.includes(s), filter = {}, activities = (f) => { for (const k of ['venue', 'cls', 'status', 'camera', 'query', 'period']) filter[k] = f[k] ?? ''; go('activities'); };
+  let pushed = false; push.keepUp(api).then(async () => { pushed = !!await push.current(); }).catch((e) => console.warn('push:', e.message));          // the server tells this device by itself
   let venues = [], prefs = null, known = null, wasOnline = null, currency = 'EUR';
   const loadVenues = async () => { venues = await api.rpc('venue_overview'); return venues.find((v) => v.id === id); };
   const defaults = { enabled: true, suspicious: true, action_required: true, confirmed_sale: false, camera_offline: true, sound: true, muted_location_ids: [] };
@@ -143,7 +145,7 @@ export function ownerApp(root, account, switchVenue, signOut) {
       const fresh = known ? recent.filter((a) => !known.has(a.id)) : []; known = new Set([...(known ?? []), ...recent.map((a) => a.id)]);
       const online = new Set(cameras.filter(isOnline).map((c) => c.id)), lost = cameras.find((c) => wasOnline?.has(c.id) && !online.has(c.id)); wasOnline = online;
       const wanted = prefs.enabled ? fresh.filter((a) => prefs[a.classification] && !prefs.muted_location_ids.includes(a.location_id)) : [], a = wanted.find((x) => x.classification === 'action_required') ?? wanted[0];
-      const tell = (t, text, color, run) => { toast(text, { title: t, color, run }); if (document.hidden && globalThis.Notification?.permission === 'granted') { const n = new Notification(t, { body: text, icon: 'icon-192.png' }); n.onclick = () => { focus(); run?.(); n.close(); }; } };
+      const tell = (t, text, color, run) => { toast(text, { title: t, color, run }); if (document.hidden && !pushed && globalThis.Notification?.permission === 'granted') { const n = new Notification(t, { body: text, icon: 'icon-192.png' }); n.onclick = () => { focus(); run?.(); n.close(); }; } };
       if (a) tell(title(a), [a.product_name, a.venue_name].filter(Boolean).join(' · '), CLASSES[a.classification]?.[0], () => go('activity/' + a.id));
       else if (lost && prefs.enabled && prefs.camera_offline && !prefs.muted_location_ids.includes(id)) tell(tr('Camera offline'), `${lost.name} · ${open.name}`, 'red', () => go('camera'));
     } catch { /* the page itself shows problems */ }
@@ -152,6 +154,16 @@ export function ownerApp(root, account, switchVenue, signOut) {
   const change = (now, before) => before > 0 ? [Math.round((now - before) / before * 100)].map((p) => [(p >= 0 ? '+' : '') + p + '%', p >= 0])[0] : null;
   const tile = (name, value, ic, text, color, run) => h('button', { cls: 'stat', onclick: run }, h('span', null, name, icon(ic)), h('b', null, value), pill(text, color));
 
+  /** Notifications with the app closed, for this device. */
+  const closedApp = async () => {
+    const title = tr('Also when the app is closed'), step = (n, text) => h('li', null, text);
+    if (!push.possible()) return group(title, null, h('div', { cls: 'boxed' }, push.phone && !push.onHomeScreen() ? [h('p', null, tr('On the iPhone this works from the Home Screen:')), h('ol', { cls: 'steps' }, step(1, tr('Open this page in Safari.')), step(2, tr('Tap the Share button, then Add to Home Screen.')), step(3, tr('Open Gastro Smart from the Home Screen and sign in.')), step(4, tr('Come back here: More, Notifications.')))] : h('p', null, tr('This browser cannot do that. On the iPhone it needs iOS 16.4 or newer.'))));
+    if (Notification.permission === 'denied') return group(title, null, h('div', { cls: 'boxed' }, h('p', null, tr('Notifications are blocked for Gastro Smart. Allow them in the settings of the phone or browser, then come back.'))));
+    pushed = !!await push.current();
+    if (!pushed) return action(tr('Switch on for this device'), async () => { const r = await push.switchOn(api); if (r === 'later') toast(tr('Not switched on. Please try again and allow notifications.')); go('notifications'); }, { cls: 'wide', ic: 'bell' });
+    return group(title, null, row({ ic: 'bell', title: tr('This device'), value: tr('On'), color: 'green' }), row({ ic: 'clock', title: tr('Send a test in 10 seconds'), run: async () => { try { await api.rpc('push_test'); toast(tr('Close the app now. The test arrives in about 10 seconds.'), { color: 'green' }); } catch (e) { toast(e.status === 413 ? tr('Please wait a moment.') : message(e)); } } }),
+      row({ ic: 'power', title: tr('Switch off for this device'), run: async () => { await push.switchOff(api); go('notifications'); } }));
+  };
   const addVenue = () => h('button', { cls: 'button small', onclick: () => venueForm(tr('New venue'), {}, async (x) => { await createVenue(api)(x); go('venues'); }) }, icon('plus'), tr('Add venue'));
   const productScreen = async (vid, top, again, name = tr('Products')) => {
     const [list, s, teach] = await Promise.all([api.rpc('owner_products', { p_location: vid }), api.rpc('dashboard_summary', { p_location: vid }), teaching(api)]);
@@ -244,8 +256,8 @@ export function ownerApp(root, account, switchVenue, signOut) {
     async workers(vid) { await loadVenues(); return workersPage(api, venues, vid ?? id, vid); },
     async notifications() {
       await loadPrefs(); const save = async (k, v, input) => { const old = prefs; prefs = { ...prefs, [k]: v }; try { await api.send('POST', '/rest/v1/notification_prefs?on_conflict=owner_id', { body: { ...prefs, owner_id: api.owner }, prefer: 'resolution=merge-duplicates,return=minimal' }); if (k === 'enabled') go('notifications'); } catch (e) { prefs = old; input.checked = !input.checked; toast(message(e)); } };
-      const t = (name, k) => toggle(name, prefs[k], (on, i) => save(k, on, i), null, k !== 'enabled' && !prefs.enabled), N = globalThis.Notification;
-      return [back('settings', tr('Settings')), h('h1', null, tr('Notifications')), N && N.permission === 'default' && prefs.enabled && action(tr('Allow notifications'), async () => { await N.requestPermission(); go('notifications'); }, { cls: 'wide', ic: 'bell' }), h('div', { cls: 'rows' }, t(tr('Notifications'), 'enabled')),
+      const t = (name, k) => toggle(name, prefs[k], (on, i) => save(k, on, i), null, k !== 'enabled' && !prefs.enabled);
+      return [back('settings', tr('Settings')), h('h1', null, tr('Notifications')), h('div', { cls: 'rows' }, t(tr('Notifications'), 'enabled')), prefs.enabled && await closedApp(),
         h('div', { cls: 'rows' }, t(tr('Action Required'), 'action_required'), t(tr('Suspicious'), 'suspicious'), t(tr('Confirmed Sale'), 'confirmed_sale'), t(tr('Camera offline'), 'camera_offline')),
         group(tr('Venues'), null, venues.map((v) => toggle(v.name, !prefs.muted_location_ids.includes(v.id), (on, i) => save('muted_location_ids', [...prefs.muted_location_ids.filter((x) => x !== v.id), ...(on ? [] : [v.id])], i), null, !prefs.enabled)))];
     },

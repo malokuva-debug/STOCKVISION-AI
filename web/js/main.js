@@ -1,4 +1,5 @@
 // Decides what a person sees: sign-in, a new password, or the screens of their role. The server decides what they may do.
+import { onTap, switchOff } from './push.js';
 import { action, Api, ApiError, applyLanguage, auth, card, dialog, empty, errorBar, field, h, icon, LANGUAGES, lang, logo, message, note, publicFn, select, setLanguage, spinner, store, tr } from './core.js';
 import { adminApp } from './admin.js';
 import { employeeApp } from './employee.js';
@@ -7,7 +8,8 @@ import { vault } from './vault.js';
 
 const root = document.getElementById('app');
 let shell = null, drawn = 0;
-const signOut = () => { store.set('employee', null, sessionStorage); auth.signOut(); location.hash = ''; start(); };
+const signOut = async () => { if (auth.session) await Promise.race([switchOff(new Api()).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);          // this device gets nothing more
+  store.set('employee', null, sessionStorage); auth.signOut(); location.hash = ''; start(); };
 const page = (...k) => root.replaceChildren(h('main', { cls: 'gate small' }, ...k));
 const languages = () => h('div', { cls: 'between' }, logo(), select(LANGUAGES, lang(), (c) => { setLanguage(c); location.reload(); }));
 
@@ -35,7 +37,7 @@ async function start() {
 }
 function openOwner(account) {
   if (store.get('venue', sessionStorage)) shell = ownerApp(root, account, () => { store.set('venue', null, sessionStorage); location.hash = ''; start(); }, signOut);
-  else venueGate(root, () => { location.hash = '/dashboard'; start(); }, signOut);
+  else venueGate(root, () => { if (!/^#\/(activity\/|notifications|camera)/.test(location.hash)) location.hash = '/dashboard'; start(); }, signOut);
 }
 
 /** From an email. The token is taken out of the address bar at once and only used when the person presses the button. */
@@ -103,3 +105,4 @@ addEventListener('sv-signed-out', () => { store.set('venue', null, sessionStorag
 addEventListener('storage', (e) => { if (e.key === 'sv.session' && !e.newValue !== !e.oldValue) location.reload(); });       // signed in or out in another tab
 addEventListener('hashchange', () => { if (location.hash.startsWith('#/link?')) start(); });
 start();
+onTap((hash) => { location.hash = hash; });

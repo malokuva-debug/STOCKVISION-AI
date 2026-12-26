@@ -84,3 +84,4 @@ dialog { border:1px solid var(--stroke); border-radius:20px; background:var(--bg
 .good.off { opacity:.55 } .good .green { color:var(--green) } .button.shoot { order:-1 }
 .lines>*+* { background-size:calc(100% - 71px) 1.5px!important; background-position:55px 0!important } .stat .pill.green { color:#2fc873; background:color-mix(in srgb,var(--green) 16%,transparent) } .head .pill { padding:6px 12px }
 .stat.main .pill.green,.stat.main .pill { color:var(--ink); background:rgba(23,18,10,.16) }
+.steps { margin:8px 0 0; padding-inline-start:20px; display:grid; gap:7px } .boxed p { margin:0 }

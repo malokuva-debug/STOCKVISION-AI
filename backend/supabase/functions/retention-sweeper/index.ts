@@ -2,6 +2,7 @@
 // Schedule every 5 minutes; signed playback is denied at the expiry instant, before physical cleanup.
 // Also trims the short-lived diagnostic tables.
 import { sendBoxAlerts } from '../_shared/alerts.ts';
+import { sendPush } from '../_shared/push.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
 Deno.serve(async (req) => {
@@ -38,7 +39,8 @@ Deno.serve(async (req) => {
   await db.from('pin_attempts').delete().lt('attempted_at', new Date(Date.now() - 30 * 86400_000).toISOString());
   await db.from('worker_sign_ins').delete().lt('attempted_at', new Date(Date.now() - 2 * 86400_000).toISOString());
   // silent recorder boxes: goes on after the answer, a slow mail server must not hold up the cleanup
-  const alerts = sendBoxAlerts(db).catch((e) => console.error('box alerts:', e instanceof Error ? e.message : 'failed'));
+  const push = async () => { const { error: e } = await db.rpc('push_cameras'); if (e) console.error('push_cameras', e.message); await sendPush(db); };       // also what the first attempt missed
+  const alerts = Promise.all([sendBoxAlerts(db).catch((e) => console.error('box alerts:', e instanceof Error ? e.message : 'failed')), push().catch((e) => console.error('push:', e instanceof Error ? e.message : 'failed'))]);
   // deno-lint-ignore no-explicit-any
   const runtime = (globalThis as any).EdgeRuntime; if (runtime?.waitUntil) runtime.waitUntil(alerts); else await alerts;
   return new Response(JSON.stringify({ deleted, failed, activitiesDeleted }), { headers: { 'content-type': 'application/json' } });
