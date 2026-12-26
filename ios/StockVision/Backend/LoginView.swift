@@ -76,7 +76,7 @@ struct LoginView: View {
 }
 
 private extension View {
-    func loginField() -> some View { padding(15).background(SV.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(SV.stroke, lineWidth: 1)) }
+    func loginField() -> some View { padding(15).background(SV.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
 }
 
 /// Asks for a password email, or takes the code that was passed on with an invitation.

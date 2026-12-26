@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 KEEP_SECONDS = 48 * 3600
 OUTAGE_SECONDS = 60                                                  # shorter interruptions are not worth a message
 SPACE = uuid.UUID("5f0c1f56-3a0b-4c0e-9a53-6a7f5f0b7a11")          # event ids are computed, so analysing a file again gives the same ids
@@ -233,11 +233,11 @@ class Box:
         """One file, oldest first. The analyser is a separate program: it gets the file and prints a JSON list of events."""
         command = self.config.get("analyzer_command") or self.own_analyser()
         if command is None: self.store.run("update segments set analysed = 1 where analysed = 0")          # nothing is taught: do not count old hours as soon as the first product is
-        if command and not self.config.get("analyzer_command") and self.store.get("looked_at") != self.store.get("taught"):
+        if command and not self.config.get("analyzer_command") and (self.store.get("looked_at") != self.store.get("taught") or self.store.get("looked_with") != VERSION):
             # new pictures: look at them once. Recording goes on, the files wait. A few minutes for many products.
             if time.monotonic() < self.learn_after: return False
             version, self.learn_after = self.store.get("taught"), time.monotonic() + 300                       # after a failure try again, but not all the time
-            subprocess.run([*command[:3], "--learn", *command[3:]], check=True, timeout=7200, stdin=subprocess.DEVNULL); self.store.put("looked_at", version); self.learn_after = 0.0; log("pictures learned")
+            subprocess.run([*command[:3], "--learn", *command[3:]], check=True, timeout=7200, stdin=subprocess.DEVNULL); self.store.put("looked_at", version); self.store.put("looked_with", VERSION); self.learn_after = 0.0; log("pictures learned")
         row = self.store.all("select path, camera, boot, begun, tries from segments where analysed = 0 order by rowid limit 1") if command else []
         if not row: return False
         path, camera, boot, begun, tries = row[0]
@@ -264,6 +264,11 @@ class Box:
         if not (self.root / "examples.json").exists() or not all((models / m).exists() for m in ("detector.onnx", "features.onnx")) or not importlib.util.find_spec("cv2"): return None
         return [sys.executable, "-m", "stockvision_gateway.recognise", str(self.root), str(models)]
 
+    def quality(self) -> dict[str, Any]:
+        """How well the box recognises each product, measured by itself after learning."""
+        try: return json.loads((self.root / "quality.json").read_text())
+        except (OSError, ValueError): return {}
+
     def learn(self, version: str) -> None:
         """Gets the pictures of the products when somebody changed them in the app. Until all are here the old ones stay in use."""
         listing = self.root / "examples.json"
@@ -282,7 +287,7 @@ class Box:
                 wanted.add(name)
             product["pictures"] = [p for p in product["pictures"] if str(uuid.UUID(p["id"])) + ".jpg" in wanted]
         if wanted: write_private(listing, json.dumps(answer))
-        else: listing.unlink(missing_ok=True)
+        else: listing.unlink(missing_ok=True); (self.root / "quality.json").unlink(missing_ok=True)
         for f in folder.glob("*"):
             if f.name not in wanted: f.unlink(missing_ok=True)
         self.store.put("taught", answer["version"]); log("products taught:", len(answer["products"]))
@@ -324,7 +329,7 @@ class Box:
         events = self.store.all("select id, camera, boot, at, body from events")
         events = sorted(({"id": i, "camera_id": c, "at": iso(self.clock.real(b, t)), **json.loads(body)} for i, c, b, t, body in events), key=lambda e: e["at"])[:100]
         outages = [{"id": i, "kind": k, "from": iso(a), "to": iso(b)} for i, k, a, b in self.store.all("select id, kind, begun, ended from outages limit 100")]
-        answer = self.call("gateway-sync", json.dumps({"events": events, "outages": outages, "cameras": states, "taught": self.store.get("looked_at", "none") if self.own_analyser() else "none"}).encode(), timeout=60)
+        answer = self.call("gateway-sync", json.dumps({"events": events, "outages": outages, "cameras": states, "taught": self.store.get("looked_at", "none") if self.own_analyser() else "none", "quality": self.quality()}).encode(), timeout=60)
         self.apply(answer); self.back_online()
         results = {r["id"]: r for r in answer["results"]}
         statements: list[tuple] = [("delete from outages where id = ?", o["id"]) for o in outages]

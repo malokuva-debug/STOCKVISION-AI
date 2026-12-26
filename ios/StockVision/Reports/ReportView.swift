@@ -261,7 +261,7 @@ struct ReportBanner: View {
             VStack(alignment: .leading, spacing: 3) { Text(title).font(.body.weight(.semibold)).foregroundStyle(.white); Text(text).font(.caption).foregroundStyle(SV.textSecondary).multilineTextAlignment(.leading) }
             Spacer(minLength: 4); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(SV.textSecondary)
         }
-        .padding(14).background(LinearGradient(colors: [SV.accent.opacity(0.28), SV.surface], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(SV.accent.opacity(0.4), lineWidth: 1)).contentShape(Rectangle())
+        .padding(14).background(LinearGradient(colors: [SV.accent.opacity(0.28), SV.surface], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(SV.accent.opacity(0.4), lineWidth: 1)).contentShape(Rectangle())
     }
 }

@@ -54,7 +54,7 @@ extension LocalDatabase {
                         let active: Bool = r["isActive"]
                         let category: String? = r["categoryName"]
                         result["products", default: []].append([
-                            "id": key.rowId, "owner_id": ownerId, "name": name, "brand": orNull(brand),
+                            "id": key.rowId, "owner_id": ownerId, "location_id": locationId, "name": name, "brand": orNull(brand),
                             "category": orNull(category), "is_active": active])
                         venueRows.formUnion(try String.fetchAll(db, sql: "SELECT id FROM product_variants WHERE productId = ? AND isActive = 1", arguments: [key.rowId]))
                     }
@@ -160,6 +160,9 @@ extension LocalDatabase {
                     """, arguments: [id, name, brand, categoryId, active, now, parseISO(item["updated_at"] as? String) ?? now])
                 knownProducts.insert(id)
             }
+            // the server knows nothing about it here: it belongs to another venue
+            let here = Set(products.compactMap { localProduct($0["id"]) })
+            for id in knownProducts where !here.contains(id) && !pending.contains("products|" + id) { try db.execute(sql: "UPDATE products SET isActive = 0 WHERE id = ? AND isActive = 1", arguments: [id]) }
 
             for item in variants {
                 guard let id = localVariant(item["id"]), let productId = localProduct(item["product_id"]),

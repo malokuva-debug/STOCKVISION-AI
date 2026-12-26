@@ -51,8 +51,7 @@ struct LiveAICameraView: View {
     private var content: some View {
         VStack(spacing: 10) {
             GeometryReader { geo in preview(size: geo.size) }
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .frame(maxHeight: .infinity)
             statusRow
             if api != nil && locationId != nil { cameraSyncControls }

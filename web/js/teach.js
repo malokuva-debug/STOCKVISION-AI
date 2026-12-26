@@ -1,5 +1,5 @@
 // Teaching the cameras a product: a few pictures of it full, empty and half full. The recorder box compares what it sees with them.
-import { ApiError, action, back, confirm, dialog, empty, errorBar, field, forgetPicture, go, h, hasProductPhoto, head, icon, loadPicture, message, note, photoButton, pill, productArt, readPhoto, removeProductPhoto, saveProductPhoto, toast, toggle, tr } from './core.js';
+import { ApiError, action, back, card, confirm, dialog, empty, errorBar, field, forgetPicture, go, h, hasProductPhoto, head, icon, loadPicture, message, note, photoButton, pill, productArt, readPhoto, removeProductPhoto, saveProductPhoto, toast, toggle, tr } from './core.js';
 
 /** { allowed, products: { id: { full, half, empty, ready } }, boxes, boxes_ready }. Not allowed when the server says so or does not know it yet. */
 export const teaching = (api, owner = api.owner) => api.rpc('teach_overview', { p_owner: owner }).catch(() => ({ allowed: false }));
@@ -72,7 +72,7 @@ export async function libraryPage(api) {
       l && action(tr('Remove from the library'), async () => { d.close(); confirm(tr('Remove from the library?'), tr('Nobody can choose it any more. Venues that already use it keep it.'), tr('Remove'), async () => { await api.rpc('library_remove', { p_id: l.id }); again(); }); }, { cls: 'quiet red' }));
     if (!l) n.focus();
   };
-  const goods = h('div', { cls: 'goods' }), draw = (q = '') => goods.replaceChildren(...list.filter((l) => [l.name, ...l.other_names].join(' ').toLowerCase().includes(q.trim().toLowerCase())).map((l) => h('button', { cls: 'good', onclick: () => edit(l) }, taughtSign({ allowed: true, products: { [l.id]: l } }, l.id), productArt(api, l.id, l.name, '', LIBRARY), h('b', null, l.name), h('span', { cls: 'dim' }, l.ready ? tr('Used %d times', l.used) : tr('%d pictures', l.full + l.half + l.empty)))));
+  const goods = h('div', { cls: 'goods' }), draw = (q = '') => goods.replaceChildren(...list.filter((l) => [l.name, ...l.other_names].join(' ').toLowerCase().includes(q.trim().toLowerCase())).map((l) => h('button', { cls: 'good', onclick: () => edit(l) }, taughtSign({ allowed: true, products: { [l.id]: l } }, l.id), productArt(api, l.id, l.name, '', LIBRARY), h('b', null, l.name), h('span', { cls: 'dim' }, l.measured === null || l.measured === undefined ? tr('%d pictures', l.full + l.half + l.empty) : percent(l.measured)))));
   draw();
   return [back('tenants', tr('Tenants')), head(tr('Product library'), tr('Default products for every venue. Take the pictures once, the cameras of all venues know them.'), h('button', { cls: 'button small', onclick: () => edit() }, icon('plus'), tr('Add'))), list.length > 6 && h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search products'), 'aria-label': tr('Search products'), oninput: (e) => draw(e.target.value) })), list.length ? goods : empty('cup', tr('The library is empty'), tr('Add the drinks nearly every café sells: espresso, macchiato, cola, water.'))];
 }
@@ -109,7 +109,34 @@ export async function datasetPage(api) {
     note(tr('Selected venues get the trained products they do not have yet. They only enter the prices.')),
     h('label', { cls: 'search' }, icon('search'), h('input', { type: 'search', placeholder: tr('Search restaurants'), 'aria-label': tr('Search restaurants'), oninput: (e) => { words = e.target.value; draw(); } })), chips, h('div', { cls: 'between' }, h('span'), all), list,
     h('div', { cls: 'rows' }, toggle(tr('Also bring back deleted products'), false, (on) => { deleted = on; draw(); }, tr('Products a restaurant deleted because it does not sell them.'))), problem, h('div', { cls: 'applybar' }, apply)]
-    : [empty('cup', tr('No trained products yet'), tr('Add drinks to the library first: at least 5 full and 3 empty pictures each.'), h('a', { cls: 'button small', href: '#/library' }, tr('Product library')))])];
+    : [empty('cup', tr('No trained products yet'), tr('Photograph the drinks in the library, then run “Save and measure dataset” on GitHub. Drinks recognised at 93% or better can be imported.'), h('a', { cls: 'button small', href: '#/library' }, tr('Product library')))])];
+}
+
+const percent = (x) => x === null || x === undefined ? tr('Not measured yet') : `${Math.round(x * 1000) / 10}%`;
+export const good = (x) => x >= 0.93;
+/** The button on the page of one venue. */
+export function importInto(api, venue, set, again) {
+  if (!set.missing && !set.deleted) { toast(tr('This venue already has the whole default dataset. Drinks below 93% are not imported.'), { color: 'green' }); return; }
+  let back = !set.missing; const d = dialog(tr('Import default dataset'), h('p', null, tr('Into %@ only. The venue then has its own copy: nobody at another venue can change or delete it.', venue.name)),
+    h('div', { cls: 'rows' }, h('div', { cls: 'row' }, h('span', { cls: 'grow' }, tr('New drinks')), h('b', null, String(set.missing))), set.deleted > 0 && toggle(tr('Also bring back deleted products'), back, (on) => { back = on; }, tr('%d deleted by the restaurant', set.deleted))), note(tr('The owner enters the prices. A drink without a price is not counted.')),
+    action(tr('Import'), async () => { const r = await api.rpc('admin_import_dataset', { p_venues: [venue.id], p_deleted: back }); d.close(); toast(tr('%d products imported.', r.products), { color: 'green' }); again(); }, { cls: 'wide' }));
+}
+/** What the cameras of one venue know, with the product images. Taking one out does not delete the product. */
+export async function venueDatasetPage(api, venue, top, again) {
+  const { owner, products } = await api.rpc('admin_venue_dataset', { p_location: venue.id });
+  const fact = (k, x, cls = '') => h('div', { cls: 'fact' }, h('span', null, k), h('b', { cls }, x));
+  const open = (p) => {
+    const set = async (on) => { await api.rpc('admin_set_recognised', { p_product: p.id, p_on: on }); d.close(); again(); };
+    const d = dialog(p.name, h('div', { cls: 'preview' }, productArt(api, p.id, p.name, '', owner), pill(p.default ? tr('Default dataset') : tr('Own drink'), 'blue')),
+      card(fact(tr('Recognised correctly'), percent(p.measured), good(p.measured) ? 'green' : 'orange'), fact(tr('Full'), p.full), fact(tr('Half full'), p.half), fact(tr('Empty'), p.empty), fact(tr('Price'), p.priced ? tr('Entered') : tr('Missing: not counted yet'), p.priced ? '' : 'orange')),
+      !p.default && action(tr('Take pictures'), async () => { d.close(); teachDialog(api, owner, p, again); }, { cls: 'wide quiet', ic: 'camera' }),
+      p.recognise ? action(tr('Remove from recognition'), () => set(false), { cls: 'wide quiet red' }) : action(tr('Add to recognition again'), () => set(true), { cls: 'wide' }),
+      note(p.recognise ? tr('The cameras of this venue stop looking for it. The product, its price and past sales stay.') : tr('The cameras of this venue do not look for it.')));
+  };
+  const tile = (p) => h('button', { cls: 'good' + (p.recognise ? '' : ' off'), onclick: () => open(p) }, p.recognise && taughtSign({ allowed: true, products: { [p.id]: { ready: p.ready && (p.measured === null || good(p.measured)) } } }, p.id), productArt(api, p.id, p.name, '', owner), h('b', null, p.name), h('span', { cls: !p.recognise ? 'dim' : good(p.measured) ? 'green' : 'orange' }, !p.recognise ? tr('Removed') : p.measured === null ? tr('%d pictures', p.full + p.half + p.empty) : percent(p.measured)));
+  const on = products.filter((p) => p.recognise), off = products.filter((p) => !p.recognise);
+  return [top, head(tr('Dataset'), venue.name), products.length === 0 && empty('cup', tr('No trained products yet'), tr('Import the default dataset into this venue, or add its own drinks with pictures.')),
+    on.length > 0 && h('div', { cls: 'goods' }, on.map(tile)), off.length > 0 && h('h2', null, tr('Removed from recognition')), off.length > 0 && h('div', { cls: 'goods' }, off.map(tile))].filter(Boolean);
 }
 
 /** Super Admin: the drinks the venues added themselves. The cameras of that customer know them by its own pictures. */

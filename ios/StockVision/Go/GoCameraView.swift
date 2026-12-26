@@ -62,7 +62,7 @@ struct GoCameraView: View {
                 .font(.footnote).foregroundStyle(SV.textSecondary).multilineTextAlignment(.center)
         }
         .padding(20).frame(maxWidth: .infinity, minHeight: 200)
-        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay(ViewfinderMark().stroke(SV.accent.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round)).padding(14).allowsHitTesting(false))
         .overlay(alignment: .topTrailing) { GoPill(text: camera.stateLabel, color: camera.stateColor, dot: true).padding(24) }
     }

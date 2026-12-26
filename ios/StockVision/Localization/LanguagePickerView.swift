@@ -35,8 +35,8 @@ struct LanguagePickerView: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? SV.accent : SV.textSecondary)
             }
             .padding(18)
-            .background(on ? SV.accent.opacity(0.14) : SV.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? SV.accent : SV.stroke, lineWidth: 1))
+            .background(on ? SV.accent.opacity(0.14) : SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(on ? SV.accent : SV.stroke, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

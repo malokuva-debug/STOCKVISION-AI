@@ -39,8 +39,8 @@ struct GoTabsView: View {
             case .settings: GoSettingsView(store: store, sync: sync, workspace: workspace, email: email, showSchedule: $showSchedule, onSwitchVenue: onSwitchVenue, onSignOut: onSignOut)
             }
         }
-        .glassTabBar([GlassTab(id: .dashboard, title: tr("Dashboard"), icon: "house.fill", badge: (store.summary?.openRisks ?? 0) > 0), GlassTab(id: .camera, title: tr("Camera"), icon: "video.fill"),
-                      GlassTab(id: .products, title: tr("Products"), icon: "shippingbox.fill"), GlassTab(id: .venues, title: tr("Venue"), icon: "building.2.fill"), GlassTab(id: .settings, title: tr("More"), icon: "line.3.horizontal")],
+        .bottomBar([BarTab(id: .dashboard, title: tr("Dashboard"), icon: "house.fill", badge: (store.summary?.openRisks ?? 0) > 0), BarTab(id: .camera, title: tr("Camera"), icon: "video.fill"),
+                      BarTab(id: .products, title: tr("Products"), icon: "shippingbox.fill"), BarTab(id: .venues, title: tr("Venue"), icon: "building.2.fill"), BarTab(id: .settings, title: tr("More"), icon: "line.3.horizontal")],
                      selection: Binding(get: { tab == .activities ? .dashboard : tab }, set: { tab = $0 }), onReselect: { if $0 == .dashboard { tab = .dashboard }; if $0 == .venues { venuePath = [] } })
         .overlay(alignment: .top) { if let b = store.banner { bannerView(b).transition(.move(edge: .top).combined(with: .opacity)) } }
         .sheet(item: $bannerActivity) { target in

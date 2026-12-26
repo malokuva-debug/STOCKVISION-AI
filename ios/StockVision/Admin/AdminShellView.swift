@@ -23,8 +23,8 @@ struct AdminShellView: View {
             case .account: AdminAccountView(api: api, email: email, onSignOut: onSignOut)
             }
         }
-        .glassTabBar([GlassTab(id: .tenants, title: tr("Tenants"), icon: "building.2.fill"), GlassTab(id: .billing, title: tr("Billing"), icon: "banknote.fill"), GlassTab(id: .system, title: tr("System"), icon: "waveform.path.ecg", badge: silent > 0),
-                      GlassTab(id: .ai, title: tr("AI"), icon: "brain"), GlassTab(id: .account, title: tr("Account"), icon: "person.badge.shield.checkmark.fill")], selection: $tab, onReselect: { if $0 == .tenants { path = [] } })
+        .bottomBar([BarTab(id: .tenants, title: tr("Tenants"), icon: "building.2.fill"), BarTab(id: .billing, title: tr("Billing"), icon: "banknote.fill"), BarTab(id: .system, title: tr("System"), icon: "waveform.path.ecg", badge: silent > 0),
+                      BarTab(id: .ai, title: tr("AI"), icon: "brain"), BarTab(id: .account, title: tr("Account"), icon: "person.badge.shield.checkmark.fill")], selection: $tab, onReselect: { if $0 == .tenants { path = [] } })
         .modalRoot()
         .task { while !Task.isCancelled { if let s = try? await api.adminSystem() { silent = s.boxesOffline?.count ?? 0 }; try? await Task.sleep(nanoseconds: 60_000_000_000) } }
     }
@@ -271,6 +271,7 @@ struct AdminVenueView: View {
                         SettingsDivider()
                         NavigationLink { ScrollView { AdminProductList(api: api, owner: tenantId, venueId: v.id).padding(16) }.svBackdrop().navigationTitle(tr("Products")).navigationBarTitleDisplayMode(.inline) } label: { SettingsRow(icon: "cup.and.saucer.fill", color: .orange, title: tr("Products"), value: v.products.map { "\($0)" }) }
                     }
+                    VenueRecognitionGroup(api: api, venue: VenueRef(id: v.id, name: v.name))
                     SettingsGroup(title: tr("1. Recorder box"), footer: tr("Records at the venue without internet and sends everything afterwards. For power cuts, put cameras, DVR, network switch and this box on a UPS.")) {
                         ForEach(v.gateways) { g in
                             HStack(spacing: 12) {

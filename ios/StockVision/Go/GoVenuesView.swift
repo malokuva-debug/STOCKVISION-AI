@@ -24,8 +24,7 @@ struct GoVenuesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     GoHeader(title: tr("Venues"), subtitle: tr("Manage your business locations")) {
-                        Button { adding = true } label: { Label(tr("Add venue"), systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(SV.onAccent) }.tint(SV.accent)
-                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        Button { adding = true } label: { RoundPlus() }.accessibilityLabel(tr("Add venue"))
                     }
                     if let error = store.error { GoErrorBar(message: error) { Task { await store.refresh() } } }
                     if store.loaded { totals }
@@ -34,7 +33,7 @@ struct GoVenuesView: View {
                             NavigationLink(value: v.id) { place(v) }.buttonStyle(SVPressStyle())
                             if v.id != store.venues.last?.id { Rectangle().fill(SV.stroke).frame(height: 1) }
                         }
-                    }.background(SV.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+                    }.background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                     if !store.loaded && store.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 }
                 .padding(16)
@@ -120,7 +119,7 @@ struct VenueDetailScreen: View {
                         NavigationLink { VenueAccessScreen(store: store, workspace: workspace, venue: VenueRef(id: v.id, name: v.name), onSignOut: onSignOut) } label: { line("person.2.fill", tr("Manage access")) }
                     }
                     .buttonStyle(.plain)
-                    .background(SV.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+                    .background(SV.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
             }.padding(16)
         }
@@ -140,10 +139,10 @@ struct VenueDetailScreen: View {
                 Text(v.isActive ? tr("Active") : tr("Inactive")).font(.footnote.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 6).background(v.isActive ? SV.ok : SV.raised, in: Capsule())
             }.padding(16)
         }
-        .background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(SV.stroke, lineWidth: 1))
+        .background(SV.surface).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .accessibilityElement(children: .combine)
     }
-    private var separator: some View { Rectangle().fill(SV.stroke).frame(height: 1).padding(.leading, 58).padding(.trailing, 16) }
+    private var separator: some View { Rectangle().fill(SV.bg).frame(height: 1.5).padding(.leading, 58).padding(.trailing, 16) }
     private func line(_ icon: String, _ title: String) -> some View {
         HStack(spacing: 16) {
             Image(systemName: icon).font(.system(size: 19)).foregroundStyle(.white.opacity(0.85)).frame(width: 26)
@@ -166,7 +165,7 @@ private struct VenueProductsScreen: View {
     @ObservedObject private var sync: SyncEngine
     init(store: GoStore, workspace: Workspace) { self.store = store; self.workspace = workspace; _sync = ObservedObject(wrappedValue: workspace.sync) }
     var body: some View {
-        GoProductsView(db: workspace.db, api: store.api, venueId: store.venueId, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR")
+        GoProductsView(db: workspace.db, api: store.api, venueId: store.venueId, refreshToken: sync.dataVersion, currency: store.profile?.currency ?? store.summary?.currency ?? "EUR", titled: false)
             .navigationTitle(tr("Venue products")).toolbar(.visible, for: .navigationBar)
     }
 }
@@ -188,7 +187,7 @@ struct VenueInfoScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                GoImage(api: store.api, name: "\(venueId)/venue.jpg", fallbackIcon: "building.2").frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                GoImage(api: store.api, name: "\(venueId)/venue.jpg", fallbackIcon: "building.2").frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .overlay(alignment: .bottomTrailing) {
                         GoImagePicker(api: store.api, name: "\(venueId)/venue.jpg", onDone: { error = $0; Task { await store.refresh() } }) { Label(tr("Change photo"), systemImage: "camera").font(.caption.weight(.semibold)).padding(9).background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white) }.padding(10)
                     }
